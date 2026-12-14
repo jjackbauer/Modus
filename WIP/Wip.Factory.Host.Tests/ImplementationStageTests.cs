@@ -1,4 +1,11 @@
+using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using Wip.Factory.Contracts.Identifiers;
+using Wip.Factory.Core.Io;
 using Wip.Factory.Host.Factory;
+using Wip.Factory.Telemetry;
 using Xunit;
 
 namespace Wip.Factory.Host.Tests;
@@ -147,5 +154,114 @@ public sealed class ImplementationStageTests
         var first = Assert.Single(await runtime.StatusAsync());
         Assert.Equal("RequirementsAligned", first.State);
         Assert.Equal(0, runner.Calls);
+    }
+
+    [Fact]
+    public async Task RealRunner_GivenRepeatedInvocations_PreservesWorkspaceButRecordsDistinctSessions()
+    {
+        var root = Root(out var repository);
+        var init = new ProcessStartInfo("git") { WorkingDirectory = repository, UseShellExecute = false };
+        init.ArgumentList.Add("init");
+        init.ArgumentList.Add("-b");
+        init.ArgumentList.Add("main");
+        using (var git = Process.Start(init)!)
+        {
+            await git.WaitForExitAsync();
+            Assert.Equal(0, git.ExitCode);
+        }
+
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        try
+        {
+            var endpoint = new Uri($"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}/");
+            var responses = ReplyToModelAsync(listener, 2, deadline.Token);
+            var request = new ImplementationRequest("work-repeat", repository, Requirement, ["test expectation"]);
+            var first = await new RealModelImplementationRunner(root, endpoint, "fixture-key")
+                .RunAsync(request, deadline.Token);
+            Assert.False(first.Succeeded);
+            Assert.Equal(ImplementationOutcome.NoAttributableChange, first.FailureCategory);
+
+            // An ignored file left in the existing worktree must survive a rework invocation.
+            var worktrees = Path.Combine(root.Root, "worktrees");
+            var workspace = Assert.Single(Directory.GetDirectories(worktrees));
+            Assert.Equal("session-impl-work-repeat", Path.GetFileName(workspace));
+            Directory.CreateDirectory(Path.Combine(workspace, "bin"));
+            var marker = Path.Combine(workspace, "bin", "prior-attempt.txt");
+            await File.WriteAllTextAsync(marker, "retained", deadline.Token);
+
+            var second = await new RealModelImplementationRunner(root, endpoint, "fixture-key")
+                .RunAsync(request with { ReworkContext = "repair prior attempt" }, deadline.Token);
+            await responses;
+            Assert.False(second.Succeeded);
+            Assert.Equal(ImplementationOutcome.NoAttributableChange, second.FailureCategory);
+            Assert.Equal(workspace, Assert.Single(Directory.GetDirectories(worktrees)));
+            Assert.Equal("retained", await File.ReadAllTextAsync(marker, deadline.Token));
+
+            var traces = await new LocalAgentSessionTraceStore(Path.Combine(root.Root, "telemetry"))
+                .QueryAsync(new WorkItemId(request.WorkItemId), deadline.Token);
+            Assert.Equal(2, traces.Count);
+            Assert.NotEqual(traces[0].SessionId, traces[1].SessionId);
+            Assert.All(traces, trace =>
+            {
+                Assert.Equal("Completed", trace.Outcome);
+                Assert.Equal(7, trace.InputTokens);
+                Assert.Equal(3, trace.OutputTokens);
+                Assert.StartsWith("session-impl-attempt-", trace.SessionId.Value);
+            });
+        }
+        finally
+        {
+            deadline.Cancel();
+            listener.Stop();
+        }
+    }
+
+    [Fact]
+    public async Task RealRunner_GivenWorkspaceAlreadyLeased_CancellationCannotStartAnotherOwner()
+    {
+        var root = Root(out var repository);
+        using var owner = await CrossProcessFileLock.AcquireAsync(
+            Path.Combine(root.Root, "implementation-locks", "session-impl-work-busy.lock"));
+        using var deadline = new CancellationTokenSource(TimeSpan.FromMilliseconds(250));
+
+        var runner = new RealModelImplementationRunner(root, new Uri("http://127.0.0.1:1/"), "fixture-key");
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+        {
+            await runner.RunAsync(new ImplementationRequest("work-busy", repository, Requirement, []), deadline.Token);
+        });
+
+        Assert.False(Directory.Exists(Path.Combine(root.Root, "worktrees", "session-impl-work-busy")));
+        Assert.False(File.Exists(Path.Combine(root.Root, "telemetry", "session-traces.jsonl")));
+    }
+
+    // An HTTP fixture exercises the actual model adapter and runtime, not a live model or PA evidence.
+    private static async Task ReplyToModelAsync(TcpListener listener, int count, CancellationToken token)
+    {
+        for (var i = 0; i < count; i++)
+        {
+            using var client = await listener.AcceptTcpClientAsync(token);
+            var stream = client.GetStream();
+            var header = new List<byte>();
+            var one = new byte[1];
+            do
+            {
+                await stream.ReadExactlyAsync(one, token);
+                header.Add(one[0]);
+                Assert.True(header.Count <= 16384);
+            }
+            while (header.Count < 4 || header[^4] != 13 || header[^3] != 10 || header[^2] != 13 || header[^1] != 10);
+
+            var lengthHeader = Assert.Single(Encoding.ASCII.GetString(header.ToArray())
+                .Split("\r\n", StringSplitOptions.RemoveEmptyEntries)
+                .Where(line => line.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase)));
+            var length = int.Parse(lengthHeader.Split(':')[1], System.Globalization.CultureInfo.InvariantCulture);
+            await stream.ReadExactlyAsync(new byte[length], token);
+
+            const string body = """{"model":"deepseek-chat","choices":[{"message":{"role":"assistant","content":"DONE"},"finish_reason":"stop"}],"usage":{"prompt_tokens":7,"completion_tokens":3}}""";
+            var reply = $"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {Encoding.UTF8.GetByteCount(body)}\r\nConnection: close\r\n\r\n{body}";
+            await stream.WriteAsync(Encoding.UTF8.GetBytes(reply), token);
+        }
     }
 }

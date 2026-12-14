@@ -11,6 +11,7 @@ using Wip.Factory.Adaptation;
 using Wip.Factory.Agents.Core.Tools;
 using Wip.Factory.Contracts.Identifiers;
 using Wip.Factory.Contracts.Profiles;
+using Wip.Factory.Core.Io;
 using Wip.Factory.Telemetry;
 using Wip.Factory.Wip.Fanout;
 using Wip.Factory.Wip.Isolation;
@@ -61,19 +62,26 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
     {
         ArgumentNullException.ThrowIfNull(request);
 
+        // Rework retains the existing branch/worktree, but each actual invocation has a fresh
+        // runtime session. Serialize owners of the same mutable workspace across host instances.
+        var workspaceId = new SessionId("session-impl-" + request.WorkItemId.ToLowerInvariant());
+        cancellationToken.ThrowIfCancellationRequested();
+        using var workspaceLock = await CrossProcessFileLock.AcquireAsync(
+            Path.Combine(_root.Root, "implementation-locks", workspaceId.Value + ".lock"),
+            cancellationToken: cancellationToken).ConfigureAwait(false);
+
         // An empty repository is a legitimate starting point; give it a baseline commit so a
         // worktree can be created, without touching any operator content.
         await EnsureBaselineCommitAsync(request.RepositoryPath, cancellationToken).ConfigureAwait(false);
 
         // D-06: session worktrees live under the control root, never inside the operator repository.
         var provisioner = new FactoryWorktreeProvisioner(worktreeRoot: Path.Combine(_root.Root, "worktrees"));
-        var sessionId = new SessionId("session-impl-" + request.WorkItemId.ToLowerInvariant());
         FactoryWorkspaceLease? lease;
         string? reason;
         try
         {
             (lease, reason) = await provisioner
-                .ProvisionAsync(request.RepositoryPath, sessionId, "main", cancellationToken)
+                .ProvisionAsync(request.RepositoryPath, workspaceId, "main", cancellationToken)
                 .ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
@@ -137,6 +145,7 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
             return ImplementationOutcome.Failed("profile-publish-failed:" + published.Reason);
         }
 
+        var sessionId = new SessionId("session-impl-attempt-" + Guid.NewGuid().ToString("N"));
         var sessions = new SessionStore();
         await sessions.SaveAsync(
             new SessionSnapshot(sessionId, new WorkflowId("workflow.linear"), SessionState.Editing,
