@@ -130,9 +130,11 @@ public sealed class LocalAgentProfileRegistry : IAgentProfileRegistry
             }
 
             var path = ProfilePathFromDefinition(definitionId, new AgentProfileVersion(activeVersion));
-            return path is not null && File.Exists(path)
-                ? await ReadAsync(path, cancellationToken).ConfigureAwait(false)
-                : null;
+            if (path is null || !File.Exists(path))
+                throw new InvalidDataException("Active pointer references a missing profile.");
+            var profile = (await ReadAsync(path, cancellationToken).ConfigureAwait(false))!;
+            await VerifyEvaluationAsync(profile, pointer.EvaluationDigest, cancellationToken).ConfigureAwait(false);
+            return profile;
         }
     }
 
@@ -150,16 +152,19 @@ public sealed class LocalAgentProfileRegistry : IAgentProfileRegistry
             }
 
             // Validate the persisted candidate before allowing it to become active.
-            await ReadAsync(path, cancellationToken).ConfigureAwait(false);
+            var profile = (await ReadAsync(path, cancellationToken).ConfigureAwait(false))!;
+            if (Validate(profile.Draft) is not null) return false;
             var existing = await ReadPointerAsync(definitionId, cancellationToken).ConfigureAwait(false);
             if (existing?.ActiveVersion == version.Value)
             {
+                await VerifyEvaluationAsync(profile, existing.EvaluationDigest, cancellationToken).ConfigureAwait(false);
                 return true; // A replay must not destroy the previous rollback target.
             }
             var pointer = new ActiveProfilePointer(
                 definitionId.Value,
                 version.Value,
-                existing?.ActiveVersion);
+                existing?.ActiveVersion,
+                PreviousEvaluationDigest: existing?.EvaluationDigest);
 
             await WritePointerAsync(definitionId, pointer, cancellationToken).ConfigureAwait(false);
             return true;
@@ -196,9 +201,11 @@ public sealed class LocalAgentProfileRegistry : IAgentProfileRegistry
             candidate is null || Validate(candidate.Draft) is not null)
             return false;
 
+        await VerifyEvaluationAsync(incumbent!, pointer.EvaluationDigest, cancellationToken).ConfigureAwait(false);
+
         // Preserve the evidence and decision before changing the pointer. A failed pointer write
         // leaves an evaluated record, not an assertion that activation happened.
-        var evidence = JsonSerializer.SerializeToUtf8Bytes(new { Experiment = snapshot, Decision = decision }, SerializerOptions);
+        var evidence = JsonSerializer.SerializeToUtf8Bytes(new StoredEvaluation(snapshot, decision), SerializerOptions);
         var digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(evidence)).ToLowerInvariant();
         var evidencePath = Path.Combine(_activeRoot, "evaluations", digest + ".json");
         Directory.CreateDirectory(Path.GetDirectoryName(evidencePath)!);
@@ -207,7 +214,7 @@ public sealed class LocalAgentProfileRegistry : IAgentProfileRegistry
         else if (!(await File.ReadAllBytesAsync(evidencePath, cancellationToken).ConfigureAwait(false)).SequenceEqual(evidence))
             throw new InvalidDataException("Stored evaluation does not match its content digest.");
         await WritePointerAsync(snapshot.DefinitionId,
-            new ActiveProfilePointer(snapshot.DefinitionId.Value, snapshot.Candidate.Value, snapshot.Incumbent.Value, digest),
+            new ActiveProfilePointer(snapshot.DefinitionId.Value, snapshot.Candidate.Value, snapshot.Incumbent.Value, digest, pointer.EvaluationDigest),
             cancellationToken).ConfigureAwait(false);
         return true;
     }
@@ -230,8 +237,11 @@ public sealed class LocalAgentProfileRegistry : IAgentProfileRegistry
                 return false;
             }
 
-            await ReadAsync(path, cancellationToken).ConfigureAwait(false);
-            var pointer = new ActiveProfilePointer(definitionId.Value, previous, existing.ActiveVersion);
+            var profile = (await ReadAsync(path, cancellationToken).ConfigureAwait(false))!;
+            if (Validate(profile.Draft) is not null) return false;
+            await VerifyEvaluationAsync(profile, existing.PreviousEvaluationDigest, cancellationToken).ConfigureAwait(false);
+            var pointer = new ActiveProfilePointer(definitionId.Value, previous, existing.ActiveVersion,
+                existing.PreviousEvaluationDigest, existing.EvaluationDigest);
             await WritePointerAsync(definitionId, pointer, cancellationToken).ConfigureAwait(false);
             return true;
         }
@@ -396,6 +406,41 @@ public sealed class LocalAgentProfileRegistry : IAgentProfileRegistry
         }
     }
 
-    /// <summary>The active pointer and the version it replaced, which is what rollback restores.</summary>
-    private sealed record ActiveProfilePointer(string DefinitionId, int ActiveVersion, int? PreviousVersion, string? EvaluationDigest = null);
+    // Validate persisted evidence on recovery, not just when it is first written.
+    // This proves local content integrity and binding, not evaluator identity or observation authenticity.
+    private async ValueTask VerifyEvaluationAsync(AgentProfile profile, string? digest, CancellationToken cancellationToken)
+    {
+        if (digest is null) return; // Legacy or explicitly administrative activation.
+        if (digest.Length != 64 || digest.Any(c => !(c is >= '0' and <= '9' or >= 'a' and <= 'f')))
+            throw new InvalidDataException("Invalid evaluation digest.");
+        var path = Path.Combine(_activeRoot, "evaluations", digest + ".json");
+        if (!File.Exists(path))
+            throw new InvalidDataException("Active profile evaluation is missing.");
+        var bytes = await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false);
+        var actual = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)).ToLowerInvariant();
+        if (!string.Equals(actual, digest, StringComparison.Ordinal))
+            throw new InvalidDataException("Stored evaluation does not match its content digest.");
+
+        var record = JsonSerializer.Deserialize<StoredEvaluation>(bytes, SerializerOptions);
+        if (record?.Experiment is not { } experiment ||
+            experiment.DefinitionId != profile.DefinitionId ||
+            experiment.Candidate != profile.Version ||
+            experiment.CandidateDigest != profile.ContentDigest)
+            throw new InvalidDataException("Stored evaluation does not match its active profile.");
+
+        var incumbentPath = ProfilePathFromDefinition(experiment.DefinitionId, experiment.Incumbent);
+        if (incumbentPath is null ||
+            (await ReadAsync(incumbentPath, cancellationToken).ConfigureAwait(false))?.ContentDigest != experiment.IncumbentDigest)
+            throw new InvalidDataException("Stored evaluation does not match its incumbent profile.");
+
+        var decision = new LifecycleEvaluator().Evaluate(experiment);
+        if (decision.Outcome != LifecycleEvaluator.Eligible || decision != record.Decision)
+            throw new InvalidDataException("Stored evaluation decision cannot be reproduced.");
+    }
+
+    private sealed record StoredEvaluation(LifecycleExperiment Experiment, LifecycleDecision Decision);
+
+    /// <summary>The active pointer and the version and evaluation it replaced, for rollback.</summary>
+    private sealed record ActiveProfilePointer(string DefinitionId, int ActiveVersion, int? PreviousVersion,
+        string? EvaluationDigest = null, string? PreviousEvaluationDigest = null);
 }

@@ -2,7 +2,7 @@
 
 Baseline for this branch: d35bff73, with historical 280 cases / 79 of 80 named requirements. Original blind pair failed and is spent; the known-input rerun cannot close independent PA-01/02.
 
-## Executed increments (1–5 regression-tested at 7046ea76; increment 6 agent suite passed; full gate blocked by recurring fixture startup timeout)
+## Executed increments (1–6 regression-tested at efca1401; increment 7 pending CI)
 1. Unconditional mandatory gates; immutable evidence references and profile identity/digest checks.
 2. Profile registry: reuse existing cross-process lock, atomic same-directory writes, one profile per definition version, idempotent promotion preserving rollback target.
 3. Remove unsupported confidence intervals derived from aggregate latency. Aggregate comparisons are descriptive only. Preserve the named test but report unavailable intervals honestly.
@@ -31,3 +31,12 @@ Run 49199969314 on 7046ea76 passed on 2026-12-14 UTC: 293/293 cases, all five su
 At 397eafe4 the host and all test assemblies compiled. Core 21/21, agents 87/87 (all five new ledger cases passed), host 170/171, workspace 14/14, architecture 5/5: 297/298 total. Named coverage remains 79/80. The only failure is Candidate_GivenOwnedProcessTreeOnAllocatedPort_ProvesIdentity, at the 20-second stdout readiness wait, before any production prover assertion. This localizes the failure to child fixture startup/announcement; the precise reason PowerShell did not report readiness is unproven (stderr was not collected by the previous fixture). Do not treat this as evidence that the production identity prover failed.
 
 Replace the positive test's shell-dependent listener startup with a small test-only .NET executable built through the project graph, declared in Wip.slnx. It binds a real OS TCP listener on port zero and announces the port only after binding. Retain the 20-second readiness limit, existing reachability check, exact child PID, process-tree and production prover assertions. Drain stderr and report exit code on startup failure. Add a negative case against the same real child listener using an unrelated launcher. No retries, test skipping, relaxed acceptance rules, or changes to the production prover. Full regression validation pending. Do not advance to new production capabilities until this gate is green.
+
+
+## CI investigation — run 49213046901 (2026-12-14 UTC)
+
+At efca1401 the full gate passed: 299/299 (core 21, agents 87, host 172, workspace 14, architecture 5). The new real TCP fixture and negative case passed. This is one clean run, not proof that all intermittent failures have disappeared. Traceability remains 79/80; independent PA-01/02 remain pending.
+
+## Increment 7 — evaluation-bound recovery
+
+The previous evaluated activation stored an evidence digest but active resolution did not read it; rollback discarded both the current and prior binding. A missing or changed evaluation could therefore survive a restart undetected, and repeated rollback could silently restore a previously evaluated profile as if it were administrative. Preserve both current and previous evaluation digests in the pointer, verify content digest, exact candidate and incumbent identity, and reproduce the recorded decision when resolving an evaluated profile or restoring it. Revalidate current policy on administrative activation and rollback. Recovery to a valid prior profile remains possible even if the current evaluation is damaged. Three new test cases cover missing/changed evidence, replay, and repeated rollback with two evaluated versions. Legacy pointers with null digests remain readable; the registry cannot reconstruct already-lost historical bindings, authenticate the evaluator, or prove the observations. The trusted administrative API remains available and is not a complete authorization boundary. No changes to hard gates or PA acceptance. CI pending.
