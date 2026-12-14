@@ -155,6 +155,8 @@ public sealed class LocalAgentProfileRegistry : IAgentProfileRegistry
                 return false;
             }
 
+            // Validate the persisted candidate before allowing it to become active.
+            await ReadAsync(path, cancellationToken).ConfigureAwait(false);
             var existing = await ReadPointerAsync(definitionId, cancellationToken).ConfigureAwait(false);
             var pointer = new ActiveProfilePointer(
                 definitionId.Value,
@@ -189,6 +191,7 @@ public sealed class LocalAgentProfileRegistry : IAgentProfileRegistry
                 return false;
             }
 
+            await ReadAsync(path, cancellationToken).ConfigureAwait(false);
             var pointer = new ActiveProfilePointer(definitionId.Value, previous, existing.ActiveVersion);
             await WritePointerAsync(definitionId, pointer, cancellationToken).ConfigureAwait(false);
             return true;
@@ -287,7 +290,25 @@ public sealed class LocalAgentProfileRegistry : IAgentProfileRegistry
     private static async ValueTask<AgentProfile?> ReadAsync(string path, CancellationToken cancellationToken)
     {
         var bytes = await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false);
-        return JsonSerializer.Deserialize<AgentProfile>(bytes, SerializerOptions);
+        var profile = JsonSerializer.Deserialize<AgentProfile>(bytes, SerializerOptions);
+        if (profile?.Draft is null ||
+            !string.Equals(profile.ApiVersion, AgentProfile.SupportedApiVersion, StringComparison.Ordinal) ||
+            !string.Equals(profile.Kind, AgentProfile.ProfileKind, StringComparison.Ordinal) ||
+            !string.Equals(profile.ContentDigest, AgentProfileDigest.Compute(profile.Draft), StringComparison.Ordinal))
+        {
+            throw new InvalidDataException("Stored agent profile does not match its declared digest or format.");
+        }
+
+        var profileDirectory = Path.GetDirectoryName(path)!;
+        var definitionDirectory = Path.GetDirectoryName(profileDirectory)!;
+        if (!string.Equals(Path.GetFileName(profileDirectory), profile.AgentProfileId.Value, StringComparison.Ordinal) ||
+            !string.Equals(Path.GetFileName(definitionDirectory), profile.DefinitionId.Value, StringComparison.Ordinal) ||
+            !string.Equals(Path.GetFileName(path), $"{profile.Version.Value}.json", StringComparison.Ordinal))
+        {
+            throw new InvalidDataException("Stored agent profile does not match its registry identity.");
+        }
+
+        return profile;
     }
 
     private async ValueTask<ActiveProfilePointer?> ReadPointerAsync(

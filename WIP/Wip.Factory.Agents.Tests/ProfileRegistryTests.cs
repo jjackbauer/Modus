@@ -126,6 +126,54 @@ public sealed class ProfileRegistryTests : IDisposable
     }
 
     [Fact]
+    public async Task Registry_GivenTamperedCandidateDigest_RefusesReadAndPromotion()
+    {
+        var registry = Registry();
+        var v1 = FactoryRolePack.Profiles[0];
+        Assert.True((await registry.PublishAsync(v1)).Published);
+        Assert.True(await registry.PromoteAsync(v1.DefinitionId, v1.Version));
+
+        var v2 = v1 with
+        {
+            Version = new AgentProfileVersion(2),
+            ParentVersion = v1.Version,
+            ChangeReason = "candidate"
+        };
+        var published = await registry.PublishAsync(v2);
+        Assert.True(published.Published);
+
+        var path = Directory.EnumerateFiles(_directory, "2.json", SearchOption.AllDirectories).Single();
+        var json = await File.ReadAllTextAsync(path);
+        await File.WriteAllTextAsync(path, json.Replace(published.Profile!.ContentDigest, "sha256:tampered"));
+
+        await Assert.ThrowsAsync<InvalidDataException>(async () =>
+        {
+            await registry.GetAsync(v2.AgentProfileId, v2.Version);
+        });
+        await Assert.ThrowsAsync<InvalidDataException>(async () =>
+        {
+            await registry.PromoteAsync(v2.DefinitionId, v2.Version);
+        });
+        Assert.Equal(v1.Version, (await registry.ResolveActiveAsync(v1.DefinitionId))!.Version);
+    }
+
+    [Fact]
+    public async Task Registry_GivenProfileCopiedUnderAnotherVersion_RefusesPromotion()
+    {
+        var registry = Registry();
+        var v1 = FactoryRolePack.Profiles[0];
+        Assert.True((await registry.PublishAsync(v1)).Published);
+        var path = Directory.EnumerateFiles(_directory, "1.json", SearchOption.AllDirectories).Single();
+        File.Copy(path, Path.Combine(Path.GetDirectoryName(path)!, "2.json"));
+
+        await Assert.ThrowsAsync<InvalidDataException>(async () =>
+        {
+            await registry.PromoteAsync(v1.DefinitionId, new AgentProfileVersion(2));
+        });
+        Assert.Null(await registry.ResolveActiveAsync(v1.DefinitionId));
+    }
+
+    [Fact]
     public async Task ProfilePublish_GivenUnresolvableCapabilityVersion_RejectsPublication()
     {
         var registry = Registry();
