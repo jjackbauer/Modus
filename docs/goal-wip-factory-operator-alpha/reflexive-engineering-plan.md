@@ -2,7 +2,7 @@
 
 Baseline for this branch: d35bff73, with historical 280 cases / 79 of 80 named requirements. Original blind pair failed and is spent; the known-input rerun cannot close independent PA-01/02.
 
-## Executed increments (1–10 regression-tested at e6d72f62; increment 11 pending CI)
+## Executed increments (1–11 regression-tested at 1922c7da; increment 12 pending CI)
 1. Unconditional mandatory gates; immutable evidence references and profile identity/digest checks.
 2. Profile registry: reuse existing cross-process lock, atomic same-directory writes, one profile per definition version, idempotent promotion preserving rollback target.
 3. Remove unsupported confidence intervals derived from aggregate latency. Aggregate comparisons are descriptive only. Preserve the named test but report unavailable intervals honestly.
@@ -78,3 +78,12 @@ At e6d72f62 all five suites passed: 312/312 (core 21, agents 97, host 175, works
 ## Increment 11 — preserve hypotheses across reflection sessions
 
 The existing HypothesisLedger enforces immutability only within its in-memory dictionary. A new ledger instance can publish a different statement under the same identity, losing the knowledge on which subsequent methodological trials should rest. Implement a local DurableHypothesisLedger in the existing adaptation module, reusing the core cross-process file lease and one atomic, non-overwriting record per hashed identity. Publication snapshots evidence refs, binds identity, statement, structured references and UTC publication time into the digest, verifies on read, and allows only exact replay. The original in-memory ledger shares artifact construction and remains available for fixtures; no persisted historical hypotheses existed in that ledger and their old digests cannot be upgraded retroactively. D6 uses the durable implementation and verifies the existing synthetic hypothesis on reuse. Six test cases cover reopening, snapshot immutability, competing publishers, three corruption variants and distinct identities. This is not verification of cited evidence, protection from privileged deletion/recomputation, a durable reflection budget, or integration with an autonomous live reflection scheduler. No change to acceptance gates. CI pending.
+
+
+## CI investigation — run 49255335435 (2026-12-14 UTC)
+
+At 1922c7da all five suites passed: 318/318 (core 21, agents 103, host 175, workspace 14, architecture 5). Build and real pinned RustLace succeeded; named inventory remains 61 exact + 18 mapped + 1 missing, zero name-only. The six durable hypothesis cases passed. Independent PA-01/02 remain pending.
+
+## Increment 12 — durable reflection admission budget
+
+The existing AgentReflectionPolicy stores cooldown, sliding-window admissions and signal deduplication in memory. A restart or a second independent policy instance can forget prior admissions. Introduce DurableAgentReflectionPolicy in the same module, reusing the existing policy's decision logic by replaying the persisted admissions under a core cross-process file lease. A positive decision reserves capacity before returning; atomic replacement, content digest and replay validation refuse malformed or inconsistent histories. Persist settings with the first successful reservation and refuse silent changes on reopening; refuse backward admission time and malformed/future signals. Only positive admissions consume capacity, including an admitted session interrupted before dispatch. Six new cases cover restart, exact time boundaries and UTC-equivalent duplicate signals, concurrent instances, invalid/insufficient signals, changed settings and clock rollback, and malformed or modified storage. This is bounded local storage with unbounded retained history and replay cost, not crash-proof accounting of completed sessions or tamper protection against privileged writers/deletion. No new scheduler or dispatcher: D6 remains an explicitly synthetic in-memory policy fixture; integrating durable admission with actual reflection dispatch and completion is still open. No changes to acceptance gates. CI pending.
