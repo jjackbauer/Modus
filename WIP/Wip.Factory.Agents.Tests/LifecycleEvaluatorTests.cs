@@ -230,4 +230,105 @@ public sealed class LifecycleEvaluatorTests
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
     }
+
+    [Fact]
+    public async Task PromoteEvaluated_GivenRejectedFinalSubmission_RequiresNewExperimentForChangedEvidence()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "factory-result", Guid.NewGuid().ToString("N"));
+        try
+        {
+            var catalog = new CapabilityCatalog([new CapabilityCatalogEntry(new CapabilityId("tool.repo-read"), new CapabilityVersion("1.0.0"))]);
+            LocalAgentProfileRegistry Registry() => new(root, catalog, FactoryRolePack.Definitions);
+            var registry = Registry();
+            var baseline = FactoryRolePack.Profiles[0];
+            var next = baseline with { Version = new AgentProfileVersion(2), ParentVersion = baseline.Version };
+            var a = await registry.PublishAsync(baseline);
+            var b = await registry.PublishAsync(next);
+            Assert.True(await registry.PromoteAsync(baseline.DefinitionId, baseline.Version));
+            var experiment = Fixture() with { DefinitionId = baseline.DefinitionId,
+                IncumbentDigest = a.Profile!.ContentDigest, CandidateDigest = b.Profile!.ContentDigest };
+            Assert.True(await registry.FreezeEvaluationProtocolAsync(Protocol(experiment)));
+            var pair = experiment.Pairs[0];
+            var rejected = experiment with { Pairs = [pair with
+                { Candidate = pair.Candidate with { Gates = Gates with { Security = false } } },
+                .. experiment.Pairs.Skip(1)] };
+            Assert.False(await registry.PromoteEvaluatedAsync(rejected));
+            var path = Directory.GetFiles(Path.Combine(root, "evaluation-results"), "*.json").Single();
+            var evidence = await File.ReadAllBytesAsync(path);
+            Assert.Contains(AgentEvolutionEvaluator.HardGateRegression, System.Text.Encoding.UTF8.GetString(evidence));
+            Assert.False(await Registry().PromoteEvaluatedAsync(experiment));
+            Assert.Equal(evidence, await File.ReadAllBytesAsync(path));
+            Assert.Equal(baseline.Version, (await Registry().ResolveActiveAsync(baseline.DefinitionId))!.Version);
+
+            var fresh = experiment with { ExperimentId = "fresh" };
+            Assert.True(await Registry().FreezeEvaluationProtocolAsync(Protocol(fresh)));
+            Assert.True(await Registry().PromoteEvaluatedAsync(fresh));
+            Assert.Equal(2, Directory.GetFiles(Path.Combine(root, "evaluation-results"), "*.json").Length);
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public async Task PromoteEvaluated_GivenRollback_RefusesRewrittenResultButAllowsIdenticalReplay()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "factory-result", Guid.NewGuid().ToString("N"));
+        try
+        {
+            var catalog = new CapabilityCatalog([new CapabilityCatalogEntry(new CapabilityId("tool.repo-read"), new CapabilityVersion("1.0.0"))]);
+            LocalAgentProfileRegistry Registry() => new(root, catalog, FactoryRolePack.Definitions);
+            var registry = Registry();
+            var baseline = FactoryRolePack.Profiles[0];
+            var next = baseline with { Version = new AgentProfileVersion(2), ParentVersion = baseline.Version };
+            var a = await registry.PublishAsync(baseline);
+            var b = await registry.PublishAsync(next);
+            Assert.True(await registry.PromoteAsync(baseline.DefinitionId, baseline.Version));
+            var experiment = Fixture() with { DefinitionId = baseline.DefinitionId,
+                IncumbentDigest = a.Profile!.ContentDigest, CandidateDigest = b.Profile!.ContentDigest };
+            Assert.True(await registry.FreezeEvaluationProtocolAsync(Protocol(experiment)));
+            Assert.True(await registry.PromoteEvaluatedAsync(experiment));
+            Assert.True(await Registry().RollBackAsync(baseline.DefinitionId));
+            var pair = experiment.Pairs[0];
+            var changed = experiment with { Pairs = [pair with
+                { Candidate = pair.Candidate with { Delivery = new(5, 1) } }, .. experiment.Pairs.Skip(1)] };
+            Assert.Equal(LifecycleEvaluator.Eligible, new LifecycleEvaluator().Evaluate(changed).Outcome);
+            Assert.False(await Registry().PromoteEvaluatedAsync(changed));
+            Assert.Equal(baseline.Version, (await Registry().ResolveActiveAsync(baseline.DefinitionId))!.Version);
+            Assert.True(await Registry().PromoteEvaluatedAsync(experiment with
+                { ExpectedCaseIds = experiment.ExpectedCaseIds.Reverse().ToArray(),
+                    Pairs = experiment.Pairs.Reverse().ToArray() }));
+            Assert.Equal(next.Version, (await Registry().ResolveActiveAsync(baseline.DefinitionId))!.Version);
+            Assert.Single(Directory.GetFiles(Path.Combine(root, "active", "evaluations"), "*.json"));
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ResolveActive_GivenMissingOrChangedFinalizedResult_RefusesRecovery(bool delete)
+    {
+        var root = Path.Combine(Path.GetTempPath(), "factory-result", Guid.NewGuid().ToString("N"));
+        try
+        {
+            var catalog = new CapabilityCatalog([new CapabilityCatalogEntry(new CapabilityId("tool.repo-read"), new CapabilityVersion("1.0.0"))]);
+            LocalAgentProfileRegistry Registry() => new(root, catalog, FactoryRolePack.Definitions);
+            var registry = Registry();
+            var baseline = FactoryRolePack.Profiles[0];
+            var next = baseline with { Version = new AgentProfileVersion(2), ParentVersion = baseline.Version };
+            var a = await registry.PublishAsync(baseline);
+            var b = await registry.PublishAsync(next);
+            Assert.True(await registry.PromoteAsync(baseline.DefinitionId, baseline.Version));
+            var experiment = Fixture() with { DefinitionId = baseline.DefinitionId,
+                IncumbentDigest = a.Profile!.ContentDigest, CandidateDigest = b.Profile!.ContentDigest };
+            Assert.True(await registry.FreezeEvaluationProtocolAsync(Protocol(experiment)));
+            Assert.True(await registry.PromoteEvaluatedAsync(experiment));
+            var path = Directory.GetFiles(Path.Combine(root, "evaluation-results"), "*.json").Single();
+            if (delete) File.Delete(path);
+            else await File.AppendAllTextAsync(path, " ");
+            await Assert.ThrowsAsync<InvalidDataException>(() => Registry().ResolveActiveAsync(baseline.DefinitionId).AsTask());
+            Assert.True(await Registry().RollBackAsync(baseline.DefinitionId));
+            Assert.Equal(baseline.Version, (await Registry().ResolveActiveAsync(baseline.DefinitionId))!.Version);
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
 }

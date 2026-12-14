@@ -2,7 +2,7 @@
 
 Baseline for this branch: d35bff73, with historical 280 cases / 79 of 80 named requirements. Original blind pair failed and is spent; the known-input rerun cannot close independent PA-01/02.
 
-## Executed increments (1–7 regression-tested at 01708934; increment 8 pending CI)
+## Executed increments (1–8 regression-tested at 6d1ea4a1; increment 9 pending CI)
 1. Unconditional mandatory gates; immutable evidence references and profile identity/digest checks.
 2. Profile registry: reuse existing cross-process lock, atomic same-directory writes, one profile per definition version, idempotent promotion preserving rollback target.
 3. Remove unsupported confidence intervals derived from aggregate latency. Aggregate comparisons are descriptive only. Preserve the named test but report unavailable intervals honestly.
@@ -49,3 +49,14 @@ At 01708934 all five suites passed: 302/302 (core 21, agents 90, host 172, works
 ## Increment 8 — freeze the corpus independently of submitted observations
 
 The bounded evaluator previously accepted the expected case IDs and observations in the same submission; even a perfectly evaluated subset could omit difficult cases from the nominal corpus. Introduce a separate trusted-host protocol registration binding experiment ID, definition, exact profile versions/digests, protocol reference and canonical case set. Persist it under the registry lease, reject conflicting reuse of an experiment ID, and require an exact match before evaluated activation. Bind its digest into the stored evaluation and verify the frozen protocol on recovery. D6 registers the synthetic corpus before constructing synthetic observations, and remains explicitly a fixture. Three additional cases cover subset selection, immutable registration across instances, and missing/modified protocol recovery. Existing pre-protocol evaluations remain readable; they cannot retroactively prove a frozen protocol. The host API assumes a trusted caller; this is not authentication, measurement provenance, or proof that registration preceded real observations. Live-model evidence and explicit runtime authorization remain pending, as do nonproduction, investigation and independent acceptance. No changes to hard gates. CI pending.
+
+
+## CI investigation — run 49227856924 (2026-12-14 UTC)
+
+At 6d1ea4a1 the host, pinned real RustLace and all five suites passed: 305/305 (core 21, agents 93, host 172, workspace 14, architecture 5). Named inventory remains 61 exact + 18 mapped + 1 missing, zero name-only. The frozen protocol's three cases passed. Independent PA-01/02 remain pending.
+
+## Increment 9 — immutable final results, including negative evidence
+
+Freezing a corpus alone did not preserve rejected submissions. The prior path wrote only eligible decisions; a trusted caller could submit changed observations repeatedly for the same experiment or change an eligible outcome after rollback. Now an explicit final submission matching the registered protocol and current incumbent/candidate is recorded once under the same registry lease, even if the decision rejects it. Observations are ordered by case ID for stable replay; changing evidence for a finalized identifier is refused. A new experiment ID and protocol are required for a new trial. Identical eligible replay with the same active incumbent is permitted for recovery from interruption before pointer mutation, but is not new evidence. The finalized record is bound to content-addressed activation evidence and verified on active resolution/rollback. Historical pre-finalization records remain readable and cannot retroactively prove that negative results were preserved.
+
+Four added cases (one theory with two inputs) cover rejected result preservation, refusal of a changed eligible result after rollback with canonical identical replay, and missing/changed result detection on recovery. This remains a trusted-host local ledger: it cannot authenticate observation origin or prevent a privileged filesystem writer from deleting history; registration of new identifiers still requires independent experimental discipline. No changes to hard gates, runtime acceptance or PA claims. Authority separation and genuine nonproduction remain open. CI pending.

@@ -23,6 +23,7 @@ public sealed class LocalAgentProfileRegistry : IAgentProfileRegistry
     private readonly string _profilesRoot;
     private readonly string _activeRoot;
     private readonly string _protocolRoot;
+    private readonly string _resultRoot;
     private readonly ICapabilityCatalog _catalog;
     private readonly IReadOnlyDictionary<AgentDefinitionId, FactoryAgentDefinition> _definitions;
     private readonly string _lockPath;
@@ -41,6 +42,7 @@ public sealed class LocalAgentProfileRegistry : IAgentProfileRegistry
         _profilesRoot = Path.Combine(rootDirectory, "profiles");
         _activeRoot = Path.Combine(rootDirectory, "active");
         _protocolRoot = Path.Combine(rootDirectory, "evaluation-protocols");
+        _resultRoot = Path.Combine(rootDirectory, "evaluation-results");
         _definitions = definitions.ToDictionary(static definition => definition.AgentDefinitionId);
 
         Directory.CreateDirectory(_profilesRoot);
@@ -216,6 +218,9 @@ public sealed class LocalAgentProfileRegistry : IAgentProfileRegistry
     private string ProtocolPath(string experimentId)
         => Path.Combine(_protocolRoot, Digest(System.Text.Encoding.UTF8.GetBytes(experimentId)) + ".json");
 
+    private string ResultPath(string experimentId)
+        => Path.Combine(_resultRoot, Digest(System.Text.Encoding.UTF8.GetBytes(experimentId)) + ".json");
+
     private static string Digest(byte[] bytes)
         => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)).ToLowerInvariant();
 
@@ -243,11 +248,9 @@ public sealed class LocalAgentProfileRegistry : IAgentProfileRegistry
         using var lease = await CrossProcessFileLock.AcquireAsync(_lockPath, cancellationToken: cancellationToken).ConfigureAwait(false);
         var snapshot = experiment with
         {
-            ExpectedCaseIds = experiment.ExpectedCaseIds.ToArray(),
-            Pairs = experiment.Pairs.ToArray()
+            ExpectedCaseIds = experiment.ExpectedCaseIds.OrderBy(id => id, StringComparer.Ordinal).ToArray(),
+            Pairs = experiment.Pairs.OrderBy(pair => pair.CaseId, StringComparer.Ordinal).ToArray()
         };
-        var decision = new LifecycleEvaluator().Evaluate(snapshot);
-        if (decision.Outcome != LifecycleEvaluator.Eligible) return false;
         var protocolDigest = await MatchFrozenProtocolAsync(snapshot, cancellationToken).ConfigureAwait(false);
         if (protocolDigest is null) return false;
 
@@ -265,10 +268,28 @@ public sealed class LocalAgentProfileRegistry : IAgentProfileRegistry
 
         await VerifyEvaluationAsync(incumbent!, pointer.EvaluationDigest, cancellationToken).ConfigureAwait(false);
 
-        // Preserve the evidence and decision before changing the pointer. A failed pointer write
-        // leaves an evaluated record, not an assertion that activation happened.
-        var evidence = JsonSerializer.SerializeToUtf8Bytes(new StoredEvaluation(snapshot, decision, protocolDigest), SerializerOptions);
-        var digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(evidence)).ToLowerInvariant();
+        // A matching, explicit final submission consumes the protocol even when it is rejected.
+        // Re-running an experiment requires a new identifier; changing its observations in place
+        // would erase negative evidence. An identical replay is safe after a failed pointer write.
+        var decision = new LifecycleEvaluator().Evaluate(snapshot);
+        var evidence = JsonSerializer.SerializeToUtf8Bytes(
+            new StoredEvaluation(snapshot, decision, protocolDigest, Finalized: true), SerializerOptions);
+        var resultPath = ResultPath(snapshot.ExperimentId);
+        Directory.CreateDirectory(_resultRoot);
+        if (File.Exists(resultPath))
+        {
+            if (!(await File.ReadAllBytesAsync(resultPath, cancellationToken).ConfigureAwait(false)).SequenceEqual(evidence))
+                return false;
+        }
+        else
+        {
+            await WriteAtomicallyAsync(resultPath, evidence, overwrite: false, cancellationToken: cancellationToken).ConfigureAwait(false);
+        }
+        if (decision.Outcome != LifecycleEvaluator.Eligible) return false;
+
+        // Preserve content-addressed evidence before changing the pointer. A failed pointer write
+        // leaves a finalized record, not an assertion that activation happened.
+        var digest = Digest(evidence);
         var evidencePath = Path.Combine(_activeRoot, "evaluations", digest + ".json");
         Directory.CreateDirectory(Path.GetDirectoryName(evidencePath)!);
         if (!File.Exists(evidencePath))
@@ -500,12 +521,21 @@ public sealed class LocalAgentProfileRegistry : IAgentProfileRegistry
             record.ProtocolDigest != await MatchFrozenProtocolAsync(experiment, cancellationToken).ConfigureAwait(false))
             throw new InvalidDataException("Stored evaluation does not match its frozen protocol.");
 
+        if (record.Finalized)
+        {
+            var resultPath = ResultPath(experiment.ExperimentId);
+            if (record.ProtocolDigest is null || !File.Exists(resultPath) ||
+                !(await File.ReadAllBytesAsync(resultPath, cancellationToken).ConfigureAwait(false)).SequenceEqual(bytes))
+                throw new InvalidDataException("Stored evaluation does not match its finalized result.");
+        }
+
         var decision = new LifecycleEvaluator().Evaluate(experiment);
         if (decision.Outcome != LifecycleEvaluator.Eligible || decision != record.Decision)
             throw new InvalidDataException("Stored evaluation decision cannot be reproduced.");
     }
 
-    private sealed record StoredEvaluation(LifecycleExperiment Experiment, LifecycleDecision Decision, string? ProtocolDigest = null);
+    private sealed record StoredEvaluation(LifecycleExperiment Experiment, LifecycleDecision Decision,
+        string? ProtocolDigest = null, bool Finalized = false);
 
     /// <summary>The active pointer and the version and evaluation it replaced, for rollback.</summary>
     private sealed record ActiveProfilePointer(string DefinitionId, int ActiveVersion, int? PreviousVersion,
