@@ -61,12 +61,14 @@ public sealed class ImprovementCycleDemo
         await WriteAsync(outputDirectory, "01-reflection.json", reflection, cancellationToken);
 
         // 2. The hypothesis is immutable and must cite evidence.
-        var ledger = new HypothesisLedger();
-        var hypothesis = ledger.Publish(
-            "H-1",
-            "Repeated test failures come from an over-broad context selection.",
-            ["trace:session-11", "trace:session-12"],
-            now);
+        var ledger = new DurableHypothesisLedger(Path.Combine(outputDirectory, "hypotheses"));
+        const string hypothesisId = "H-1";
+        const string statement = "Repeated test failures come from an over-broad context selection.";
+        string[] evidenceRefs = ["trace:session-11", "trace:session-12"];
+        var hypothesis = await ledger.GetAsync(hypothesisId, cancellationToken)
+            ?? await ledger.PublishAsync(hypothesisId, statement, evidenceRefs, now, cancellationToken);
+        if (hypothesis.Statement != statement || !hypothesis.EvidenceRefs.SequenceEqual(evidenceRefs))
+            return Fail("persisted synthetic hypothesis does not match the fixture");
 
         await WriteAsync(outputDirectory, "02-hypothesis.json", hypothesis, cancellationToken);
 

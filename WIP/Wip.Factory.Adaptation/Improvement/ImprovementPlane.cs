@@ -104,32 +104,38 @@ public sealed class HypothesisLedger
 
     public HypothesisArtifact Publish(string hypothesisId, string statement, IReadOnlyList<string> evidenceRefs, DateTimeOffset publishedAtUtc)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(hypothesisId);
-        ArgumentException.ThrowIfNullOrWhiteSpace(statement);
-        ArgumentNullException.ThrowIfNull(evidenceRefs);
-
-        var snapshot = Array.AsReadOnly(evidenceRefs.ToArray());
-        if (snapshot.Count == 0 || snapshot.Any(string.IsNullOrWhiteSpace))
+        var artifact = CreateArtifact(hypothesisId, statement, evidenceRefs, publishedAtUtc);
+        lock (_hypotheses)
         {
-            throw new ArgumentException("A hypothesis must name the evidence it rests on.", nameof(evidenceRefs));
+            if (!_hypotheses.TryAdd(hypothesisId, artifact))
+                throw new InvalidOperationException($"Hypothesis '{hypothesisId}' is already published and immutable.");
         }
-
-        if (_hypotheses.ContainsKey(hypothesisId))
-        {
-            throw new InvalidOperationException($"Hypothesis '{hypothesisId}' is already published and immutable.");
-        }
-
-        // Structured encoding prevents distinct reference lists from hashing to the same input.
-        var canonical = JsonSerializer.Serialize(new { Statement = statement, EvidenceRefs = snapshot });
-        var digest = "sha256:" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical))).ToLowerInvariant();
-
-        var artifact = new HypothesisArtifact(hypothesisId, statement, snapshot, publishedAtUtc, digest);
-        _hypotheses[hypothesisId] = artifact;
         return artifact;
     }
 
     public HypothesisArtifact? Get(string hypothesisId)
-        => _hypotheses.TryGetValue(hypothesisId, out var artifact) ? artifact : null;
+    {
+        lock (_hypotheses)
+            return _hypotheses.TryGetValue(hypothesisId, out var artifact) ? artifact : null;
+    }
+
+    internal static HypothesisArtifact CreateArtifact(
+        string hypothesisId, string statement, IReadOnlyList<string> evidenceRefs, DateTimeOffset publishedAtUtc)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(hypothesisId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(statement);
+        ArgumentNullException.ThrowIfNull(evidenceRefs);
+        var snapshot = Array.AsReadOnly(evidenceRefs.ToArray());
+        if (snapshot.Count == 0 || snapshot.Any(string.IsNullOrWhiteSpace))
+            throw new ArgumentException("A hypothesis must name the evidence it rests on.", nameof(evidenceRefs));
+
+        // Bind identity, statement, reference boundaries and publication time to the same digest.
+        var utc = publishedAtUtc.ToUniversalTime();
+        var canonical = JsonSerializer.Serialize(new { HypothesisId = hypothesisId, Statement = statement,
+            EvidenceRefs = snapshot, PublishedAtUtc = utc });
+        var digest = "sha256:" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical))).ToLowerInvariant();
+        return new HypothesisArtifact(hypothesisId, statement, snapshot, utc, digest);
+    }
 }
 
 /// <summary>The mandatory hard gates. A candidate may never trade one of these for speed (F-J.8).</summary>
