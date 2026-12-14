@@ -18,13 +18,15 @@ public sealed class EvidenceBoundReflectionCycle
     private readonly EvidenceBoundReflectionAdmission _admission;
     private readonly FactoryAgentDispatcher _dispatcher;
     private readonly DurableHypothesisLedger _hypotheses;
+    private readonly DurableReflectionAttemptJournal _attempts;
 
     public EvidenceBoundReflectionCycle(EvidenceBoundReflectionAdmission admission,
-        FactoryAgentDispatcher dispatcher, DurableHypothesisLedger hypotheses)
+        FactoryAgentDispatcher dispatcher, DurableHypothesisLedger hypotheses, DurableReflectionAttemptJournal attempts)
     {
         _admission = admission ?? throw new ArgumentNullException(nameof(admission));
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
         _hypotheses = hypotheses ?? throw new ArgumentNullException(nameof(hypotheses));
+        _attempts = attempts ?? throw new ArgumentNullException(nameof(attempts));
     }
 
     public async ValueTask<ReflectionCycleResult> RunAsync(
@@ -55,6 +57,9 @@ public sealed class EvidenceBoundReflectionCycle
         // or expose free-text summaries, tool names or outcomes to the reflection invocation.
         var scope = JsonSerializer.Serialize(new
         {
+            WorkItem = dispatch.WorkItemId.Value,
+            Definition = dispatch.AgentDefinitionId.Value,
+            Version = dispatch.AgentProfileVersion.Value,
             FailureCategory = failureCategory,
             EvidenceRefs = refs,
             Observations = admission.Observations.Select(row => new
@@ -70,17 +75,33 @@ public sealed class EvidenceBoundReflectionCycle
         var task = dispatch.Task + "\n\nReflect on this observed failure cohort (first matching observations, not complete session totals or established causes): " + scope +
             "\nReturn only a JSON object with a nonblank statement and evidenceRefs containing exactly all supplied references. " +
             "State a testable conjecture, not a verified finding or acceptance decision. Do not include secrets or invent evidence.";
+        // Commit the exact bounded evidence before crossing the execution boundary. An interrupted
+        // attempt remains unknown, never permission to execute the same session again.
+        if (!await _attempts.TryBeginAsync(id, scope, nowUtc, cancellationToken).ConfigureAwait(false))
+            return new ReflectionCycleResult(admission, null, null, "reflection-attempt-already-recorded");
+
         var execution = await _dispatcher.ExecuteWithOutputAsync(dispatch with { Task = task, Tools = [] },
             cancellationToken).ConfigureAwait(false);
         if (!execution.Result.Completed)
-            return new ReflectionCycleResult(admission, execution.Result, null, execution.Result.FailureCategory);
+        {
+            var failure = execution.Result.FailureCategory ?? "reflection-dispatch-failed";
+            await _attempts.CompleteAsync(id, null, failure, DateTimeOffset.UtcNow, cancellationToken)
+                .ConfigureAwait(false);
+            return new ReflectionCycleResult(admission, execution.Result, null, failure);
+        }
 
         if (!TryReadStatement(execution.FinalContent, refs, out var statement))
+        {
+            await _attempts.CompleteAsync(id, null, "invalid-reflection-output", DateTimeOffset.UtcNow, cancellationToken)
+                .ConfigureAwait(false);
             return new ReflectionCycleResult(admission, execution.Result, null, "invalid-reflection-output");
+        }
 
         // The host, never the model, supplies identity, canonical evidence references and time.
         var hypothesis = await _hypotheses.PublishAsync(id, statement, refs, DateTimeOffset.UtcNow,
             cancellationToken).ConfigureAwait(false);
+        await _attempts.CompleteAsync(id, hypothesis.ContentDigest, null, DateTimeOffset.UtcNow, cancellationToken)
+            .ConfigureAwait(false);
         return new ReflectionCycleResult(admission, execution.Result, hypothesis, null);
     }
 

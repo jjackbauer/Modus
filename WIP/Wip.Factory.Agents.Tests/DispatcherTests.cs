@@ -348,8 +348,11 @@ public sealed class DispatcherTests : IDisposable
         var admission = new EvidenceBoundReflectionAdmission(traceStore,
             new DurableAgentReflectionPolicy(Path.Combine(_directory, "reflection-budget")));
         var ledger = new DurableHypothesisLedger(Path.Combine(_directory, "hypotheses"));
-        return (new EvidenceBoundReflectionCycle(admission, dispatcher, ledger), ledger);
+        return (new EvidenceBoundReflectionCycle(admission, dispatcher, ledger, ReflectionJournal()), ledger);
     }
+
+    private DurableReflectionAttemptJournal ReflectionJournal()
+        => new(Path.Combine(_directory, "reflection-attempts"));
 
     private const string ValidReflection = """{"statement":"Reducing task scope may reduce exhausted budgets.","evidenceRefs":["trace:source-3","trace:source-1","trace:source-2"]}""";
 
@@ -376,6 +379,12 @@ public sealed class DispatcherTests : IDisposable
         Assert.Contains("\"InputTokens\":120", port.Request!.Task);
         Assert.Contains("\"OutputTokens\":40", port.Request!.Task);
         Assert.DoesNotContain("private-free-text-summary", port.Request!.Task);
+        var attempt = Assert.IsType<ReflectionAttemptRecord>(await ReflectionJournal().GetAsync(hypothesis.HypothesisId));
+        Assert.NotNull(attempt.CompletedAtUtc);
+        Assert.Equal(hypothesis.ContentDigest, attempt.HypothesisDigest);
+        Assert.Null(attempt.FailureCategory);
+        Assert.Contains(attempt.EvidenceScope, port.Request!.Task);
+        Assert.DoesNotContain("private-free-text-summary", attempt.EvidenceScope);
         Assert.Equal(1, port.Invocations);
 
         var reopened = await BuildReflection(dispatcher, sampleCount: 0);
@@ -405,12 +414,83 @@ public sealed class DispatcherTests : IDisposable
         var result = await cycle.RunAsync(Dispatch(), "MaxStepsReached", TimeSpan.FromDays(7), ReflectionTime);
         Assert.True(result.Admission.Decision.ShouldReflect);
         Assert.Equal("invalid-reflection-output", result.FailureCategory);
+        var attempt = Assert.IsType<ReflectionAttemptRecord>(await ReflectionJournal().GetAsync("reflection:" + Session.Value));
+        Assert.NotNull(attempt.CompletedAtUtc);
+        Assert.Equal("invalid-reflection-output", attempt.FailureCategory);
+        Assert.Null(attempt.HypothesisDigest);
         Assert.Null(result.Hypothesis);
         Assert.Null(await ledger.GetAsync("reflection:" + Session.Value));
         Assert.Equal(1, port.Invocations);
         var retry = await cycle.RunAsync(Dispatch(), "MaxStepsReached", TimeSpan.FromDays(7), ReflectionTime);
         Assert.False(retry.Admission.Decision.ShouldReflect);
         Assert.Equal(1, port.Invocations);
+    }
+
+    [Fact]
+    public async Task Reflection_GivenInterruptedDispatchAndNewCohort_DoesNotReplaySession()
+    {
+        var port = new RecordingPort(() => throw new InvalidOperationException("interrupted execution"));
+        var (dispatcher, provider, registry) = Build(port);
+        await using var ownedProvider = provider;
+        await registry.PublishAsync(FactoryRolePack.Profiles[0]);
+        var (cycle, ledger) = await BuildReflection(dispatcher);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            cycle.RunAsync(Dispatch(), "MaxStepsReached", TimeSpan.FromDays(7), ReflectionTime).AsTask());
+
+        var id = "reflection:" + Session.Value;
+        var attempt = Assert.IsType<ReflectionAttemptRecord>(await ReflectionJournal().GetAsync(id));
+        Assert.Null(attempt.CompletedAtUtc);
+        Assert.Contains(attempt.EvidenceScope, port.Request!.Task);
+        Assert.Null(await ledger.GetAsync(id));
+
+        var traceStore = new LocalAgentSessionTraceStore(Path.Combine(_directory, "reflection-traces"));
+        var dispatch = Dispatch();
+        var later = ReflectionTime.AddHours(25);
+        await traceStore.AppendAsync(new AgentSessionTrace(new SessionId("source-new"),
+            dispatch.WorkItemId, dispatch.AgentDefinitionId, dispatch.AgentProfileVersion,
+            new ModelId("deepseek-chat"), 20, 10, "Failed", "MaxStepsReached", [],
+            "observed failure", later));
+        var reopened = await BuildReflection(dispatcher, sampleCount: 0);
+        var retry = await reopened.Cycle.RunAsync(dispatch, "MaxStepsReached", TimeSpan.FromDays(7), later);
+        Assert.True(retry.Admission.Decision.ShouldReflect);
+        Assert.Equal("reflection-attempt-already-recorded", retry.FailureCategory);
+        Assert.Equal(1, port.Invocations);
+        Assert.Equal(attempt, await ReflectionJournal().GetAsync(id));
+    }
+
+    [Fact]
+    public async Task ReflectionJournal_GivenCompetingStartsAndFinalization_CannotReplaceAttempt()
+    {
+        var id = "reflection:competing";
+        var a = ReflectionJournal();
+        var b = ReflectionJournal();
+        var starts = await Task.WhenAll(
+            a.TryBeginAsync(id, "first", ReflectionTime).AsTask(),
+            b.TryBeginAsync(id, "second", ReflectionTime).AsTask());
+        Assert.Single(starts.Where(x => x));
+        var started = Assert.IsType<ReflectionAttemptRecord>(await b.GetAsync(id));
+        Assert.Equal(starts[0] ? "first" : "second", started.EvidenceScope);
+        var completion = ReflectionTime.AddMinutes(1);
+        await a.CompleteAsync(id, null, "failed", completion);
+        await b.CompleteAsync(id, null, "failed", completion);
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            b.CompleteAsync(id, "other-result", null, completion).AsTask());
+        Assert.False(await b.TryBeginAsync(id, "new", ReflectionTime));
+        Assert.Equal(started with { CompletedAtUtc = completion, FailureCategory = "failed" }, await b.GetAsync(id));
+    }
+
+    [Fact]
+    public async Task ReflectionJournal_GivenChangedRecord_RefusesReadAndRestart()
+    {
+        var id = "reflection:corrupt";
+        var journal = ReflectionJournal();
+        Assert.True(await journal.TryBeginAsync(id, "original", ReflectionTime));
+        var path = Assert.Single(Directory.GetFiles(Path.Combine(_directory, "reflection-attempts"), "*.json"));
+        var content = await File.ReadAllTextAsync(path);
+        await File.WriteAllTextAsync(path, content.Replace("original", "changed", StringComparison.Ordinal));
+        await Assert.ThrowsAsync<InvalidDataException>(() => ReflectionJournal().GetAsync(id).AsTask());
+        await Assert.ThrowsAsync<InvalidDataException>(() =>
+            ReflectionJournal().TryBeginAsync(id, "original", ReflectionTime).AsTask());
     }
 
     [Fact]
