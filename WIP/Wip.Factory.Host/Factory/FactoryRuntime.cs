@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Wip.Factory.Adaptation.Improvement;
 using Wip.Factory.Contracts.Events;
 using Wip.Factory.Contracts.Identifiers;
 using Wip.Factory.Contracts.Persistence;
@@ -249,6 +250,20 @@ public sealed class FactoryRuntime
         {
             await handle.WriteAsync(BitConverter.GetBytes(Environment.ProcessId), cancellationToken).ConfigureAwait(false);
             await handle.FlushAsync(cancellationToken).ConfigureAwait(false);
+
+            // Recover existing publications before draining work, even without model credentials.
+            // A conflict is an explicit refusal, not a successful recovery or a replay.
+            try
+            {
+                var recovery = new ReflectionAttemptRecovery(
+                    new DurableHypothesisLedger(Path.Combine(_root.Root, "reflection", "hypotheses")),
+                    new DurableReflectionAttemptJournal(Path.Combine(_root.Root, "reflection", "attempts")));
+                await recovery.ReconcilePendingAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (InvalidDataException)
+            {
+                return ([], "reflection-recovery-integrity-conflict");
+            }
 
             var reports = await RunAsync(maxPasses, cancellationToken).ConfigureAwait(false);
             return (reports, null);

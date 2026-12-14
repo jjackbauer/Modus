@@ -2,7 +2,7 @@
 
 Baseline for this branch: d35bff73, with historical 280 cases / 79 of 80 named requirements. Original blind pair failed and is spent; the known-input rerun cannot close independent PA-01/02.
 
-## Executed increments (1–20 regression-tested at 20631532; increment 21 pending CI)
+## Executed increments (1–22 regression-tested at 9df55560; increment 23 pending CI)
 1. Unconditional mandatory gates; immutable evidence references and profile identity/digest checks.
 2. Profile registry: reuse existing cross-process lock, atomic same-directory writes, one profile per definition version, idempotent promotion preserving rollback target.
 3. Remove unsupported confidence intervals derived from aggregate latency. Aggregate comparisons are descriptive only. Preserve the named test but report unavailable intervals honestly.
@@ -174,3 +174,11 @@ At 1199817c all five suites passed: 364/364 (core 21, agents 149, host 175, work
 ## Increment 22 — distinguish productive runtime sessions from reusable workspaces
 
 RealModelImplementationRunner used the stable work-item-derived worktree identity for every model dispatch. Consequently distinct returned invocations collapsed to one session in the reflexive cohort. Preserve the existing worktree/branch identity for rework and its prior content; assign a new runtime SessionId to each actual invocation before saving the in-memory snapshot and dispatching, with the same explicit worktree path. A core cross-process lease keyed by the stable workspace identity is acquired before baseline/provisioning and held until the runner returns or throws, so cooperating instances under the same control root cannot concurrently edit that mutable workspace. Two regression cases exercise the actual production runner against a local HTTP response fixture (two distinct returned sessions, one retained worktree, no attributable diff or acceptance), and cancellation while another owner holds the workspace lease. Invocation IDs distinguish observed attempts, not independent experiments; replay may still perform a new real invocation, and a crash with unknown outcome has no fabricated trace. The lock does not coordinate different control roots, other Git writers, or concurrent initialization of different work items in the same repository. Existing worktree ownership is preserved, no new branches for repeated attempts, no changes to gates, no live model/PA evidence. CI pending.
+
+## CI investigation — run 49386333966 (2026-12-14 UTC)
+
+At 9df55560 all five suites passed: 366/366 (core 21, agents 149, host 177, workspace 14, architecture 5). Host and pinned real RustLace built; named inventory 61 exact, 18 mapped, 1 missing. Regression gates passed, independent acceptance pending. Existing warnings remain.
+
+## Increment 23 — reconcile pending reflections in the exclusive host run
+
+Recovery was callable only through a cycle that requires a dispatcher and admission policy; the operator's actual exclusive run never invoked it. Extract the existing unchanged reconciliation logic into the adaptation recovery component, preserving the cycle's public methods. Under the existing exclusive run lock, recover from control-root reflection/attempts and reflection/hypotheses before draining work. No credentials, model execution, budget mutation or new acceptance artifact is needed. An integrity conflict returns a distinct refusal without dispatch; unknown attempts stay unknown. Two host regression cases exercise real ledgers, lock ownership, restart and idempotence, unknown outcomes, a conflicting publication, refusal before event drain and lock release. This is a recovery hook, not autonomous admission or live-model reflection; the next producer must use the same directories. No background scheduling or discovery of orphan publications, no new acceptance evidence, no changes to mandatory gates. CI pending.
