@@ -174,6 +174,45 @@ public sealed class ProfileRegistryTests : IDisposable
     }
 
     [Fact]
+    public async Task Registry_GivenConcurrentConflictingPublishers_PreservesSingleVersion()
+    {
+        var first = Registry();
+        var second = Registry();
+        var draft = FactoryRolePack.Profiles[0];
+        var competing = draft with { ChangeReason = "conflicting content" };
+        var results = await Task.WhenAll(first.PublishAsync(draft).AsTask(), second.PublishAsync(competing).AsTask());
+        Assert.Single(results.Where(result => result.Published));
+        Assert.Single(results.Where(result => !result.Published));
+        var stored = await Registry().GetAsync(draft.AgentProfileId, draft.Version);
+        Assert.Equal(results.Single(result => result.Published).Profile!.ContentDigest, stored!.ContentDigest);
+    }
+
+    [Fact]
+    public async Task Registry_GivenRepeatedPromotion_PreservesRollbackTarget()
+    {
+        var registry = Registry();
+        var draft = FactoryRolePack.Profiles[0];
+        var next = draft with { Version = new AgentProfileVersion(2), ParentVersion = draft.Version };
+        Assert.True((await registry.PublishAsync(draft)).Published);
+        Assert.True((await registry.PublishAsync(next)).Published);
+        Assert.True(await registry.PromoteAsync(draft.DefinitionId, draft.Version));
+        Assert.True(await registry.PromoteAsync(next.DefinitionId, next.Version));
+        Assert.True(await Registry().PromoteAsync(next.DefinitionId, next.Version));
+        Assert.True(await registry.RollBackAsync(next.DefinitionId));
+        Assert.Equal(draft.Version, (await registry.ResolveActiveAsync(draft.DefinitionId))!.Version);
+    }
+
+    [Fact]
+    public async Task Registry_GivenTwoProfileIdsForSameDefinitionVersion_RefusesAmbiguity()
+    {
+        var registry = Registry();
+        var draft = FactoryRolePack.Profiles[0];
+        Assert.True((await registry.PublishAsync(draft)).Published);
+        var competing = draft with { AgentProfileId = new AgentProfileId("factory.conflicting-profile") };
+        Assert.False((await Registry().PublishAsync(competing)).Published);
+    }
+
+    [Fact]
     public async Task ProfilePublish_GivenUnresolvableCapabilityVersion_RejectsPublication()
     {
         var registry = Registry();

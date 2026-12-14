@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using Wip.Factory.Contracts.Identifiers;
 using Wip.Factory.Contracts.Plugins;
 using Wip.Factory.Contracts.Profiles;
+using Wip.Factory.Core.Io;
 
 namespace Wip.Factory.Adaptation;
 
@@ -22,7 +23,7 @@ public sealed class LocalAgentProfileRegistry : IAgentProfileRegistry
     private readonly string _activeRoot;
     private readonly ICapabilityCatalog _catalog;
     private readonly IReadOnlyDictionary<AgentDefinitionId, FactoryAgentDefinition> _definitions;
-    private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly string _lockPath;
 
     public LocalAgentProfileRegistry(
         string rootDirectory,
@@ -33,6 +34,8 @@ public sealed class LocalAgentProfileRegistry : IAgentProfileRegistry
         _catalog = catalog ?? throw new ArgumentNullException(nameof(catalog));
         ArgumentNullException.ThrowIfNull(definitions);
 
+        rootDirectory = Path.GetFullPath(rootDirectory);
+        _lockPath = Path.Combine(rootDirectory, "profile-registry.lock");
         _profilesRoot = Path.Combine(rootDirectory, "profiles");
         _activeRoot = Path.Combine(rootDirectory, "active");
         _definitions = definitions.ToDictionary(static definition => definition.AgentDefinitionId);
@@ -47,8 +50,7 @@ public sealed class LocalAgentProfileRegistry : IAgentProfileRegistry
     {
         ArgumentNullException.ThrowIfNull(draft);
 
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
+        using var lease = await CrossProcessFileLock.AcquireAsync(_lockPath, cancellationToken: cancellationToken).ConfigureAwait(false);
         {
             var validation = Validate(draft);
             if (validation is not null)
@@ -58,6 +60,12 @@ public sealed class LocalAgentProfileRegistry : IAgentProfileRegistry
 
             var digest = AgentProfileDigest.Compute(draft);
             var path = ProfilePath(draft.DefinitionId, draft.AgentProfileId, draft.Version);
+            var existingVersionPath = ProfilePathFromDefinition(draft.DefinitionId, draft.Version);
+            if (existingVersionPath is not null && !string.Equals(existingVersionPath, path, StringComparison.Ordinal))
+            {
+                return ProfilePublishResult.Refused(ProfilePublishRejection.VersionAlreadyPublishedWithDifferentContent,
+                    "A definition version must identify exactly one profile.");
+            }
 
             if (File.Exists(path))
             {
@@ -82,13 +90,9 @@ public sealed class LocalAgentProfileRegistry : IAgentProfileRegistry
 
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             var bytes = JsonSerializer.SerializeToUtf8Bytes(profile, SerializerOptions);
-            await File.WriteAllBytesAsync(path, bytes, cancellationToken).ConfigureAwait(false);
+            await WriteAtomicallyAsync(path, bytes, overwrite: false, cancellationToken: cancellationToken).ConfigureAwait(false);
 
             return ProfilePublishResult.Accepted(profile);
-        }
-        finally
-        {
-            _gate.Release();
         }
     }
 
@@ -97,8 +101,7 @@ public sealed class LocalAgentProfileRegistry : IAgentProfileRegistry
         AgentProfileVersion version,
         CancellationToken cancellationToken = default)
     {
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
+        using var lease = await CrossProcessFileLock.AcquireAsync(_lockPath, cancellationToken: cancellationToken).ConfigureAwait(false);
         {
             foreach (var definitionDirectory in Directory.EnumerateDirectories(_profilesRoot))
             {
@@ -111,18 +114,13 @@ public sealed class LocalAgentProfileRegistry : IAgentProfileRegistry
 
             return null;
         }
-        finally
-        {
-            _gate.Release();
-        }
     }
 
     public async ValueTask<AgentProfile?> ResolveActiveAsync(
         AgentDefinitionId definitionId,
         CancellationToken cancellationToken = default)
     {
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
+        using var lease = await CrossProcessFileLock.AcquireAsync(_lockPath, cancellationToken: cancellationToken).ConfigureAwait(false);
         {
             var pointer = await ReadPointerAsync(definitionId, cancellationToken).ConfigureAwait(false);
             if (pointer?.ActiveVersion is not { } activeVersion)
@@ -135,10 +133,6 @@ public sealed class LocalAgentProfileRegistry : IAgentProfileRegistry
                 ? await ReadAsync(path, cancellationToken).ConfigureAwait(false)
                 : null;
         }
-        finally
-        {
-            _gate.Release();
-        }
     }
 
     public async ValueTask<bool> PromoteAsync(
@@ -146,8 +140,7 @@ public sealed class LocalAgentProfileRegistry : IAgentProfileRegistry
         AgentProfileVersion version,
         CancellationToken cancellationToken = default)
     {
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
+        using var lease = await CrossProcessFileLock.AcquireAsync(_lockPath, cancellationToken: cancellationToken).ConfigureAwait(false);
         {
             var path = ProfilePathFromDefinition(definitionId, version);
             if (path is null || !File.Exists(path))
@@ -158,6 +151,10 @@ public sealed class LocalAgentProfileRegistry : IAgentProfileRegistry
             // Validate the persisted candidate before allowing it to become active.
             await ReadAsync(path, cancellationToken).ConfigureAwait(false);
             var existing = await ReadPointerAsync(definitionId, cancellationToken).ConfigureAwait(false);
+            if (existing?.ActiveVersion == version.Value)
+            {
+                return true; // A replay must not destroy the previous rollback target.
+            }
             var pointer = new ActiveProfilePointer(
                 definitionId.Value,
                 version.Value,
@@ -166,18 +163,13 @@ public sealed class LocalAgentProfileRegistry : IAgentProfileRegistry
             await WritePointerAsync(definitionId, pointer, cancellationToken).ConfigureAwait(false);
             return true;
         }
-        finally
-        {
-            _gate.Release();
-        }
     }
 
     public async ValueTask<bool> RollBackAsync(
         AgentDefinitionId definitionId,
         CancellationToken cancellationToken = default)
     {
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
+        using var lease = await CrossProcessFileLock.AcquireAsync(_lockPath, cancellationToken: cancellationToken).ConfigureAwait(false);
         {
             var existing = await ReadPointerAsync(definitionId, cancellationToken).ConfigureAwait(false);
             if (existing?.PreviousVersion is not { } previous)
@@ -195,10 +187,6 @@ public sealed class LocalAgentProfileRegistry : IAgentProfileRegistry
             var pointer = new ActiveProfilePointer(definitionId.Value, previous, existing.ActiveVersion);
             await WritePointerAsync(definitionId, pointer, cancellationToken).ConfigureAwait(false);
             return true;
-        }
-        finally
-        {
-            _gate.Release();
         }
     }
 
@@ -322,7 +310,12 @@ public sealed class LocalAgentProfileRegistry : IAgentProfileRegistry
         }
 
         var bytes = await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false);
-        return JsonSerializer.Deserialize<ActiveProfilePointer>(bytes, SerializerOptions);
+        var pointer = JsonSerializer.Deserialize<ActiveProfilePointer>(bytes, SerializerOptions);
+        if (pointer is null || !string.Equals(pointer.DefinitionId, definitionId.Value, StringComparison.Ordinal))
+        {
+            throw new InvalidDataException("Stored active pointer does not match its registry identity.");
+        }
+        return pointer;
     }
 
     private async ValueTask WritePointerAsync(
@@ -333,7 +326,27 @@ public sealed class LocalAgentProfileRegistry : IAgentProfileRegistry
         Directory.CreateDirectory(_activeRoot);
         var path = Path.Combine(_activeRoot, $"{definitionId.Value}.json");
         var bytes = JsonSerializer.SerializeToUtf8Bytes(pointer, SerializerOptions);
-        await File.WriteAllBytesAsync(path, bytes, cancellationToken).ConfigureAwait(false);
+        await WriteAtomicallyAsync(path, bytes, overwrite: true, cancellationToken: cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task WriteAtomicallyAsync(string path, byte[] bytes, bool overwrite, CancellationToken cancellationToken)
+    {
+        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            await using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write,
+                FileShare.None, 4096, FileOptions.WriteThrough))
+            {
+                await stream.WriteAsync(bytes, cancellationToken).ConfigureAwait(false);
+                stream.Flush(flushToDisk: true);
+            }
+            cancellationToken.ThrowIfCancellationRequested();
+            File.Move(temporary, path, overwrite);
+        }
+        finally
+        {
+            if (File.Exists(temporary)) File.Delete(temporary);
+        }
     }
 
     /// <summary>The active pointer and the version it replaced, which is what rollback restores.</summary>
