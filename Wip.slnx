@@ -19,6 +19,7 @@
     <Project Path="WIP\Wip.Factory.Core.Tests\Wip.Factory.Core.Tests.csproj" />
     <Project Path="WIP\Wip.Factory.Agents.Tests\Wip.Factory.Agents.Tests.csproj" />
     <Project Path="WIP\Wip.Factory.Host.Tests\Wip.Factory.Host.Tests.csproj" />
+    <Project Path="WIP\Wip.Factory.ListenerFixture\Wip.Factory.ListenerFixture.csproj" />
     <Project Path="WIP/Wip.Agent.Basic/Wip.Agent.Basic.csproj" />
     <Project Path="WIP/Wip.Abstractions/Wip.Abstractions.csproj" />
     <Project Path="WIP/Wip.Artifacts.Local/Wip.Artifacts.Local.csproj" />

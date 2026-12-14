@@ -30,5 +30,6 @@
     <ProjectReference Include="..\Wip.Factory.Analysis\Wip.Factory.Analysis.csproj" />
     <ProjectReference Include="..\Wip.Factory.Agents.Core\Wip.Factory.Agents.Core.csproj" />
     <ProjectReference Include="..\Wip.Factory.Host\Wip.Factory.Host.csproj" />
+    <ProjectReference Include="..\Wip.Factory.ListenerFixture\Wip.Factory.ListenerFixture.csproj" />
   </ItemGroup>
 </Project>

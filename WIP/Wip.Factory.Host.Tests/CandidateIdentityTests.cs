@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using Wip.Factory.Host.Factory;
+using Wip.Factory.ListenerFixture;
 using Xunit;
 
 namespace Wip.Factory.Host.Tests;
@@ -113,27 +114,11 @@ public sealed class CandidateIdentityTests
             return;
         }
 
-        // Bind inside the child, and announce its actual allocated port only after Start succeeds.
-        // This avoids the free-port check/bind race and distinguishes startup from ownership failure.
-        var start = new ProcessStartInfo("powershell")
-        {
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true
-        };
-        foreach (var argument in new[] { "-NoProfile", "-NonInteractive", "-Command",
-            "$ErrorActionPreference='Stop'; $l=[System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0); $l.Start(); [Console]::WriteLine($l.LocalEndpoint.Port); [Console]::Out.Flush(); Start-Sleep -Seconds 60" })
-        {
-            start.ArgumentList.Add(argument);
-        }
-        var helper = Process.Start(start) ?? throw new InvalidOperationException("could not start the child listener");
-
+        // The fixture is built with the test assembly. No shell or external script startup is needed.
+        // The OS still allocates the port inside the actual child process.
+        var (helper, port) = await StartListenerAsync();
         try
         {
-            var announced = await helper.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(20));
-            Assert.True(int.TryParse(announced, out var port) && port > 0,
-                $"invalid child port announcement: '{announced}'; exited={helper.HasExited}");
             Assert.True(WaitForListener(port, TimeSpan.FromSeconds(5)), "the announced child listener is not reachable");
 
             var proof = new WindowsTcpListenerIdentityProver().Prove(port, Environment.ProcessId);
@@ -148,6 +133,73 @@ public sealed class CandidateIdentityTests
         {
             Kill(helper);
             helper.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task Candidate_GivenRealChildListenerAndUnrelatedLauncher_RefusesIdentity()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var (helper, port) = await StartListenerAsync();
+        Process? unrelated = null;
+        try
+        {
+            unrelated = StartSleeper();
+            Assert.True(WaitForListener(port, TimeSpan.FromSeconds(5)), "the child listener is not reachable");
+            var proof = new WindowsTcpListenerIdentityProver().Prove(port, unrelated.Id);
+            Assert.False(proof.Verified);
+            Assert.Equal(ListenerIdentity.ForeignListener, proof.Proof);
+            Assert.Equal(helper.Id, proof.ListenerProcessId);
+        }
+        finally
+        {
+            if (unrelated is not null)
+            {
+                Kill(unrelated);
+                unrelated.Dispose();
+            }
+            Kill(helper);
+            helper.Dispose();
+        }
+    }
+
+    private static async Task<(Process Process, int Port)> StartListenerAsync()
+    {
+        // Use the test runtime configuration explicitly; the child uses only the shared framework.
+        var runtimeConfig = Path.ChangeExtension(typeof(CandidateIdentityTests).Assembly.Location, ".runtimeconfig.json");
+        var host = Environment.GetEnvironmentVariable("DOTNET_HOST_PATH");
+        var start = new ProcessStartInfo(string.IsNullOrWhiteSpace(host) ? "dotnet" : host)
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
+        };
+        foreach (var argument in new[] { "exec", "--runtimeconfig", runtimeConfig, typeof(ListenerProgram).Assembly.Location })
+            start.ArgumentList.Add(argument);
+
+        var helper = Process.Start(start) ?? throw new InvalidOperationException("could not start the child listener");
+        var stderr = helper.StandardError.ReadToEndAsync();
+        try
+        {
+            var announced = await helper.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(20));
+            if (!int.TryParse(announced, out var port) || port is <= 0 or > 65535 || helper.HasExited)
+                throw new InvalidOperationException($"invalid child port announcement: '{announced}'; exited={helper.HasExited}");
+            return (helper, port);
+        }
+        catch (Exception exception)
+        {
+            Kill(helper);
+            var diagnostic = stderr.IsCompletedSuccessfully ? stderr.Result : "(stderr unavailable)";
+            var exitCode = helper.HasExited ? helper.ExitCode.ToString() : "(still running)";
+            helper.Dispose();
+            throw new InvalidOperationException(
+                $"Child listener did not become ready: exit={exitCode}; stderr={diagnostic}", exception);
         }
     }
 
