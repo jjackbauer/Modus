@@ -100,9 +100,69 @@ public sealed class EvidenceBoundReflectionCycle
         // The host, never the model, supplies identity, canonical evidence references and time.
         var hypothesis = await _hypotheses.PublishAsync(id, statement, refs, DateTimeOffset.UtcNow,
             cancellationToken).ConfigureAwait(false);
-        await _attempts.CompleteAsync(id, hypothesis.ContentDigest, null, DateTimeOffset.UtcNow, cancellationToken)
+        await _attempts.CompleteAsync(id, hypothesis.ContentDigest, null, hypothesis.PublishedAtUtc, cancellationToken)
             .ConfigureAwait(false);
         return new ReflectionCycleResult(admission, execution.Result, hypothesis, null);
+    }
+
+    /// <summary>
+    /// Reconcile only a publication already present in the immutable ledger. No admission,
+    /// dispatch or inferred failure; without a publication a pending outcome stays unknown.
+    /// The local ledgers assume trusted writers, not independent evidence provenance.
+    /// </summary>
+    public async ValueTask<ReflectionAttemptRecord?> ReconcileAsync(string attemptId,
+        CancellationToken cancellationToken = default)
+    {
+        var attempt = await _attempts.GetAsync(attemptId, cancellationToken).ConfigureAwait(false);
+        var hypothesis = await _hypotheses.GetAsync(attemptId, cancellationToken).ConfigureAwait(false);
+        if (hypothesis is null)
+        {
+            if (attempt?.HypothesisDigest is not null)
+                throw new InvalidDataException("Completed reflection is missing its published hypothesis.");
+            return attempt;
+        }
+
+        if (attempt is null || attempt.FailureCategory is not null ||
+            !MatchesRecordedEvidence(attempt, hypothesis) ||
+            (attempt.HypothesisDigest is not null && attempt.HypothesisDigest != hypothesis.ContentDigest))
+            throw new InvalidDataException("Published hypothesis does not match the reflection attempt.");
+
+        if (attempt.CompletedAtUtc is not null)
+            return attempt; // Preserve the recorded completion time of historical successful attempts.
+
+        // The normal publication path uses the same deterministic timestamp. Concurrent
+        // completion and recovery therefore have identical terminal records.
+        await _attempts.CompleteAsync(attemptId, hypothesis.ContentDigest, null,
+            hypothesis.PublishedAtUtc, cancellationToken).ConfigureAwait(false);
+        return await _attempts.GetAsync(attemptId, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static bool MatchesRecordedEvidence(ReflectionAttemptRecord attempt, HypothesisArtifact hypothesis)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(attempt.EvidenceScope);
+            if (document.RootElement.ValueKind != JsonValueKind.Object ||
+                !document.RootElement.TryGetProperty("EvidenceRefs", out var refs) ||
+                refs.ValueKind != JsonValueKind.Array || refs.GetArrayLength() == 0 ||
+                refs.GetArrayLength() != hypothesis.EvidenceRefs.Count)
+                return false;
+
+            var unique = new HashSet<string>(StringComparer.Ordinal);
+            var index = 0;
+            foreach (var reference in refs.EnumerateArray())
+            {
+                if (reference.ValueKind != JsonValueKind.String ||
+                    reference.GetString() is not { } value || string.IsNullOrWhiteSpace(value) ||
+                    !unique.Add(value) || value != hypothesis.EvidenceRefs[index++])
+                    return false;
+            }
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
     }
 
     private static bool TryReadStatement(string? content, IReadOnlyList<string> expected, out string statement)

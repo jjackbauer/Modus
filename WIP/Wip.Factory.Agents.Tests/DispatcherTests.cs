@@ -459,6 +459,93 @@ public sealed class DispatcherTests : IDisposable
     }
 
     [Fact]
+    public async Task ReflectionRecovery_GivenPublishedHypothesis_ConvergesWithoutDispatch()
+    {
+        var port = new RecordingPort(() => throw new InvalidOperationException("must not dispatch"));
+        var (dispatcher, provider, _) = Build(port);
+        await using var ownedProvider = provider;
+        var (_, ledger) = await BuildReflection(dispatcher, sampleCount: 0);
+        var id = "reflection:published-before-completion";
+        var refs = new[] { "trace:source-1", "trace:source-2" };
+        var scope = System.Text.Json.JsonSerializer.Serialize(new { EvidenceRefs = refs });
+        Assert.True(await ReflectionJournal().TryBeginAsync(id, scope, ReflectionTime));
+        var published = await ledger.PublishAsync(id, "Testable conjecture", refs, ReflectionTime.AddMinutes(1));
+
+        var a = await BuildReflection(dispatcher, sampleCount: 0);
+        var b = await BuildReflection(dispatcher, sampleCount: 0);
+        var results = await Task.WhenAll(a.Cycle.ReconcileAsync(id).AsTask(), b.Cycle.ReconcileAsync(id).AsTask());
+
+        var record = Assert.IsType<ReflectionAttemptRecord>(results[0]);
+        Assert.Equal(record, results[1]);
+        Assert.Equal(published.ContentDigest, record.HypothesisDigest);
+        Assert.Equal(published.PublishedAtUtc, record.CompletedAtUtc);
+        Assert.Null(record.FailureCategory);
+        Assert.Equal(record, await ReflectionJournal().GetAsync(id));
+        Assert.Equal(record, await a.Cycle.ReconcileAsync(id));
+        Assert.Equal(0, port.Invocations);
+    }
+
+    [Fact]
+    public async Task ReflectionRecovery_GivenNoPublication_LeavesUnknownOutcomeUnchanged()
+    {
+        var port = new RecordingPort(() => throw new InvalidOperationException("must not dispatch"));
+        var (dispatcher, provider, _) = Build(port);
+        await using var ownedProvider = provider;
+        var (cycle, _) = await BuildReflection(dispatcher, sampleCount: 0);
+        var id = "reflection:unknown";
+        Assert.True(await ReflectionJournal().TryBeginAsync(id, """{"EvidenceRefs":["trace:source-1"]}""", ReflectionTime));
+        var before = Assert.IsType<ReflectionAttemptRecord>(await ReflectionJournal().GetAsync(id));
+
+        Assert.Equal(before, await cycle.ReconcileAsync(id));
+        Assert.Null(before.CompletedAtUtc);
+        Assert.Equal(before, await ReflectionJournal().GetAsync(id));
+        Assert.Null(await cycle.ReconcileAsync("reflection:absent"));
+        Assert.Equal(0, port.Invocations);
+    }
+
+    [Theory]
+    [InlineData("different-references")]
+    [InlineData("duplicate-references")]
+    [InlineData("terminal-failure")]
+    [InlineData("wrong-terminal-digest")]
+    [InlineData("missing-publication")]
+    [InlineData("missing-attempt")]
+    public async Task ReflectionRecovery_GivenConflictingLedgers_RefusesWithoutMutation(string conflict)
+    {
+        var port = new RecordingPort(() => throw new InvalidOperationException("must not dispatch"));
+        var (dispatcher, provider, _) = Build(port);
+        await using var ownedProvider = provider;
+        var (cycle, ledger) = await BuildReflection(dispatcher, sampleCount: 0);
+        var id = "reflection:conflicting";
+        var journal = ReflectionJournal();
+        var refs = new[] { "trace:source-1", "trace:source-2" };
+        var scope = System.Text.Json.JsonSerializer.Serialize(new { EvidenceRefs = refs });
+        if (conflict != "missing-attempt")
+            Assert.True(await journal.TryBeginAsync(id, scope, ReflectionTime));
+
+        if (conflict == "terminal-failure")
+            await journal.CompleteAsync(id, null, "failed", ReflectionTime.AddMinutes(1));
+        if (conflict is "wrong-terminal-digest" or "missing-publication")
+            await journal.CompleteAsync(id, "sha256:other", null, ReflectionTime.AddMinutes(1));
+
+        if (conflict != "missing-publication")
+        {
+            var publishedRefs = conflict switch
+            {
+                "different-references" => new[] { "trace:source-1", "trace:unrelated" },
+                "duplicate-references" => new[] { "trace:source-1", "trace:source-1" },
+                _ => refs
+            };
+            await ledger.PublishAsync(id, "Testable conjecture", publishedRefs, ReflectionTime.AddMinutes(1));
+        }
+
+        var before = await journal.GetAsync(id);
+        await Assert.ThrowsAsync<InvalidDataException>(() => cycle.ReconcileAsync(id).AsTask());
+        Assert.Equal(before, await journal.GetAsync(id));
+        Assert.Equal(0, port.Invocations);
+    }
+
+    [Fact]
     public async Task ReflectionJournal_GivenCompetingStartsAndFinalization_CannotReplaceAttempt()
     {
         var id = "reflection:competing";
