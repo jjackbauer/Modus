@@ -37,7 +37,9 @@ foreach ($suite in $suites) {
     $passed = [int]([regex]::Match($text, 'Passed:\s+(\d+)').Groups[1].Value)
     $failed = [int]([regex]::Match($text, 'Failed:\s+(\d+)').Groups[1].Value)
 
-    if ($exit -ne 0 -or $failed -gt 0) { $anyFailed = $true }
+    if ($exit -ne 0 -or $failed -gt 0 -or $passed -eq 0) { $anyFailed = $true }
+    Write-Host ("{0}: exit={1}, passed={2}, failed={3}" -f $suite.suite, $exit, $passed, $failed)
+    if ($exit -ne 0 -or $passed -eq 0) { Write-Host $text }
 
     $measurements += [ordered]@{
         suite = $suite.suite
@@ -50,6 +52,7 @@ foreach ($suite in $suites) {
 
 # Named coverage: regenerate from the compiled test assemblies at this revision.
 $traceabilityPath = Join-Path $PSScriptRoot 'named-test-coverage.json'
+if (Test-Path $traceabilityPath) { Remove-Item -LiteralPath $traceabilityPath -Force }
 $env:FACTORY_TRACEABILITY_OUT = $traceabilityPath
 $traceOutput = & dotnet test (Join-Path $repoRoot 'WIP/Wip.Factory.Host.Tests/Wip.Factory.Host.Tests.csproj') `
     --filter 'FullyQualifiedName~Traceability_GivenMeasuredRepository' -v q --nologo 2>&1
@@ -61,6 +64,8 @@ $coverage = if (Test-Path $traceabilityPath) {
 } else {
     $null
 }
+
+if (-not $coverage -or -not $coverage.counts) { $anyFailed = $true }
 
 $report = [ordered]@{
     generatedAtUtc = (Get-Date).ToUniversalTime().ToString('O')
@@ -75,7 +80,7 @@ $report = [ordered]@{
     namedCoverageDetail = 'named-test-coverage.json'
     pa01 = 'not-run'
     pa02 = 'not-run'
-    acceptanceStatus = 'implementation-ready / acceptance-pending'
+    acceptanceStatus = if ($anyFailed -or ($coverage -and $coverage.counts.nameOnly -gt 0)) { 'engineering-checks-failed / acceptance-pending' } else { 'regression-gates-passed / acceptance-pending' }
     gate = if ($anyFailed -or ($coverage -and $coverage.counts.nameOnly -gt 0)) { 'fail' } else { 'pass' }
 }
 
