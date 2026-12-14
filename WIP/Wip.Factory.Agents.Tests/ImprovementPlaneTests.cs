@@ -147,6 +147,69 @@ public sealed class ImprovementPlaneTests : IDisposable
     }
 
     [Fact]
+    public void Evaluator_GivenBrokenIncumbentAndBrokenFasterCandidate_RefusesPromotion()
+    {
+        var experiment = new AgentEvolutionExperiment(
+            "broken-incumbent", new AgentDefinitionId("factory.requirements-analyst"),
+            new AgentProfileVersion(1), new AgentProfileVersion(2),
+            10, 900, 100, AllGatesPass with { Tests = false },
+            AllGatesPass with { Security = false }, 0);
+
+        var decision = new AgentEvolutionEvaluator().Evaluate(experiment);
+        Assert.Equal(AgentEvolutionEvaluator.HardGateRegression, decision.Outcome);
+        Assert.Contains("security", decision.Reason, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Evaluator_GivenInvalidMeasurements_RefusesPromotion()
+    {
+        var experiment = new AgentEvolutionExperiment(
+            "invalid-measurement", new AgentDefinitionId("factory.requirements-analyst"),
+            new AgentProfileVersion(1), new AgentProfileVersion(2),
+            10, 900, 100, AllGatesPass, AllGatesPass, 0);
+        var evaluator = new AgentEvolutionEvaluator();
+
+        foreach (var invalid in new[]
+        {
+            experiment with { CandidateLatencyMs = double.NaN },
+            experiment with { IncumbentLatencyMs = double.PositiveInfinity },
+            experiment with { CandidateLatencyMs = -1 },
+            experiment with { ReworkDelta = double.NaN },
+            experiment with { ReworkDelta = double.NegativeInfinity }
+        })
+        {
+            Assert.Equal(AgentEvolutionEvaluator.InvalidMeasurement, evaluator.Evaluate(invalid).Outcome);
+        }
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => new AgentEvolutionEvaluator(0));
+    }
+
+    [Fact]
+    public void Hypothesis_GivenCallerMutatesEvidence_PreservesPublishedSnapshot()
+    {
+        var refs = new List<string> { "trace:original" };
+        var ledger = new HypothesisLedger();
+        var published = ledger.Publish("H-snapshot", "Investigate", refs, DateTimeOffset.UtcNow);
+        refs[0] = "trace:changed";
+
+        Assert.Equal("trace:original", Assert.Single(ledger.Get("H-snapshot")!.EvidenceRefs));
+        Assert.Throws<NotSupportedException>(() =>
+            ((IList<string>)published.EvidenceRefs)[0] = "trace:tampered");
+    }
+
+    [Fact]
+    public void Hypothesis_GivenAmbiguousDelimitedReferences_ProducesDistinctDigests()
+    {
+        var ledger = new HypothesisLedger();
+        var now = DateTimeOffset.UtcNow;
+        var first = ledger.Publish("H-a", "Investigate", ["a,b", "c"], now);
+        var second = ledger.Publish("H-b", "Investigate", ["a", "b,c"], now);
+
+        Assert.NotEqual(first.ContentDigest, second.ContentDigest);
+        Assert.Throws<ArgumentException>(() => ledger.Publish("H-empty", "Investigate", [" "], now));
+    }
+
+    [Fact]
     public async Task Promotion_GivenPromotedCandidateThenRollback_RestoresPointerAndRetainsHistory()
     {
         var registry = Registry();

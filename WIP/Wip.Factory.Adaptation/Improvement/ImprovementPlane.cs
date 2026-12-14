@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using Wip.Factory.Contracts.Identifiers;
 using Wip.Factory.Contracts.Profiles;
 
@@ -107,7 +108,8 @@ public sealed class HypothesisLedger
         ArgumentException.ThrowIfNullOrWhiteSpace(statement);
         ArgumentNullException.ThrowIfNull(evidenceRefs);
 
-        if (evidenceRefs.Count == 0)
+        var snapshot = Array.AsReadOnly(evidenceRefs.ToArray());
+        if (snapshot.Count == 0 || snapshot.Any(string.IsNullOrWhiteSpace))
         {
             throw new ArgumentException("A hypothesis must name the evidence it rests on.", nameof(evidenceRefs));
         }
@@ -117,10 +119,11 @@ public sealed class HypothesisLedger
             throw new InvalidOperationException($"Hypothesis '{hypothesisId}' is already published and immutable.");
         }
 
-        var canonical = statement + "|" + string.Join(",", evidenceRefs);
+        // Structured encoding prevents distinct reference lists from hashing to the same input.
+        var canonical = JsonSerializer.Serialize(new { Statement = statement, EvidenceRefs = snapshot });
         var digest = "sha256:" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical))).ToLowerInvariant();
 
-        var artifact = new HypothesisArtifact(hypothesisId, statement, evidenceRefs, publishedAtUtc, digest);
+        var artifact = new HypothesisArtifact(hypothesisId, statement, snapshot, publishedAtUtc, digest);
         _hypotheses[hypothesisId] = artifact;
         return artifact;
     }
@@ -186,10 +189,15 @@ public sealed class AgentEvolutionEvaluator
     public const string InsufficientEvidence = "Rejected:insufficient-samples";
     public const string HardGateRegression = "Rejected:hard-gate-regression";
     public const string ReworkRegression = "Rejected:rework-regression";
+    public const string InvalidMeasurement = "Rejected:invalid-measurement";
 
     private readonly int _minimumSamples;
 
-    public AgentEvolutionEvaluator(int minimumSamples = 3) => _minimumSamples = minimumSamples;
+    public AgentEvolutionEvaluator(int minimumSamples = 3)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(minimumSamples, 1);
+        _minimumSamples = minimumSamples;
+    }
 
     public PromotionDecision Evaluate(AgentEvolutionExperiment experiment)
     {
@@ -201,7 +209,8 @@ public sealed class AgentEvolutionEvaluator
         }
 
         var failedGates = experiment.CandidateGates.FailedGates();
-        if (failedGates.Count > 0 && experiment.IncumbentGates.AllPass)
+        // A broken incumbent is not a waiver of mandatory acceptance obligations.
+        if (failedGates.Count > 0)
         {
             return new PromotionDecision(
                 HardGateRegression,
@@ -210,6 +219,15 @@ public sealed class AgentEvolutionEvaluator
                 0,
                 false,
                 HardGateRegression + ":" + string.Join(",", failedGates));
+        }
+
+        if (!double.IsFinite(experiment.IncumbentLatencyMs) ||
+            !double.IsFinite(experiment.CandidateLatencyMs) ||
+            !double.IsFinite(experiment.ReworkDelta) ||
+            experiment.IncumbentLatencyMs < 0 ||
+            experiment.CandidateLatencyMs < 0)
+        {
+            return new PromotionDecision(InvalidMeasurement, experiment.SampleSize, 0, 0, true, InvalidMeasurement);
         }
 
         if (experiment.ReworkDelta > 0)
