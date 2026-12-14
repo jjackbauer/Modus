@@ -50,6 +50,41 @@ public sealed class DurableAgentReflectionPolicyTests : IDisposable
     }
 
     [Fact]
+    public async Task DecideForAttempt_GivenChangedCohortAfterRestart_LeavesBudgetForAnotherAttempt()
+    {
+        // Retain compatibility with an unkeyed admission and its original digest shape.
+        Assert.True((await Policy().DecideAsync(Signal("legacy", Start), Start)).ShouldReflect);
+        var first = Start.AddHours(25);
+        Assert.True((await Policy().DecideForAttemptAsync(Signal("cohort-a", first), first, "attempt-a")).ShouldReflect);
+        var later = first.AddHours(25);
+        var path = Path.Combine(_root, "reflection-admissions.json");
+        var before = await File.ReadAllTextAsync(path);
+        var retry = await Policy().DecideForAttemptAsync(Signal("changed-cohort", later), later, "attempt-a");
+        Assert.Equal(DurableAgentReflectionPolicy.AttemptAlreadyReserved, retry.Reason);
+        Assert.False(retry.ShouldReflect);
+        Assert.Equal(before, await File.ReadAllTextAsync(path));
+        Assert.True((await Policy().DecideForAttemptAsync(Signal("changed-cohort", later), later, "attempt-b")).ShouldReflect);
+    }
+
+    [Fact]
+    public async Task DecideForAttempt_GivenCompetingCohorts_ReservesIdentityOnceEvenWithSpareCapacity()
+    {
+        DurableAgentReflectionPolicy Open() => new(_root, cooldown: TimeSpan.Zero, maxPerWindow: 3);
+        using var start = new ManualResetEventSlim(false);
+        var tasks = new[] { "cohort-a", "cohort-b" }.Select(reason => Task.Run(async () =>
+        {
+            var policy = Open();
+            start.Wait();
+            return await policy.DecideForAttemptAsync(Signal(reason, Start), Start, "shared-attempt");
+        })).ToArray();
+        start.Set();
+        var decisions = await Task.WhenAll(tasks);
+        Assert.Single(decisions, result => result.ShouldReflect);
+        Assert.Single(decisions, result => result.Reason == DurableAgentReflectionPolicy.AttemptAlreadyReserved);
+        Assert.True((await Open().DecideForAttemptAsync(Signal("distinct", Start), Start, "other-attempt")).ShouldReflect);
+    }
+
+    [Fact]
     public async Task Decide_GivenInsufficientSamplesOrInvalidSignal_DoesNotConsumeCapacity()
     {
         Assert.Equal(AgentReflectionPolicy.InsufficientSamples,

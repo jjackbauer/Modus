@@ -2,7 +2,7 @@
 
 Baseline for this branch: d35bff73, with historical 280 cases / 79 of 80 named requirements. Original blind pair failed and is spent; the known-input rerun cannot close independent PA-01/02.
 
-## Executed increments (1–17 regression-tested at bdc63cdc; increment 18 pending CI)
+## Executed increments (1–18 regression-tested at c1bef1ed; increment 19 pending CI)
 1. Unconditional mandatory gates; immutable evidence references and profile identity/digest checks.
 2. Profile registry: reuse existing cross-process lock, atomic same-directory writes, one profile per definition version, idempotent promotion preserving rollback target.
 3. Remove unsupported confidence intervals derived from aggregate latency. Aggregate comparisons are descriptive only. Preserve the named test but report unavailable intervals honestly.
@@ -140,3 +140,12 @@ At bdc63cdc all five suites passed: 345/345 (core 21, agents 130, host 175, work
 ## Increment 18 — reconcile a published hypothesis without replay
 
 Source inspection confirms a crash after immutable hypothesis publication but before journal completion leaves a pending attempt; RunAsync refuses an already-published session and cannot repair it. Add an explicit trusted-host ReconcileAsync entry point to the existing cycle. Read both verified ledgers, require exact ordered distinct admitted evidence references and matching terminal digest, refuse orphan publications, missing success artifacts and conflicting terminal outcomes. If an immutable matching publication already exists, complete the pending journal using its publication timestamp; normal successful completion now uses the same timestamp so concurrent completion and reconciliation converge. Already completed matching records retain their historical timestamps. Without a publication a pending outcome remains unknown: no redispatch, new admission, fabricated failure or claim of execution completion. Eight new regression cases exercise concurrent recovery/reopen, absence of publication, and six conflict variants through the local ledgers with zero model calls. No automatic scheduler or cross-ledger transaction; a crash before journal creation can still lose admission linkage and repeated admission can consume budget before refusal. Matching refs are not independent provenance or authentication of a trusted writer. CI pending; no hard gates or acceptance criteria changed.
+
+
+## CI investigation — run 49336121640 (2026-12-14 UTC)
+
+At c1bef1ed all five suites passed: 353/353 (core 21, agents 138, host 175, workspace 14, architecture 5). Host and pinned real RustLace built; named inventory remains 79/80 and acceptance pending. Existing compiler/analyzer warnings remain. No independent PA-01/02 or live-model claim.
+
+## Increment 19 — reserve reflection budget once per attempt identity
+
+The cycle previously reserved capacity before discovering that the journal already held a dispatch identity; a changed cohort after the window could consume another slot for an unreplayable attempt. A journal precheck now refuses historical attempts before admission. To close the concurrent check/reservation race for new attempts, the existing durable budget supports a separate keyed admission method, serializes each admitted attempt identity under its existing lease, and rejects duplicate identities even when cohorts or windows change. Existing unkeyed callers retain their API and serialized digest shape (null keys omitted); replay validates uniqueness of non-null keys. The cycle uses the keyed path. Three new regression cases cover competing changed cohorts with spare capacity, reuse after restart and window expiry while preserving legacy unkeyed entries, and a legacy journal without a keyed budget. The existing interrupted-dispatch case now checks byte-for-byte budget preservation on refusal. A reservation interrupted before journal creation remains consumed and cannot automatically retry under the same identity; no refund or cross-ledger transaction is introduced. Pre-dispatch oversize/self-source refusals still consume the keyed reservation. Historical unkeyed reservations without a journal cannot be retroactively linked. All instances participating in keyed dispatch must use the same budget directory. No scheduler, independent provenance, live-model evidence, or gate changes. CI pending.

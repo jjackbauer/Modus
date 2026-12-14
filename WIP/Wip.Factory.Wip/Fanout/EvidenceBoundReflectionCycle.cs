@@ -42,8 +42,18 @@ public sealed class EvidenceBoundReflectionCycle
         if (await _hypotheses.GetAsync(id, cancellationToken).ConfigureAwait(false) is not null)
             throw new InvalidOperationException("A hypothesis already exists for this reflection session.");
 
-        var admission = await _admission.DecideAsync(dispatch.WorkItemId, dispatch.AgentDefinitionId,
-            dispatch.AgentProfileVersion, failureCategory, lookback, nowUtc, cancellationToken)
+        // Historical journal entries may predate keyed reservations. Refuse before touching the budget.
+        if (await _attempts.GetAsync(id, cancellationToken).ConfigureAwait(false) is not null)
+        {
+            const string reason = "reflection-attempt-already-recorded";
+            return new ReflectionCycleResult(new ReflectionEvidenceDecision(ReflectionDecision.Skip(reason), []),
+                null, null, reason);
+        }
+
+        // The budget's durable identity claim also covers concurrent calls and interruptions before
+        // journal creation. A reservation is never a grant to replay the same attempt.
+        var admission = await _admission.DecideForAttemptAsync(dispatch.WorkItemId, dispatch.AgentDefinitionId,
+            dispatch.AgentProfileVersion, failureCategory, lookback, nowUtc, id, cancellationToken)
             .ConfigureAwait(false);
         if (!admission.Decision.ShouldReflect)
             return new ReflectionCycleResult(admission, null, null, admission.Decision.Reason);

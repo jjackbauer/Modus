@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Wip.Factory.Core.Io;
 
 namespace Wip.Factory.Adaptation.Improvement;
@@ -13,6 +14,7 @@ public sealed class DurableAgentReflectionPolicy
 {
     public const string InvalidSignal = "invalid-reflection-signal";
     public const string ClockRegression = "reflection-clock-regression";
+    public const string AttemptAlreadyReserved = "reflection-attempt-already-reserved";
 
     private readonly string _path;
     private readonly string _lockPath;
@@ -36,8 +38,20 @@ public sealed class DurableAgentReflectionPolicy
         _lockPath = Path.Combine(root, "reflection-admissions.lock");
     }
 
-    public async ValueTask<ReflectionDecision> DecideAsync(ReflectionSignal signal, DateTimeOffset nowUtc,
+    public ValueTask<ReflectionDecision> DecideAsync(ReflectionSignal signal, DateTimeOffset nowUtc,
         CancellationToken cancellationToken = default)
+        => DecideCoreAsync(signal, nowUtc, null, cancellationToken);
+
+    /// <summary>Reserve at most once for a durable dispatch identity, even across changed cohorts.</summary>
+    public ValueTask<ReflectionDecision> DecideForAttemptAsync(ReflectionSignal signal, DateTimeOffset nowUtc,
+        string attemptId, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(attemptId);
+        return DecideCoreAsync(signal, nowUtc, attemptId, cancellationToken);
+    }
+
+    private async ValueTask<ReflectionDecision> DecideCoreAsync(ReflectionSignal signal, DateTimeOffset nowUtc,
+        string? attemptId, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(signal);
         nowUtc = nowUtc.ToUniversalTime();
@@ -55,24 +69,28 @@ public sealed class DurableAgentReflectionPolicy
         var policy = new AgentReflectionPolicy(_settings.MinimumSamples, _settings.Cooldown,
             _settings.MaxPerWindow, _settings.Window);
         DateTimeOffset? last = null;
+        var attempts = new HashSet<string>(StringComparer.Ordinal);
         foreach (var admission in state.Admissions)
         {
             cancellationToken.ThrowIfCancellationRequested();
             if (admission is null || admission.Signal is null ||
                 !IsValid(admission.Signal, admission.AdmittedAtUtc) ||
+                (admission.AttemptId is { } id && (string.IsNullOrWhiteSpace(id) || !attempts.Add(id))) ||
                 (last is { } previous && admission.AdmittedAtUtc < previous) ||
                 !policy.Decide(admission.Signal, admission.AdmittedAtUtc).ShouldReflect)
                 throw new InvalidDataException("Stored reflection admissions violate their policy.");
             last = admission.AdmittedAtUtc;
         }
 
+        if (attemptId is not null && attempts.Contains(attemptId))
+            return ReflectionDecision.Skip(AttemptAlreadyReserved);
         if (!IsValid(signal, nowUtc)) return ReflectionDecision.Skip(InvalidSignal);
         if (last is { } latest && nowUtc < latest) return ReflectionDecision.Skip(ClockRegression);
         var decision = policy.Decide(signal, nowUtc);
         if (!decision.ShouldReflect) return decision;
 
         // Return permission only after the reservation is durably committed under the lease.
-        var next = state with { Admissions = [.. state.Admissions, new Admission(signal, nowUtc)] };
+        var next = state with { Admissions = [.. state.Admissions, new Admission(signal, nowUtc, attemptId)] };
         await WriteAsync(next, cancellationToken).ConfigureAwait(false);
         return decision;
     }
@@ -133,7 +151,9 @@ public sealed class DurableAgentReflectionPolicy
         => "sha256:" + Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(state))).ToLowerInvariant();
 
     private sealed record Settings(int MinimumSamples, TimeSpan Cooldown, int MaxPerWindow, TimeSpan Window);
-    private sealed record Admission(ReflectionSignal Signal, DateTimeOffset AdmittedAtUtc);
+    // Omitting null preserves the serialized shape and digest of legacy unkeyed admissions.
+    private sealed record Admission(ReflectionSignal Signal, DateTimeOffset AdmittedAtUtc,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AttemptId = null);
     private sealed record BudgetState(Settings Settings, Admission[] Admissions);
     private sealed record Envelope(BudgetState State, string Digest);
 }

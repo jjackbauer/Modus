@@ -31,10 +31,26 @@ public sealed class EvidenceBoundReflectionAdmission
         _policy = policy ?? throw new ArgumentNullException(nameof(policy));
     }
 
-    public async ValueTask<ReflectionEvidenceDecision> DecideAsync(
+    public ValueTask<ReflectionEvidenceDecision> DecideAsync(
         WorkItemId workItemId, AgentDefinitionId definitionId, AgentProfileVersion version,
         string failureCategory, TimeSpan lookback, DateTimeOffset nowUtc,
         CancellationToken cancellationToken = default)
+        => DecideCoreAsync(workItemId, definitionId, version, failureCategory, lookback, nowUtc, null, cancellationToken);
+
+    public ValueTask<ReflectionEvidenceDecision> DecideForAttemptAsync(
+        WorkItemId workItemId, AgentDefinitionId definitionId, AgentProfileVersion version,
+        string failureCategory, TimeSpan lookback, DateTimeOffset nowUtc, string attemptId,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(attemptId);
+        return DecideCoreAsync(workItemId, definitionId, version, failureCategory, lookback, nowUtc,
+            attemptId, cancellationToken);
+    }
+
+    private async ValueTask<ReflectionEvidenceDecision> DecideCoreAsync(
+        WorkItemId workItemId, AgentDefinitionId definitionId, AgentProfileVersion version,
+        string failureCategory, TimeSpan lookback, DateTimeOffset nowUtc, string? attemptId,
+        CancellationToken cancellationToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(failureCategory);
         if (lookback <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(lookback));
@@ -68,8 +84,10 @@ public sealed class EvidenceBoundReflectionAdmission
         });
         var reason = "observed-failure-cohort:" + Convert.ToHexString(SHA256.HashData(identity)).ToLowerInvariant();
         var observed = cohort.Length == 0 ? nowUtc : cohort.Max(entry => entry.RecordedAtUtc);
-        var decision = await _policy.DecideAsync(new ReflectionSignal(reason, observed, sessions.Count),
-            nowUtc, cancellationToken).ConfigureAwait(false);
+        var signal = new ReflectionSignal(reason, observed, sessions.Count);
+        var decision = attemptId is null
+            ? await _policy.DecideAsync(signal, nowUtc, cancellationToken).ConfigureAwait(false)
+            : await _policy.DecideForAttemptAsync(signal, nowUtc, attemptId, cancellationToken).ConfigureAwait(false);
         return new ReflectionEvidenceDecision(decision, sessions) { Observations = Array.AsReadOnly(cohort) };
     }
 }

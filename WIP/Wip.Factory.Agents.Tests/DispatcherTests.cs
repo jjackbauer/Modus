@@ -451,11 +451,30 @@ public sealed class DispatcherTests : IDisposable
             new ModelId("deepseek-chat"), 20, 10, "Failed", "MaxStepsReached", [],
             "observed failure", later));
         var reopened = await BuildReflection(dispatcher, sampleCount: 0);
+        var budgetPath = Path.Combine(_directory, "reflection-budget", "reflection-admissions.json");
+        var budgetBefore = await File.ReadAllTextAsync(budgetPath);
         var retry = await reopened.Cycle.RunAsync(dispatch, "MaxStepsReached", TimeSpan.FromDays(7), later);
-        Assert.True(retry.Admission.Decision.ShouldReflect);
+        Assert.False(retry.Admission.Decision.ShouldReflect);
         Assert.Equal("reflection-attempt-already-recorded", retry.FailureCategory);
+        Assert.Equal(budgetBefore, await File.ReadAllTextAsync(budgetPath));
         Assert.Equal(1, port.Invocations);
         Assert.Equal(attempt, await ReflectionJournal().GetAsync(id));
+    }
+
+    [Fact]
+    public async Task Reflection_GivenLegacyAttemptWithoutKeyedReservation_RefusesBeforeBudgetMutation()
+    {
+        var port = new RecordingPort(() => throw new InvalidOperationException("must not dispatch"));
+        var (dispatcher, provider, _) = Build(port);
+        await using var ownedProvider = provider;
+        var (cycle, _) = await BuildReflection(dispatcher);
+        var id = "reflection:" + Session.Value;
+        Assert.True(await ReflectionJournal().TryBeginAsync(id, "legacy scope", ReflectionTime));
+        var result = await cycle.RunAsync(Dispatch(), "MaxStepsReached", TimeSpan.FromDays(7), ReflectionTime);
+        Assert.False(result.Admission.Decision.ShouldReflect);
+        Assert.Equal("reflection-attempt-already-recorded", result.FailureCategory);
+        Assert.False(File.Exists(Path.Combine(_directory, "reflection-budget", "reflection-admissions.json")));
+        Assert.Equal(0, port.Invocations);
     }
 
     [Fact]
