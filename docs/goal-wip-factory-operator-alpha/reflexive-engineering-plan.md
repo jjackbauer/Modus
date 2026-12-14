@@ -2,7 +2,7 @@
 
 Baseline for this branch: d35bff73, with historical 280 cases / 79 of 80 named requirements. Original blind pair failed and is spent; the known-input rerun cannot close independent PA-01/02.
 
-## Executed increments (1–11 regression-tested at 1922c7da; increment 12 pending CI)
+## Executed increments (1–12 regression-tested at 5843347c; increment 13 pending CI)
 1. Unconditional mandatory gates; immutable evidence references and profile identity/digest checks.
 2. Profile registry: reuse existing cross-process lock, atomic same-directory writes, one profile per definition version, idempotent promotion preserving rollback target.
 3. Remove unsupported confidence intervals derived from aggregate latency. Aggregate comparisons are descriptive only. Preserve the named test but report unavailable intervals honestly.
@@ -87,3 +87,12 @@ At 1922c7da all five suites passed: 318/318 (core 21, agents 103, host 175, work
 ## Increment 12 — durable reflection admission budget
 
 The existing AgentReflectionPolicy stores cooldown, sliding-window admissions and signal deduplication in memory. A restart or a second independent policy instance can forget prior admissions. Introduce DurableAgentReflectionPolicy in the same module, reusing the existing policy's decision logic by replaying the persisted admissions under a core cross-process file lease. A positive decision reserves capacity before returning; atomic replacement, content digest and replay validation refuse malformed or inconsistent histories. Persist settings with the first successful reservation and refuse silent changes on reopening; refuse backward admission time and malformed/future signals. Only positive admissions consume capacity, including an admitted session interrupted before dispatch. Six new cases cover restart, exact time boundaries and UTC-equivalent duplicate signals, concurrent instances, invalid/insufficient signals, changed settings and clock rollback, and malformed or modified storage. This is bounded local storage with unbounded retained history and replay cost, not crash-proof accounting of completed sessions or tamper protection against privileged writers/deletion. No new scheduler or dispatcher: D6 remains an explicitly synthetic in-memory policy fixture; integrating durable admission with actual reflection dispatch and completion is still open. No changes to acceptance gates. CI pending.
+
+
+## CI investigation — run 49266028336 (2026-12-14 UTC)
+
+At 5843347c all five suites passed: 324/324 (core 21, agents 109, host 175, workspace 14, architecture 5). Host and pinned real RustLace built successfully. Named inventory remains 61 exact + 18 mapped + 1 missing. All six durable admission cases passed. Independent PA-01/02 remain pending.
+
+## Increment 13 — admission derived from persisted observations
+
+The trace store deliberately accepts multiple observations of a session, and its failure cluster Occurrences counts observations, not distinct sessions. Passing that number directly to the minimum-sample rule would inflate evidence. The existing host demo uses a synthetic signal and the operational dispatcher does not expose hypothesis content (its output artifact refs are empty); do not claim an autonomous model reflection from this seam. Connect the existing durable admission policy to the actual trace store contract: explicit work item, definition, pinned version, failure category and lookback; use distinct observed session identities and the first in-window matching timestamp per session, hash a canonical scoped cohort, return its actual session references and reserve through the existing durable policy. Three cases exercise the actual local ledger, including inflated counts, unrelated/out-of-window records, and restart/replay with an additional observation of the same session. The cohort is a bounded descriptive sample of failure observations, not proof of independent trials, diagnosis, frequency or causality; a changing window or late observations can change the cohort or timestamp. The policy still owns admission, not dispatch. No autonomous scheduler, actual hypothesis extraction, authenticated observations or live-model evidence added. No gate changed. CI pending.
