@@ -1,4 +1,5 @@
 using Wip.Factory.Contracts.Work;
+using Wip.Factory.Contracts.Events;
 using Wip.Factory.Host.Factory;
 using Xunit;
 
@@ -151,6 +152,107 @@ public sealed class OperatorLifecycleTests
 
         var status = Assert.Single(await runtime.StatusAsync());
         Assert.Equal("Proposed", status.State);
+    }
+
+    [Fact]
+    public async Task Withdraw_GivenUnapprovedProposalAndOperatorEvidence_CancelsWithoutProduction()
+    {
+        var root = Root(out var basePath);
+        try
+        {
+            var runner = new CountingRunner();
+            var runtime = new FactoryRuntime(root, runner);
+            var submitted = await runtime.SubmitAsync(Requirement);
+            await runtime.RunAsync();
+            var id = submitted.WorkItemId!;
+            var (proposal, _) = await runtime.ContractShowAsync(id);
+            Assert.NotNull(proposal);
+            var output = new StringWriter();
+            var error = new StringWriter();
+            var exit = await FactoryCli.ExecuteAsync(
+                ["factory", "contract", "withdraw", "--work-item", id, "--digest", proposal!.ProposalDigest,
+                 "--reason", "Existing service meets the need", "--evidence", "operator:existing-service-check",
+                 "--repo", root.TargetRepository, "--control-root", root.Root], output, error);
+            Assert.Equal(FactoryCli.Ok, exit);
+            Assert.Contains("not delivered or accepted", output.ToString());
+
+            var fresh = new FactoryRuntime(root, runner);
+            Assert.True((await fresh.WithdrawRequirementAsync(id, proposal.ProposalDigest,
+                "Existing service meets the need", "operator:existing-service-check")).Ok);
+            Assert.False((await fresh.WithdrawRequirementAsync(id, proposal.ProposalDigest,
+                "changed reason", "operator:existing-service-check")).Ok);
+            Assert.False((await fresh.ContractApproveAsync(id, proposal.ProposalDigest)).Ok);
+            await fresh.RunAsync();
+            var status = Assert.Single(await fresh.StatusAsync());
+            Assert.Equal("Cancelled", status.State);
+            Assert.Equal("Existing service meets the need", status.WithdrawalReason);
+            Assert.Null(status.FrozenContractDigest);
+            var events = await fresh.EventsAsync(id);
+            var withdrawal = Assert.Single(events, e => e.Type == OperatorEvents.RequirementWithdrawn);
+            Assert.Equal(proposal.RequirementDigest, withdrawal.Data["requirementDigest"]);
+            Assert.Equal("operator:existing-service-check", withdrawal.Data["evidenceRef"]);
+            Assert.DoesNotContain(events, e => e.Type == FactoryEventTypes.ContractApproved ||
+                e.Type == OperatorEvents.ImplementationRequested || e.Type == OperatorEvents.ReleaseCompleted);
+            Assert.Equal(0, runner.Calls);
+        }
+        finally { Directory.Delete(basePath, true); }
+    }
+
+    [Fact]
+    public async Task Withdraw_GivenWrongDigestMissingEvidenceOrAlreadyApproved_Refuses()
+    {
+        var root = Root(out var basePath);
+        try
+        {
+            var runtime = new FactoryRuntime(root);
+            var submitted = await runtime.SubmitAsync(Requirement);
+            await runtime.RunAsync();
+            var id = submitted.WorkItemId!;
+            var (proposal, _) = await runtime.ContractShowAsync(id);
+            Assert.NotNull(proposal);
+            Assert.False((await runtime.WithdrawRequirementAsync(id, "wrong", "reason", "evidence")).Ok);
+            Assert.False((await runtime.WithdrawRequirementAsync(id, proposal!.ProposalDigest, "reason", "")).Ok);
+            Assert.True((await runtime.ContractApproveAsync(id, proposal.ProposalDigest)).Ok);
+            // Approval is still queued; the snapshot alone would incorrectly permit withdrawal.
+            Assert.Equal("Proposed", Assert.Single(await runtime.StatusAsync()).State);
+            Assert.False((await runtime.WithdrawRequirementAsync(id, proposal.ProposalDigest, "reason", "evidence")).Ok);
+            Assert.DoesNotContain(await runtime.EventsAsync(id), e => e.Type == OperatorEvents.RequirementWithdrawn);
+        }
+        finally { Directory.Delete(basePath, true); }
+    }
+
+    [Fact]
+    public async Task Withdraw_GivenConcurrentApprovalFromAnotherRuntime_CommitsOnlyOneDisposition()
+    {
+        var root = Root(out var basePath);
+        try
+        {
+            var runtime = new FactoryRuntime(root);
+            var submitted = await runtime.SubmitAsync(Requirement);
+            await runtime.RunAsync();
+            var id = submitted.WorkItemId!;
+            var (proposal, _) = await runtime.ContractShowAsync(id);
+            Assert.NotNull(proposal);
+            var other = new FactoryRuntime(root);
+            var results = await Task.WhenAll(
+                runtime.ContractApproveAsync(id, proposal!.ProposalDigest).AsTask(),
+                other.WithdrawRequirementAsync(id, proposal.ProposalDigest, "reason", "operator:decision").AsTask());
+            Assert.Single(results, result => result.Ok);
+            var events = await new FactoryRuntime(root).EventsAsync(id);
+            Assert.Single(events, e => e.Type == FactoryEventTypes.ContractApproved || e.Type == OperatorEvents.RequirementWithdrawn);
+        }
+        finally { Directory.Delete(basePath, true); }
+    }
+
+    private sealed class CountingRunner : IImplementationStageRunner
+    {
+        public int Calls { get; private set; }
+
+        public ValueTask<ImplementationOutcome> RunAsync(ImplementationRequest request, CancellationToken cancellationToken = default)
+        {
+            Calls++;
+            return ValueTask.FromResult(ImplementationOutcome.Failed("unexpected-implementation"));
+        }
     }
 
     [Fact]

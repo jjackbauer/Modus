@@ -200,7 +200,22 @@ public static class FactoryCli
             return Ok;
         }
 
-        return await FailAsync(error, Usage, "usage: factory contract show|approve|reject").ConfigureAwait(false);
+        if (string.Equals(action, "withdraw", StringComparison.Ordinal))
+        {
+            var reason = Value(rest, "--reason");
+            var evidence = Value(rest, "--evidence");
+            if (digest is null || string.IsNullOrWhiteSpace(reason) || string.IsNullOrWhiteSpace(evidence))
+                return await FailAsync(error, Usage, "usage: factory contract withdraw --work-item <id> --digest <sha256:...> --reason <text> --evidence <ref>").ConfigureAwait(false);
+
+            var (ok, withdrawalError) = await runtime.WithdrawRequirementAsync(workItem, digest, reason, evidence).ConfigureAwait(false);
+            if (!ok)
+                return await FailAsync(error, Refused, withdrawalError ?? "withdrawal-refused").ConfigureAwait(false);
+
+            await output.WriteLineAsync($"requirement withdrawn: {digest} (Cancelled, not delivered or accepted)").ConfigureAwait(false);
+            return Ok;
+        }
+
+        return await FailAsync(error, Usage, "usage: factory contract show|approve|reject|withdraw").ConfigureAwait(false);
     }
 
     /// <summary>Operator/admin surface for D-09 templates. Never reachable from model tools.</summary>
@@ -415,6 +430,9 @@ public static class FactoryCli
                 status.Version,
                 digest)).ConfigureAwait(false);
         }
+
+        foreach (var status in statuses.Where(static status => !string.IsNullOrWhiteSpace(status.WithdrawalReason)))
+            await output.WriteLineAsync($"withdrawn {status.WorkItemId}: {status.WithdrawalReason} (not accepted)").ConfigureAwait(false);
 
         var failures = statuses.Where(static status => !string.IsNullOrWhiteSpace(status.LastFailure)).ToArray();
         if (failures.Length > 0)

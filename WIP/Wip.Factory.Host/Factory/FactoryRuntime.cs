@@ -33,7 +33,8 @@ public sealed record WorkItemStatus(
     string? ProposalDigest,
     string? FrozenContractDigest,
     int EventCount,
-    string? LastFailure = null);
+    string? LastFailure = null,
+    string? WithdrawalReason = null);
 
 /// <summary>
 /// The operator-facing factory runtime: one composition root over the durable store, the dispatch worker and
@@ -308,7 +309,8 @@ public sealed class FactoryRuntime
                 LastValue(mine, FactoryEventTypes.ContractProposed, "proposalDigest"),
                 LastValue(mine, FactoryEventTypes.ContractApproved, "contractDigest"),
                 mine.Length,
-                LastFailure(mine)));
+                LastFailure(mine),
+                LastValue(mine, OperatorEvents.RequirementWithdrawn, "reason")));
         }
 
         return statuses;
@@ -380,6 +382,18 @@ public sealed class FactoryRuntime
             if (snapshot is null)
             {
                 return (false, "work-item-not-found");
+            }
+
+            if (snapshot.State != FactoryWorkState.Proposed)
+            {
+                return (false, "not-awaiting-contract-approval");
+            }
+
+            // Read after the snapshot; a concurrent change after either read is caught by CAS.
+            var currentHistory = await EventsAsync(workItemId, cancellationToken).ConfigureAwait(false);
+            if (RejectedAfterProposal(currentHistory, workItemId, expectedDigest))
+            {
+                return (false, "contract-rejected");
             }
 
             var frozen = snapshot with { Version = snapshot.Version + 1 };
@@ -465,6 +479,77 @@ public sealed class FactoryRuntime
         }
 
         return (false, "reject-version-conflict");
+    }
+
+    /// <summary>
+    /// Explicit operator withdrawal of a still-unapproved requirement. This is cancellation, never
+    /// delivery or acceptance. The operator attests the reason and evidence reference; the factory
+    /// does not independently verify that the referenced evidence justifies withdrawal.
+    /// </summary>
+    public async ValueTask<(bool Ok, string? Error)> WithdrawRequirementAsync(
+        string workItemId,
+        string proposalDigest,
+        string reason,
+        string evidenceRef,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(proposalDigest) || string.IsNullOrWhiteSpace(reason) ||
+            string.IsNullOrWhiteSpace(evidenceRef))
+            return (false, "withdrawal-evidence-required");
+
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            var snapshot = await _store.LoadAsync(new WorkItemId(workItemId), cancellationToken).ConfigureAwait(false);
+            if (snapshot is null) return (false, "work-item-not-found");
+
+            var history = await EventsAsync(workItemId, cancellationToken).ConfigureAwait(false);
+            var existing = history.LastOrDefault(e => e.Type == OperatorEvents.RequirementWithdrawn);
+            if (existing is not null)
+            {
+                var identical = snapshot.State == FactoryWorkState.Cancelled &&
+                    existing.Data.GetValueOrDefault("proposalDigest") == proposalDigest &&
+                    existing.Data.GetValueOrDefault("reason") == reason &&
+                    existing.Data.GetValueOrDefault("evidenceRef") == evidenceRef;
+                return identical ? (true, null) : (false, "withdrawal-already-recorded");
+            }
+
+            if (snapshot.State != FactoryWorkState.Proposed ||
+                history.Any(e => e.Type == FactoryEventTypes.ContractApproved))
+                return (false, "withdrawal-requires-unapproved-proposal");
+
+            var proposed = history.LastOrDefault(e => e.Type == FactoryEventTypes.ContractProposed);
+            if (proposed is null || !proposed.Data.TryGetValue("proposal", out var json))
+                return (false, "no-contract-proposal");
+            var proposal = ContractProposal.FromJson(json);
+            if (proposal is null || proposal.ProposalDigest != proposalDigest)
+                return (false, "contract-digest-mismatch");
+
+            var (cancelled, transition) = WorkStateMachine.Apply(snapshot, FactoryWorkState.Cancelled);
+            if (!transition.Succeeded || cancelled is null)
+                return (false, transition.RejectionReason ?? "withdrawal-transition-refused");
+
+            var data = new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                [FactoryDispatchOptions.WorkItemDataKey] = workItemId,
+                ["proposalDigest"] = proposalDigest,
+                ["requirementDigest"] = proposal.RequirementDigest,
+                ["reason"] = reason,
+                ["evidenceRef"] = evidenceRef,
+                ["withdrawnBy"] = Environment.UserName,
+                ["withdrawnAtUtc"] = DateTimeOffset.UtcNow.ToString("O"),
+                ["authorityKind"] = "operator-attestation"
+            };
+
+            var commit = await _store.CommitAsync(
+                new WorkItemCommit(cancelled, snapshot.Version, [FactoryStageDispatchHandler.Event(
+                    OperatorEvents.RequirementWithdrawn, snapshot.WorkItemId, data)]),
+                cancellationToken).ConfigureAwait(false);
+            if (commit.Succeeded) return (true, null);
+            if (commit.Status != CommitStatus.VersionConflict)
+                return (false, commit.Reason ?? "withdrawal-commit-refused");
+        }
+
+        return (false, "withdrawal-version-conflict");
     }
 
     private static bool RejectedAfterProposal(
@@ -578,6 +663,11 @@ public sealed class FactoryRuntime
         if (snapshot is null)
         {
             return (false, "work-item-not-found", decision);
+        }
+
+        if (snapshot.State != FactoryWorkState.Proposed)
+        {
+            return (false, "not-awaiting-contract-approval", decision);
         }
 
         var data = new Dictionary<string, string>(submitted.Data, StringComparer.Ordinal)
