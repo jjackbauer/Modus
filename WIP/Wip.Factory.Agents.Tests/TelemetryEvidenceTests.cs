@@ -71,6 +71,65 @@ public sealed class TelemetryEvidenceTests : IDisposable
     }
 
     [Fact]
+    public async Task TraceStore_GivenIndependentInstancesAndConcurrentAppends_SeesEveryCommittedRecord()
+    {
+        var directory = Path.Combine(_root, "traces");
+        var a = new LocalAgentSessionTraceStore(directory);
+        var b = new LocalAgentSessionTraceStore(directory);
+        Assert.Empty(await a.QueryAsync(Item));
+        Assert.Empty(await b.QueryAsync(Item));
+        await Task.WhenAll(Enumerable.Range(0, 12).Select(i =>
+            (i % 2 == 0 ? a : b).AppendAsync(Trace($"observation-{i}")).AsTask()));
+        var expected = Enumerable.Range(0, 12).Select(i => $"observation-{i}").OrderBy(x => x).ToArray();
+        Assert.Equal(expected, (await a.QueryAsync(Item)).Select(x => x.Summary).OrderBy(x => x).ToArray());
+        Assert.Equal(expected, (await b.RecentAsync(12)).Select(x => x.Summary).OrderBy(x => x).ToArray());
+        Assert.Equal(12, (await new LocalAgentSessionTraceStore(directory).QueryAsync(Item)).Count);
+    }
+
+    [Fact]
+    public async Task Attribution_GivenCompetingInstancesWithSameId_CommitsOneImmutableObservation()
+    {
+        var directory = Path.Combine(_root, "outcomes");
+        var a = new LocalOutcomeAttributionStore(directory);
+        var b = new LocalOutcomeAttributionStore(directory);
+        Assert.Empty(await a.LinksForAsync(Item));
+        Assert.Empty(await b.LinksForAsync(Item));
+        var first = new DownstreamOutcome(new OutcomeId("same-id"), Item, Session, "mttr", 1, "measured", DateTimeOffset.UtcNow);
+        await Task.WhenAll(a.LinkAsync(first).AsTask(), b.LinkAsync(first with { Value = 2 }).AsTask());
+        var winner = Assert.Single(await a.LinksForAsync(Item));
+        Assert.Equal(winner, Assert.Single(await b.LinksForAsync(Item)));
+        await b.LinkAsync(first with { Value = 99 });
+        Assert.Equal(winner, Assert.Single(await new LocalOutcomeAttributionStore(directory).LinksForAsync(Item)));
+    }
+
+    [Theory]
+    [InlineData("{broken}\n")]
+    [InlineData("{broken")]
+    public async Task TraceStore_GivenDamagedLedger_RefusesReadAndAppendWithoutDestroyingEvidence(string damage)
+    {
+        var directory = Path.Combine(_root, "traces");
+        var store = new LocalAgentSessionTraceStore(directory);
+        await store.AppendAsync(Trace("committed"));
+        var path = Path.Combine(directory, "session-traces.jsonl");
+        await File.AppendAllTextAsync(path, damage);
+        var original = await File.ReadAllBytesAsync(path);
+        await Assert.ThrowsAsync<InvalidDataException>(() => store.QueryAsync(Item).AsTask());
+        await Assert.ThrowsAsync<InvalidDataException>(() => store.AppendAsync(Trace("must not append")).AsTask());
+        Assert.Equal(original, await File.ReadAllBytesAsync(path));
+    }
+
+    [Fact]
+    public async Task TraceStore_GivenSecretInOutcomeAndToolName_RedactsFreeText()
+    {
+        var store = new LocalAgentSessionTraceStore(Path.Combine(_root, "traces"));
+        const string secret = "sk-live-abcdef0123456789";
+        await store.AppendAsync(Trace("summary") with { Outcome = secret, ToolNames = [secret] });
+        var trace = Assert.Single(await store.QueryAsync(Item));
+        Assert.DoesNotContain(secret, trace.Outcome, StringComparison.Ordinal);
+        Assert.DoesNotContain(secret, Assert.Single(trace.ToolNames), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Attribution_GivenReleasedWork_UsesObservationWithoutMutatingEarlierEvidence()
     {
         var traces = new LocalAgentSessionTraceStore(Path.Combine(_root, "traces"));

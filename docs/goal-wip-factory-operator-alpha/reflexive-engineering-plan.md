@@ -2,15 +2,17 @@
 
 Baseline for this branch: d35bff73, with historical 280 cases / 79 of 80 named requirements. Original blind pair failed and is spent; the known-input rerun cannot close independent PA-01/02.
 
-## Executed increments (source changes; build/test not yet measured)
+## Executed increments (1–5 regression-tested at 7046ea76; increment 6 pending CI)
 1. Unconditional mandatory gates; immutable evidence references and profile identity/digest checks.
 2. Profile registry: reuse existing cross-process lock, atomic same-directory writes, one profile per definition version, idempotent promotion preserving rollback target.
 3. Remove unsupported confidence intervals derived from aggregate latency. Aggregate comparisons are descriptive only. Preserve the named test but report unavailable intervals honestly.
 4. Introduce bounded matched-case lifecycle evaluation with independently specified case IDs, observed delivery, assurance and successor costs; require all hard gates and no per-case resource regression. Human minutes and USD compute costs remain distinct. No statistical generalization.
 5. Trusted evaluator activation binds exact incumbent/candidate content digests and current pointer under the registry lock, and persists evaluation evidence. Legacy raw administrative promotion remains intentionally available for bootstrap/explicit authority; this increment does not prove that all runtime access paths enforce this trust boundary. D6 is explicitly synthetic.
 
+6. Local telemetry and outcome ledgers share a cross-process lease, fresh reads, atomic snapshot replacement, and fail-closed handling of malformed records. Outcome id deduplication is serialized across independent instances. Free-text trace outcome and tool names are also redacted. This is a bounded local-file design with O(n) write amplification, not a claim of production-scale storage or a repair mechanism for legacy corruption.
+
 ## Remaining engineering
-- Run .NET 10 build, full factory regressions, named-test traceability and original failure matrix. Review existing consumers of the changed descriptive aggregate API.
+- Re-run regression and traceability gates after each increment. Review existing consumers of the changed descriptive aggregate API.
 - Verify evaluator ownership of frozen protocol, actual evidence provenance, authorization of raw administrative APIs, and evidence-bound promotion recovery. Current evaluator consumes trusted observations; it does not generate or authenticate measurements. No real successor experiment yet.
 - Introduce authorized nonproduction and requirement revision only after tracing existing work-state invariants; preserve all acceptance obligations. Evaluate a genuine no-production case.
 - Investigate persistent hypotheses, telemetry cross-process integrity, controlled retirement, and capacity allocation. Do not create new agent runtime or mandatory stage absent evidence.
@@ -22,4 +24,4 @@ At dd9a38eb the .NET host built with zero compilation errors. Regression totals:
 
 Source inspection found two real-engine tests hardcoded to a developer's F: drive; the runner did not provision that binary. Both real proofs remain required. The new workflow builds the public RustLace repository at pinned source 4bb7f313 (v0.8.1) with the lockfile and passes the real binary path; compatibility must be demonstrated by CI. The compliance gate also ran before the architecture test assembly existed on the clean runner; all suites are now built before execution. That order defect is established, but the exact missing names from the failed assertion were not printed. The descendant-listener test had a release/rebind port race and insufficient diagnostic output; its fixture now binds port zero inside the actual child and reports the bound port before asserting both ownership and exact child PID. The prior failure's exact cause is not established; do not modify the production prover without new evidence. Normal test verbosity and TRX artifacts retain assertion failures. No failed tests removed, skipped, or weakened.
 
-These fixes are pending a fresh run. The 79/80 traceability gap and independent PA-01/02 remain open. No measured live-model performance claim.
+Run 49199969314 on 7046ea76 passed on 2026-12-14 UTC: 293/293 cases, all five suites green, real RustLace provisioned. Named coverage remains 61 exact + 18 mapped + 1 missing, zero name-only. The missing behavior is PA02_GivenDifferentBlindRequirement_UsesUnchangedFactoryBinary; it requires new evaluator-owned blind evidence, not a placeholder or synthetic test. The 79/80 traceability gap and independent PA-01/02 remain open. No measured live-model performance claim.
