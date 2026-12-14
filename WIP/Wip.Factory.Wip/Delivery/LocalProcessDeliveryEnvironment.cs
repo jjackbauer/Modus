@@ -102,6 +102,7 @@ public sealed class LocalProcessDeliveryEnvironment : IDisposable
         DeliveryCandidate candidate,
         CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var info = new ProcessStartInfo(candidate.Command)
         {
             RedirectStandardOutput = true,
@@ -129,28 +130,66 @@ public sealed class LocalProcessDeliveryEnvironment : IDisposable
             return (false, "process-start-returned-null");
         }
 
-        var deadline = DateTimeOffset.UtcNow.Add(candidate.StartupTimeout);
-        while (DateTimeOffset.UtcNow < deadline)
+        var adopted = false;
+        try
         {
-            if (process.HasExited)
+            // A candidate can write before it is ready and throughout its lifetime.
+            // Drain both pipes without retaining or exposing arbitrary candidate output.
+            _ = DrainOutputAsync(process.StandardOutput.BaseStream);
+            _ = DrainOutputAsync(process.StandardError.BaseStream);
+
+            var deadline = DateTimeOffset.UtcNow.Add(candidate.StartupTimeout);
+            while (DateTimeOffset.UtcNow < deadline)
             {
-                process.Dispose();
-                return (false, "process-exited-before-ready");
+                cancellationToken.ThrowIfCancellationRequested();
+                if (process.HasExited)
+                {
+                    return (false, $"process-exited-before-ready:exit={process.ExitCode}");
+                }
+
+                var healthy = await IsHealthyAsync(candidate.HealthUrl, cancellationToken).ConfigureAwait(false);
+                cancellationToken.ThrowIfCancellationRequested();
+                if (healthy)
+                {
+                    StopLive();
+                    _live = process;
+                    adopted = true;
+                    return (true, $"process {process.Id} answered {candidate.HealthUrl}");
+                }
+
+                await Task.Delay(150, cancellationToken).ConfigureAwait(false);
             }
 
-            if (await IsHealthyAsync(candidate.HealthUrl, cancellationToken).ConfigureAwait(false))
-            {
-                StopLive();
-                _live = process;
-                return (true, $"process {process.Id} answered {candidate.HealthUrl}");
-            }
-
-            await Task.Delay(150, cancellationToken).ConfigureAwait(false);
+            return (false, "startup-timeout");
         }
+        finally
+        {
+            // Cancellation and unexpected probe failures must not orphan an unadopted child.
+            if (!adopted)
+            {
+                TryKill(process);
+                process.Dispose();
+            }
+        }
+    }
 
-        TryKill(process);
-        process.Dispose();
-        return (false, "startup-timeout");
+    private static async Task DrainOutputAsync(Stream stream)
+    {
+        using (stream)
+        {
+            try
+            {
+                await stream.CopyToAsync(Stream.Null).ConfigureAwait(false);
+            }
+            catch (IOException)
+            {
+                // The child pipe can close while the process is being stopped.
+            }
+            catch (ObjectDisposedException)
+            {
+                // Process disposal can race with the asynchronous read.
+            }
+        }
     }
 
     private async ValueTask<bool> IsHealthyAsync(string healthUrl, CancellationToken cancellationToken)
@@ -160,7 +199,8 @@ public sealed class LocalProcessDeliveryEnvironment : IDisposable
             using var response = await _http.GetAsync(healthUrl, cancellationToken).ConfigureAwait(false);
             return response.IsSuccessStatusCode;
         }
-        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException)
+        catch (Exception exception) when (exception is HttpRequestException ||
+            (exception is TaskCanceledException && !cancellationToken.IsCancellationRequested))
         {
             return false;
         }

@@ -2,7 +2,7 @@
 
 Baseline for this branch: d35bff73, with historical 280 cases / 79 of 80 named requirements. Original blind pair failed and is spent; the known-input rerun cannot close independent PA-01/02.
 
-## Executed increments (1–22 regression-tested at 9df55560; increment 23 pending CI)
+## Executed increments (1–23 regression-tested at ff7f3cfe; increment 24 pending CI)
 1. Unconditional mandatory gates; immutable evidence references and profile identity/digest checks.
 2. Profile registry: reuse existing cross-process lock, atomic same-directory writes, one profile per definition version, idempotent promotion preserving rollback target.
 3. Remove unsupported confidence intervals derived from aggregate latency. Aggregate comparisons are descriptive only. Preserve the named test but report unavailable intervals honestly.
@@ -182,3 +182,11 @@ At 9df55560 all five suites passed: 366/366 (core 21, agents 149, host 177, work
 ## Increment 23 — reconcile pending reflections in the exclusive host run
 
 Recovery was callable only through a cycle that requires a dispatcher and admission policy; the operator's actual exclusive run never invoked it. Extract the existing unchanged reconciliation logic into the adaptation recovery component, preserving the cycle's public methods. Under the existing exclusive run lock, recover from control-root reflection/attempts and reflection/hypotheses before draining work. No credentials, model execution, budget mutation or new acceptance artifact is needed. An integrity conflict returns a distinct refusal without dispatch; unknown attempts stay unknown. Two host regression cases exercise real ledgers, lock ownership, restart and idempotence, unknown outcomes, a conflicting publication, refusal before event drain and lock release. This is a recovery hook, not autonomous admission or live-model reflection; the next producer must use the same directories. No background scheduling or discovery of orphan publications, no new acceptance evidence, no changes to mandatory gates. CI pending.
+
+## CI investigation — run 49398090301 (2026-12-14 UTC)
+
+Attempt 1 (job 152040061679) at ff7f3cfe passed 367/368: only the existing RemainingNamedTests.DeliveryEnvironment_GivenBuiltCandidate_StartsContainerProcessAndObservesReadinessProbe failed, with readiness-probe-failed:startup-timeout. Both new host recovery cases passed. Attempt 2 (job 152080744090), rerunning the failed job on the same commit without changes, passed 368/368 (core 21, agents 149, host 179, workspace 14, architecture 5). The report retains regression-gates-passed / acceptance-pending; no independent PA acceptance. The intermittent failure is real; a successful rerun neither establishes its cause nor proves its elimination.
+
+## Increment 24 — drain candidate output and clean up cancelled startup
+
+Inspection establishes two defects in the same local delivery adapter: stdout/stderr are redirected but never read, so a sufficiently noisy real child can block before readiness; cancellation or an unexpected exception during startup can escape without killing the unadopted child. Drain both streams asynchronously into Stream.Null for the lifetime of the process, retain no arbitrary candidate output, and protect ownership transfer with a finally that stops/disposes every unadopted process. Honor caller cancellation before spawning and after the readiness request; distinguish it from an HTTP client timeout. Include exit code on premature exit. Two new real-process regression cases exercise large writes to both pipes before genuine HTTP readiness and cancellation after observing the actual child PID, with no release evidence for the cancelled candidate. Existing readiness and rollback gates and 25-second fixture deadline are unchanged. The original quiet Python fixture's timeout is not attributed to pipe saturation or cancellation; the release/rebind port race remains a possible unproven cause. Cleanup is best effort as before; this change does not prove endpoint ownership, atomic rollback, or independent PA evidence. No live-model trial. CI pending.
