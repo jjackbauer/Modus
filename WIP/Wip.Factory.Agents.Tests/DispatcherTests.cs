@@ -6,6 +6,9 @@ using Wip.Abstractions.Identifiers;
 using Wip.Abstractions.Sessions;
 using Wip.Builder;
 using Wip.Factory.Adaptation;
+using Wip.Factory.Adaptation.Improvement;
+using Wip.Factory.Contracts.Telemetry;
+using Wip.Factory.Telemetry;
 using Wip.Factory.Contracts.Identifiers;
 using Wip.Factory.Contracts.Plugins;
 using Wip.Factory.Contracts.Profiles;
@@ -328,6 +331,115 @@ public sealed class DispatcherTests : IDisposable
         Assert.Null(execution.FinalContent);
         Assert.Empty(execution.Result.OutputArtifactRefs);
         Assert.Equal(0, port.Invocations);
+    }
+
+    private static readonly DateTimeOffset ReflectionTime = new(2026, 12, 1, 12, 0, 0, TimeSpan.Zero);
+
+    private async Task<(EvidenceBoundReflectionCycle Cycle, DurableHypothesisLedger Ledger)> BuildReflection(
+        FactoryAgentDispatcher dispatcher, int sampleCount = 3)
+    {
+        var traceStore = new LocalAgentSessionTraceStore(Path.Combine(_directory, "reflection-traces"));
+        var dispatch = Dispatch();
+        for (var i = 1; i <= sampleCount; i++)
+            await traceStore.AppendAsync(new AgentSessionTrace(new SessionId("source-" + i),
+                dispatch.WorkItemId, dispatch.AgentDefinitionId, dispatch.AgentProfileVersion,
+                new ModelId("deepseek-chat"), 120, 40, "Failed", "MaxStepsReached", [],
+                "observed failure", ReflectionTime));
+        var admission = new EvidenceBoundReflectionAdmission(traceStore,
+            new DurableAgentReflectionPolicy(Path.Combine(_directory, "reflection-budget")));
+        var ledger = new DurableHypothesisLedger(Path.Combine(_directory, "hypotheses"));
+        return (new EvidenceBoundReflectionCycle(admission, dispatcher, ledger), ledger);
+    }
+
+    private const string ValidReflection = """{"statement":"Reducing task scope may reduce exhausted budgets.","evidenceRefs":["trace:source-3","trace:source-1","trace:source-2"]}""";
+
+    [Fact]
+    public async Task Reflection_GivenValidOutput_PublishesCanonicalHypothesisAndDoesNotReplayCohort()
+    {
+        var port = new RecordingPort(() => Completion(ValidReflection, input: 13, output: 7));
+        var (dispatcher, provider, registry) = Build(port);
+        await using var ownedProvider = provider;
+        await registry.PublishAsync(FactoryRolePack.Profiles[0]);
+        var (cycle, ledger) = await BuildReflection(dispatcher);
+
+        var result = await cycle.RunAsync(Dispatch(), "MaxStepsReached", TimeSpan.FromDays(7), ReflectionTime);
+        Assert.True(result.Admission.Decision.ShouldReflect);
+        Assert.Null(result.FailureCategory);
+        var hypothesis = Assert.IsType<HypothesisArtifact>(result.Hypothesis);
+        Assert.Equal("reflection:" + Session.Value, hypothesis.HypothesisId);
+        Assert.Equal(new[] { "trace:source-1", "trace:source-2", "trace:source-3" }, hypothesis.EvidenceRefs.ToArray());
+        Assert.Equal(hypothesis.ContentDigest, (await new DurableHypothesisLedger(
+            Path.Combine(_directory, "hypotheses")).GetAsync(hypothesis.HypothesisId))!.ContentDigest);
+        Assert.Equal(13, result.Execution!.InputTokens);
+        Assert.Empty(result.Execution.OutputArtifactRefs);
+        Assert.Contains("trace:source-1", port.Request!.Task);
+        Assert.Equal(1, port.Invocations);
+
+        var reopened = await BuildReflection(dispatcher, sampleCount: 0);
+        var replay = await reopened.Cycle.RunAsync(Dispatch() with { SessionId = new SessionId("another-reflection") },
+            "MaxStepsReached", TimeSpan.FromDays(7), ReflectionTime.AddHours(25));
+        Assert.False(replay.Admission.Decision.ShouldReflect);
+        Assert.Null(replay.Hypothesis);
+        Assert.Equal(1, port.Invocations);
+        Assert.Null(await ledger.GetAsync("reflection:another-reflection"));
+    }
+
+    [Theory]
+    [InlineData("not JSON")]
+    [InlineData("""{"statement":"claim","evidenceRefs":["trace:source-1","trace:source-2","trace:invented"]}""")]
+    [InlineData("""{"statement":"claim","evidenceRefs":["trace:source-1","trace:source-1","trace:source-2"]}""")]
+    [InlineData("""{"statement":" ","evidenceRefs":["trace:source-1","trace:source-2","trace:source-3"]}""")]
+    [InlineData("""{"statement":"claim","evidenceRefs":["trace:source-1","trace:source-2","trace:source-3"],"accepted":true}""")]
+    [InlineData("""{"statement":"claim","statement":"replacement","evidenceRefs":["trace:source-1","trace:source-2","trace:source-3"]}""")]
+    public async Task Reflection_GivenInvalidOutput_ConsumesAdmissionButPublishesNothing(string content)
+    {
+        var port = new RecordingPort(() => Completion(content));
+        var (dispatcher, provider, registry) = Build(port);
+        await using var ownedProvider = provider;
+        await registry.PublishAsync(FactoryRolePack.Profiles[0]);
+        var (cycle, ledger) = await BuildReflection(dispatcher);
+
+        var result = await cycle.RunAsync(Dispatch(), "MaxStepsReached", TimeSpan.FromDays(7), ReflectionTime);
+        Assert.True(result.Admission.Decision.ShouldReflect);
+        Assert.Equal("invalid-reflection-output", result.FailureCategory);
+        Assert.Null(result.Hypothesis);
+        Assert.Null(await ledger.GetAsync("reflection:" + Session.Value));
+        Assert.Equal(1, port.Invocations);
+        var retry = await cycle.RunAsync(Dispatch(), "MaxStepsReached", TimeSpan.FromDays(7), ReflectionTime);
+        Assert.False(retry.Admission.Decision.ShouldReflect);
+        Assert.Equal(1, port.Invocations);
+    }
+
+    [Fact]
+    public async Task Reflection_GivenInsufficientEvidence_DoesNotDispatch()
+    {
+        var port = new RecordingPort(() => Completion(ValidReflection));
+        var (dispatcher, provider, registry) = Build(port);
+        await using var ownedProvider = provider;
+        await registry.PublishAsync(FactoryRolePack.Profiles[0]);
+        var (cycle, ledger) = await BuildReflection(dispatcher, sampleCount: 1);
+
+        var result = await cycle.RunAsync(Dispatch(), "MaxStepsReached", TimeSpan.FromDays(7), ReflectionTime);
+        Assert.Equal(AgentReflectionPolicy.InsufficientSamples, result.FailureCategory);
+        Assert.Null(result.Execution);
+        Assert.Null(await ledger.GetAsync("reflection:" + Session.Value));
+        Assert.Equal(0, port.Invocations);
+    }
+
+    [Fact]
+    public async Task Reflection_GivenFailedDispatch_DoesNotPublishEvenValidPartialOutput()
+    {
+        var port = new RecordingPort(() => new AgentExecutionResult(AgentExecutionStatus.MaxStepsReached,
+            ChatMessage.Assistant(ValidReflection), [], new ModelProviderUsage(5, 1), null));
+        var (dispatcher, provider, registry) = Build(port);
+        await using var ownedProvider = provider;
+        await registry.PublishAsync(FactoryRolePack.Profiles[0]);
+        var (cycle, ledger) = await BuildReflection(dispatcher);
+        var result = await cycle.RunAsync(Dispatch(), "MaxStepsReached", TimeSpan.FromDays(7), ReflectionTime);
+        Assert.Equal(nameof(AgentExecutionStatus.MaxStepsReached), result.FailureCategory);
+        Assert.Null(result.Hypothesis);
+        Assert.Null(await ledger.GetAsync("reflection:" + Session.Value));
+        Assert.Equal(1, port.Invocations);
     }
 
     [Fact]

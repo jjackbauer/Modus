@@ -2,7 +2,7 @@
 
 Baseline for this branch: d35bff73, with historical 280 cases / 79 of 80 named requirements. Original blind pair failed and is spent; the known-input rerun cannot close independent PA-01/02.
 
-## Executed increments (1–13 regression-tested at 16104b65; increment 14 pending CI)
+## Executed increments (1–14 regression-tested at 1eeeb862; increment 15 pending CI)
 1. Unconditional mandatory gates; immutable evidence references and profile identity/digest checks.
 2. Profile registry: reuse existing cross-process lock, atomic same-directory writes, one profile per definition version, idempotent promotion preserving rollback target.
 3. Remove unsupported confidence intervals derived from aggregate latency. Aggregate comparisons are descriptive only. Preserve the named test but report unavailable intervals honestly.
@@ -105,3 +105,12 @@ At 16104b65 all five suites passed: 327/327 (core 21, agents 112, host 175, work
 ## Increment 14 — explicit transient model output seam
 
 FactoryAgentDispatcher previously verified that a successful WIP execution returned nonblank final content, then discarded it and returned empty artifact references. Introduce an explicit ExecuteWithOutputAsync seam using the identical pinned profile, authorization, capability and execution path. Existing ExecuteAsync delegates to it and still returns the original metadata-only result; failed/refused/blank executions expose no final content. A successful caller receives exact untrusted text, not a fabricated artifact reference or accepted evidence. Four added regression cases cover successful exact content and unchanged ordinary result, budget-exhausted partial content, blank successful content, and unpinned dispatch refusal. This does not persist raw output, validate a hypothesis, prove live model execution, authorize disclosure outside the trusted host, or schedule reflections. A consumer must validate and bind evidence before publication; do not log raw model text or treat it as an acceptance result. No gate changes. CI pending.
+
+
+## CI investigation — run 49287022103 (2026-12-14 UTC)
+
+At 1eeeb862 all five suites passed: 331/331 (core 21, agents 116, host 175, workspace 14, architecture 5). Host and pinned real RustLace built successfully; one named requirement remains missing and acceptance is pending. An existing CS8602 warning in RustLaceAnalysisCapability.cs remains; no build errors. PA-01/02 remain pending.
+
+## Increment 15 — bounded reflection invocation and hypothesis publication
+
+Connect the actual evidence admission, existing dispatcher output seam and durable hypothesis ledger in a trusted-host one-shot entry point, scoped to the dispatch's work item and pinned profile. No new runtime, tool definitions, scheduler or promotion route. A skipped admission never dispatches; a failed dispatch never publishes. The returned model text must be a bounded JSON object containing only a nonblank statement and the exact admitted trace reference set, without duplicate or fabricated refs. The host assigns the reflection-session identity, canonical refs and publication time; raw output and unsupported acceptance fields are not persisted. Nine regression cases use the real local trace, budget and hypothesis ledgers with the existing recording execution port: valid canonical publication/reopen/replay, six malformed or inconsistent outputs, insufficient evidence and failed partial output. This is structural validation and cohort binding, not verification of the conjecture or live model behavior. The trusted caller must provision a distinct WIP session; no autonomous scheduler, reliable session completion journal, semantic evidence verification, secret-detection guarantee or independent evaluator added. Failed or interrupted admissions consume their budget; the existing policy governs retries. No acceptance gates changed. CI pending.
