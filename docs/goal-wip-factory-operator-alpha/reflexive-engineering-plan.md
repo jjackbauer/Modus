@@ -2,7 +2,7 @@
 
 Baseline for this branch: d35bff73, with historical 280 cases / 79 of 80 named requirements. Original blind pair failed and is spent; the known-input rerun cannot close independent PA-01/02.
 
-## Executed increments (1–6 regression-tested at efca1401; increment 7 pending CI)
+## Executed increments (1–7 regression-tested at 01708934; increment 8 pending CI)
 1. Unconditional mandatory gates; immutable evidence references and profile identity/digest checks.
 2. Profile registry: reuse existing cross-process lock, atomic same-directory writes, one profile per definition version, idempotent promotion preserving rollback target.
 3. Remove unsupported confidence intervals derived from aggregate latency. Aggregate comparisons are descriptive only. Preserve the named test but report unavailable intervals honestly.
@@ -40,3 +40,12 @@ At efca1401 the full gate passed: 299/299 (core 21, agents 87, host 172, workspa
 ## Increment 7 — evaluation-bound recovery
 
 The previous evaluated activation stored an evidence digest but active resolution did not read it; rollback discarded both the current and prior binding. A missing or changed evaluation could therefore survive a restart undetected, and repeated rollback could silently restore a previously evaluated profile as if it were administrative. Preserve both current and previous evaluation digests in the pointer, verify content digest, exact candidate and incumbent identity, and reproduce the recorded decision when resolving an evaluated profile or restoring it. Revalidate current policy on administrative activation and rollback. Recovery to a valid prior profile remains possible even if the current evaluation is damaged. Three new test cases cover missing/changed evidence, replay, and repeated rollback with two evaluated versions. Legacy pointers with null digests remain readable; the registry cannot reconstruct already-lost historical bindings, authenticate the evaluator, or prove the observations. The trusted administrative API remains available and is not a complete authorization boundary. No changes to hard gates or PA acceptance. CI pending.
+
+
+## CI investigation — run 49220158670 (2026-12-14 UTC)
+
+At 01708934 all five suites passed: 302/302 (core 21, agents 90, host 172, workspace 14, architecture 5). Build and real RustLace provisioning succeeded. Named inventory 61 exact, 18 mapped, 1 missing, zero name-only. PA-01/02 pending. Increment 7's three new cases passed.
+
+## Increment 8 — freeze the corpus independently of submitted observations
+
+The bounded evaluator previously accepted the expected case IDs and observations in the same submission; even a perfectly evaluated subset could omit difficult cases from the nominal corpus. Introduce a separate trusted-host protocol registration binding experiment ID, definition, exact profile versions/digests, protocol reference and canonical case set. Persist it under the registry lease, reject conflicting reuse of an experiment ID, and require an exact match before evaluated activation. Bind its digest into the stored evaluation and verify the frozen protocol on recovery. D6 registers the synthetic corpus before constructing synthetic observations, and remains explicitly a fixture. Three additional cases cover subset selection, immutable registration across instances, and missing/modified protocol recovery. Existing pre-protocol evaluations remain readable; they cannot retroactively prove a frozen protocol. The host API assumes a trusted caller; this is not authentication, measurement provenance, or proof that registration preceded real observations. Live-model evidence and explicit runtime authorization remain pending, as do nonproduction, investigation and independent acceptance. No changes to hard gates. CI pending.

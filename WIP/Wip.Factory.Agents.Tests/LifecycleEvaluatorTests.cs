@@ -21,6 +21,11 @@ public sealed class LifecycleEvaluatorTests
             pairs.Select(pair => pair.CaseId).ToArray(), pairs);
     }
 
+    // Fixtures deliberately manufacture observations; these tests do not establish live evidence.
+    private static LifecycleProtocol Protocol(LifecycleExperiment experiment) => new(
+        experiment.ExperimentId, experiment.DefinitionId, experiment.Incumbent, experiment.Candidate,
+        experiment.IncumbentDigest, experiment.CandidateDigest, experiment.ProtocolRef, experiment.ExpectedCaseIds);
+
     [Fact]
     public void Evaluate_GivenSlowerDeliveryAndLessSuccessorWork_RecognizesLifecycleGain()
     {
@@ -73,6 +78,7 @@ public sealed class LifecycleEvaluatorTests
             Assert.True(await registry.PromoteAsync(baseline.DefinitionId, baseline.Version));
             var experiment = Fixture() with { DefinitionId = baseline.DefinitionId,
                 IncumbentDigest = a.Profile!.ContentDigest, CandidateDigest = b.Profile!.ContentDigest };
+            Assert.True(await registry.FreezeEvaluationProtocolAsync(Protocol(experiment)));
             Assert.True(await registry.PromoteEvaluatedAsync(experiment));
             Assert.Equal(next.Version, (await Registry().ResolveActiveAsync(baseline.DefinitionId))!.Version);
             var evidence = Directory.GetFiles(Path.Combine(root, "active", "evaluations"), "*.json").Single();
@@ -109,13 +115,16 @@ public sealed class LifecycleEvaluatorTests
             Assert.True(await registry.PromoteAsync(baseline.DefinitionId, baseline.Version));
             var experiment = Fixture() with { DefinitionId = baseline.DefinitionId,
                 IncumbentDigest = a.Profile!.ContentDigest, CandidateDigest = b.Profile!.ContentDigest };
+            Assert.True(await registry.FreezeEvaluationProtocolAsync(Protocol(experiment)));
             Assert.True(await registry.PromoteEvaluatedAsync(experiment));
             var firstEvidence = Directory.GetFiles(Path.Combine(root, "active", "evaluations"), "*.json").Single();
-            Assert.True(await registry.PromoteEvaluatedAsync(experiment with
+            var second = experiment with
             {
                 ExperimentId = "exp-2", Incumbent = next.Version, Candidate = third.Version,
                 IncumbentDigest = b.Profile!.ContentDigest, CandidateDigest = c.Profile!.ContentDigest
-            }));
+            };
+            Assert.True(await registry.FreezeEvaluationProtocolAsync(Protocol(second)));
+            Assert.True(await registry.PromoteEvaluatedAsync(second));
             Assert.True(await Registry().RollBackAsync(baseline.DefinitionId));
             Assert.Equal(next.Version, (await Registry().ResolveActiveAsync(baseline.DefinitionId))!.Version);
             File.Delete(firstEvidence);
@@ -143,6 +152,8 @@ public sealed class LifecycleEvaluatorTests
             Assert.True(await registry.PromoteAsync(baseline.DefinitionId, baseline.Version));
             var experiment = Fixture() with { DefinitionId = baseline.DefinitionId,
                 IncumbentDigest = a.Profile!.ContentDigest, CandidateDigest = b.Profile!.ContentDigest };
+            Assert.False(await registry.PromoteEvaluatedAsync(experiment)); // no pre-registered protocol
+            Assert.True(await registry.FreezeEvaluationProtocolAsync(Protocol(experiment)));
             Assert.False(await registry.PromoteEvaluatedAsync(experiment with { CandidateDigest = "wrong" }));
             Assert.Equal(baseline.Version, (await registry.ResolveActiveAsync(baseline.DefinitionId))!.Version);
             Assert.True(await registry.PromoteEvaluatedAsync(experiment));
@@ -151,6 +162,71 @@ public sealed class LifecycleEvaluatorTests
             Assert.Single(Directory.EnumerateFiles(Path.Combine(root, "active", "evaluations"), "*.json"));
             Assert.True(await registry.RollBackAsync(baseline.DefinitionId));
             Assert.Equal(baseline.Version, (await registry.ResolveActiveAsync(baseline.DefinitionId))!.Version);
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public async Task PromoteEvaluated_GivenSelfSelectedSubsetOfFrozenCorpus_RefusesActivation()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "factory-protocol", Guid.NewGuid().ToString("N"));
+        try
+        {
+            var catalog = new CapabilityCatalog([new CapabilityCatalogEntry(new CapabilityId("tool.repo-read"), new CapabilityVersion("1.0.0"))]);
+            LocalAgentProfileRegistry Registry() => new(root, catalog, FactoryRolePack.Definitions);
+            var registry = Registry();
+            var baseline = FactoryRolePack.Profiles[0];
+            var next = baseline with { Version = new AgentProfileVersion(2), ParentVersion = baseline.Version };
+            var a = await registry.PublishAsync(baseline);
+            var b = await registry.PublishAsync(next);
+            Assert.True(await registry.PromoteAsync(baseline.DefinitionId, baseline.Version));
+            var subset = Fixture() with { DefinitionId = baseline.DefinitionId,
+                IncumbentDigest = a.Profile!.ContentDigest, CandidateDigest = b.Profile!.ContentDigest };
+            var fullProtocol = Protocol(subset) with { ExpectedCaseIds = [.. subset.ExpectedCaseIds, "case-4"] };
+            Assert.True(await registry.FreezeEvaluationProtocolAsync(fullProtocol));
+            Assert.True(await Registry().FreezeEvaluationProtocolAsync(fullProtocol with
+                { ExpectedCaseIds = fullProtocol.ExpectedCaseIds.Reverse().ToArray() }));
+            Assert.False(await Registry().FreezeEvaluationProtocolAsync(Protocol(subset)));
+            Assert.Equal(LifecycleEvaluator.Eligible, new LifecycleEvaluator().Evaluate(subset).Outcome);
+            Assert.False(await Registry().PromoteEvaluatedAsync(subset));
+            Assert.Equal(baseline.Version, (await Registry().ResolveActiveAsync(baseline.DefinitionId))!.Version);
+
+            var fourth = subset.Pairs[0] with { CaseId = "case-4",
+                Incumbent = subset.Pairs[0].Incumbent with { EvidenceRef = "before:4" },
+                Candidate = subset.Pairs[0].Candidate with { EvidenceRef = "after:4" } };
+            var full = subset with { ExpectedCaseIds = fullProtocol.ExpectedCaseIds, Pairs = [.. subset.Pairs, fourth] };
+            Assert.True(await Registry().PromoteEvaluatedAsync(full));
+            Assert.Equal(next.Version, (await Registry().ResolveActiveAsync(baseline.DefinitionId))!.Version);
+        }
+        finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ResolveActive_GivenMissingOrChangedFrozenProtocol_RefusesRecovery(bool delete)
+    {
+        var root = Path.Combine(Path.GetTempPath(), "factory-protocol", Guid.NewGuid().ToString("N"));
+        try
+        {
+            var catalog = new CapabilityCatalog([new CapabilityCatalogEntry(new CapabilityId("tool.repo-read"), new CapabilityVersion("1.0.0"))]);
+            LocalAgentProfileRegistry Registry() => new(root, catalog, FactoryRolePack.Definitions);
+            var registry = Registry();
+            var baseline = FactoryRolePack.Profiles[0];
+            var next = baseline with { Version = new AgentProfileVersion(2), ParentVersion = baseline.Version };
+            var a = await registry.PublishAsync(baseline);
+            var b = await registry.PublishAsync(next);
+            Assert.True(await registry.PromoteAsync(baseline.DefinitionId, baseline.Version));
+            var experiment = Fixture() with { DefinitionId = baseline.DefinitionId,
+                IncumbentDigest = a.Profile!.ContentDigest, CandidateDigest = b.Profile!.ContentDigest };
+            Assert.True(await registry.FreezeEvaluationProtocolAsync(Protocol(experiment)));
+            Assert.True(await registry.PromoteEvaluatedAsync(experiment));
+            var protocolPath = Directory.GetFiles(Path.Combine(root, "evaluation-protocols"), "*.json").Single();
+            if (delete) File.Delete(protocolPath);
+            else await File.AppendAllTextAsync(protocolPath, " ");
+            await Assert.ThrowsAsync<InvalidDataException>(() => Registry().ResolveActiveAsync(baseline.DefinitionId).AsTask());
+            Assert.True(await Registry().RollBackAsync(baseline.DefinitionId));
+            Assert.Equal(baseline.Version, (await Registry().ResolveActiveAsync(baseline.DefinitionId))!.Version);
         }
         finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
     }

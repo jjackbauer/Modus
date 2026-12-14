@@ -35,6 +35,19 @@ public sealed record LifecycleExperiment(
     IReadOnlyList<string> ExpectedCaseIds,
     IReadOnlyList<LifecyclePair> Pairs);
 
+/// <summary>Trusted host's immutable, pre-observation corpus and exact profile binding.
+/// Registration is not proof of independent authority or of when observations actually occurred.
+/// </summary>
+public sealed record LifecycleProtocol(
+    string ExperimentId,
+    AgentDefinitionId DefinitionId,
+    AgentProfileVersion Incumbent,
+    AgentProfileVersion Candidate,
+    string IncumbentDigest,
+    string CandidateDigest,
+    string ProtocolRef,
+    IReadOnlyList<string> ExpectedCaseIds);
+
 public sealed record LifecycleDecision(
     string Outcome, int SampleSize, LifecycleResources? IncumbentTotal, LifecycleResources? CandidateTotal, string Reason);
 

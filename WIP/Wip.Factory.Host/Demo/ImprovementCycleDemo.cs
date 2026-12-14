@@ -11,7 +11,7 @@ namespace Wip.Factory.Host.Demo;
 
 /// <summary>
 /// D6: one pass of the improvement plane. A reflection produces a hypothesis, a candidate profile is
-/// published without moving the active pointer, an independent evaluation promotes it, a second
+/// published without moving the active pointer, a synthetic fixture exercises evaluated promotion, a second
 /// candidate that regresses a hard gate is rejected, and an attempted permission escalation is denied.
 /// </summary>
 public sealed class ImprovementCycleDemo
@@ -104,13 +104,19 @@ public sealed class ImprovementCycleDemo
             AllGatesPass,
             ReworkDelta: -0.05);
 
+        var caseIds = Enumerable.Range(1, 3).Select(i => $"fixture-{i}").ToArray();
+        var protocol = new LifecycleProtocol("synthetic-exp-1", baseline.DefinitionId, baseline.Version,
+            candidate.Version, published.Profile!.ContentDigest, candidatePublish.Profile!.ContentDigest,
+            "synthetic:demo", caseIds);
+        if (!await registry.FreezeEvaluationProtocolAsync(protocol, cancellationToken))
+            return Fail("could not freeze synthetic protocol");
         var fixturePairs = Enumerable.Range(1, 3).Select(i => new LifecyclePair(
             $"fixture-{i}",
             new LifecycleObservation(new(5, 1), new(2, 1), new(5, 1), AllGatesPass, $"synthetic:incumbent:{i}"),
             new LifecycleObservation(new(6, 1), new(2, 1), new(1, 1), AllGatesPass, $"synthetic:candidate:{i}"))).ToArray();
         var lifecycle = new LifecycleExperiment("synthetic-exp-1", baseline.DefinitionId, baseline.Version,
             candidate.Version, published.Profile!.ContentDigest, candidatePublish.Profile!.ContentDigest,
-            "synthetic:demo", fixturePairs.Select(pair => pair.CaseId).ToArray(), fixturePairs);
+            "synthetic:demo", caseIds, fixturePairs);
         var promotion = new LifecycleEvaluator().Evaluate(lifecycle);
         await WriteAsync(outputDirectory, "03-decision-promotion.json", new { EvidenceKind = "synthetic", Decision = promotion }, cancellationToken);
 

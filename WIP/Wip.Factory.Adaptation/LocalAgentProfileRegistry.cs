@@ -22,6 +22,7 @@ public sealed class LocalAgentProfileRegistry : IAgentProfileRegistry
 
     private readonly string _profilesRoot;
     private readonly string _activeRoot;
+    private readonly string _protocolRoot;
     private readonly ICapabilityCatalog _catalog;
     private readonly IReadOnlyDictionary<AgentDefinitionId, FactoryAgentDefinition> _definitions;
     private readonly string _lockPath;
@@ -39,6 +40,7 @@ public sealed class LocalAgentProfileRegistry : IAgentProfileRegistry
         _lockPath = Path.Combine(rootDirectory, "profile-registry.lock");
         _profilesRoot = Path.Combine(rootDirectory, "profiles");
         _activeRoot = Path.Combine(rootDirectory, "active");
+        _protocolRoot = Path.Combine(rootDirectory, "evaluation-protocols");
         _definitions = definitions.ToDictionary(static definition => definition.AgentDefinitionId);
 
         Directory.CreateDirectory(_profilesRoot);
@@ -172,6 +174,64 @@ public sealed class LocalAgentProfileRegistry : IAgentProfileRegistry
     }
 
     /// <summary>
+    /// Trusted host operation, to be called before collecting observations. An experiment identifier
+    /// can bind to only one protocol; an identical registration is idempotent. No agent authority is
+    /// inferred from possession of a registry instance.
+    /// </summary>
+    public async ValueTask<bool> FreezeEvaluationProtocolAsync(
+        LifecycleProtocol protocol, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(protocol);
+        using var lease = await CrossProcessFileLock.AcquireAsync(_lockPath, cancellationToken: cancellationToken).ConfigureAwait(false);
+        var snapshot = protocol with { ExpectedCaseIds = protocol.ExpectedCaseIds.OrderBy(id => id, StringComparer.Ordinal).ToArray() };
+        if (string.IsNullOrWhiteSpace(snapshot.ExperimentId) || string.IsNullOrWhiteSpace(snapshot.ProtocolRef) ||
+            snapshot.Incumbent == snapshot.Candidate || string.IsNullOrWhiteSpace(snapshot.IncumbentDigest) ||
+            string.IsNullOrWhiteSpace(snapshot.CandidateDigest) || snapshot.ExpectedCaseIds.Count < 3 ||
+            snapshot.ExpectedCaseIds.Any(string.IsNullOrWhiteSpace) ||
+            snapshot.ExpectedCaseIds.Distinct(StringComparer.Ordinal).Count() != snapshot.ExpectedCaseIds.Count)
+            return false;
+
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(snapshot, SerializerOptions);
+        var path = ProtocolPath(snapshot.ExperimentId);
+        if (File.Exists(path))
+            return (await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false)).SequenceEqual(bytes);
+
+        var pointer = await ReadPointerAsync(snapshot.DefinitionId, cancellationToken).ConfigureAwait(false);
+        if (pointer?.ActiveVersion != snapshot.Incumbent.Value) return false;
+        var incumbentPath = ProfilePathFromDefinition(snapshot.DefinitionId, snapshot.Incumbent);
+        var candidatePath = ProfilePathFromDefinition(snapshot.DefinitionId, snapshot.Candidate);
+        if (incumbentPath is null || candidatePath is null) return false;
+        var incumbent = await ReadAsync(incumbentPath, cancellationToken).ConfigureAwait(false);
+        var candidate = await ReadAsync(candidatePath, cancellationToken).ConfigureAwait(false);
+        if (incumbent?.ContentDigest != snapshot.IncumbentDigest ||
+            candidate?.ContentDigest != snapshot.CandidateDigest ||
+            candidate is null || Validate(candidate.Draft) is not null) return false;
+        await VerifyEvaluationAsync(incumbent!, pointer.EvaluationDigest, cancellationToken).ConfigureAwait(false);
+
+        Directory.CreateDirectory(_protocolRoot);
+        await WriteAtomicallyAsync(path, bytes, overwrite: false, cancellationToken: cancellationToken).ConfigureAwait(false);
+        return true;
+    }
+
+    private string ProtocolPath(string experimentId)
+        => Path.Combine(_protocolRoot, Digest(System.Text.Encoding.UTF8.GetBytes(experimentId)) + ".json");
+
+    private static string Digest(byte[] bytes)
+        => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)).ToLowerInvariant();
+
+    private async ValueTask<string?> MatchFrozenProtocolAsync(LifecycleExperiment experiment, CancellationToken cancellationToken)
+    {
+        var path = ProtocolPath(experiment.ExperimentId);
+        if (!File.Exists(path)) return null;
+        var expected = new LifecycleProtocol(experiment.ExperimentId, experiment.DefinitionId,
+            experiment.Incumbent, experiment.Candidate, experiment.IncumbentDigest, experiment.CandidateDigest,
+            experiment.ProtocolRef, experiment.ExpectedCaseIds.OrderBy(id => id, StringComparer.Ordinal).ToArray());
+        var bytes = await File.ReadAllBytesAsync(path, cancellationToken).ConfigureAwait(false);
+        var canonical = JsonSerializer.SerializeToUtf8Bytes(expected, SerializerOptions);
+        return bytes.SequenceEqual(canonical) ? Digest(bytes) : null;
+    }
+
+    /// <summary>
     /// Trusted evaluator path. Re-evaluates the supplied observations and compares exact profile
     /// digests and the current incumbent under the same lock as the pointer mutation.
     /// Raw PromoteAsync remains a trusted administrative/bootstrap API, not an agent capability.
@@ -188,6 +248,8 @@ public sealed class LocalAgentProfileRegistry : IAgentProfileRegistry
         };
         var decision = new LifecycleEvaluator().Evaluate(snapshot);
         if (decision.Outcome != LifecycleEvaluator.Eligible) return false;
+        var protocolDigest = await MatchFrozenProtocolAsync(snapshot, cancellationToken).ConfigureAwait(false);
+        if (protocolDigest is null) return false;
 
         var pointer = await ReadPointerAsync(snapshot.DefinitionId, cancellationToken).ConfigureAwait(false);
         if (pointer?.ActiveVersion != snapshot.Incumbent.Value) return false;
@@ -205,7 +267,7 @@ public sealed class LocalAgentProfileRegistry : IAgentProfileRegistry
 
         // Preserve the evidence and decision before changing the pointer. A failed pointer write
         // leaves an evaluated record, not an assertion that activation happened.
-        var evidence = JsonSerializer.SerializeToUtf8Bytes(new StoredEvaluation(snapshot, decision), SerializerOptions);
+        var evidence = JsonSerializer.SerializeToUtf8Bytes(new StoredEvaluation(snapshot, decision, protocolDigest), SerializerOptions);
         var digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(evidence)).ToLowerInvariant();
         var evidencePath = Path.Combine(_activeRoot, "evaluations", digest + ".json");
         Directory.CreateDirectory(Path.GetDirectoryName(evidencePath)!);
@@ -433,12 +495,17 @@ public sealed class LocalAgentProfileRegistry : IAgentProfileRegistry
             (await ReadAsync(incumbentPath, cancellationToken).ConfigureAwait(false))?.ContentDigest != experiment.IncumbentDigest)
             throw new InvalidDataException("Stored evaluation does not match its incumbent profile.");
 
+        // Pre-protocol historical evaluations remain readable; new records must retain their frozen binding.
+        if (record.ProtocolDigest is not null &&
+            record.ProtocolDigest != await MatchFrozenProtocolAsync(experiment, cancellationToken).ConfigureAwait(false))
+            throw new InvalidDataException("Stored evaluation does not match its frozen protocol.");
+
         var decision = new LifecycleEvaluator().Evaluate(experiment);
         if (decision.Outcome != LifecycleEvaluator.Eligible || decision != record.Decision)
             throw new InvalidDataException("Stored evaluation decision cannot be reproduced.");
     }
 
-    private sealed record StoredEvaluation(LifecycleExperiment Experiment, LifecycleDecision Decision);
+    private sealed record StoredEvaluation(LifecycleExperiment Experiment, LifecycleDecision Decision, string? ProtocolDigest = null);
 
     /// <summary>The active pointer and the version and evaluation it replaced, for rollback.</summary>
     private sealed record ActiveProfilePointer(string DefinitionId, int ActiveVersion, int? PreviousVersion,
