@@ -94,6 +94,19 @@ public sealed class FactoryAgentDispatcher
         FactoryWorkDispatch dispatch,
         CancellationToken cancellationToken = default)
     {
+        var execution = await ExecuteWithOutputAsync(dispatch, cancellationToken).ConfigureAwait(false);
+        return execution.Result;
+    }
+
+    /// <summary>
+    /// Explicit opt-in to the final model content for a trusted caller that needs to interpret it.
+    /// Content is untrusted, transient, and available only on successful dispatch. It is not an
+    /// accepted artifact, an evidence reference, or part of the ordinary result/telemetry contract.
+    /// </summary>
+    public async ValueTask<(FactoryAgentResult Result, string? FinalContent)> ExecuteWithOutputAsync(
+        FactoryWorkDispatch dispatch,
+        CancellationToken cancellationToken = default)
+    {
         ArgumentNullException.ThrowIfNull(dispatch);
 
         if (!_definitions.TryGetValue(dispatch.AgentDefinitionId, out var definition))
@@ -186,7 +199,7 @@ public sealed class FactoryAgentDispatcher
             return Refuse(dispatch, EmptyModelContentCategory, "model-returned-no-content", inputTokens, outputTokens);
         }
 
-        return new FactoryAgentResult(
+        return (new FactoryAgentResult(
             dispatch.SessionId,
             profile.Version,
             request.ModelId,
@@ -194,7 +207,7 @@ public sealed class FactoryAgentDispatcher
             result.Succeeded ? null : result.Status.ToString(),
             inputTokens,
             outputTokens,
-            []);
+            []), result.Succeeded ? result.FinalMessage?.Content : null);
     }
 
     private static string ShortName(AgentDefinitionId definitionId)
@@ -202,11 +215,11 @@ public sealed class FactoryAgentDispatcher
             ? definitionId.Value["factory.".Length..]
             : definitionId.Value;
 
-    private static FactoryAgentResult Refuse(
+    private static (FactoryAgentResult Result, string? FinalContent) Refuse(
         FactoryWorkDispatch dispatch,
         string category,
         string detail,
         int inputTokens,
         int outputTokens) =>
-        new(dispatch.SessionId, dispatch.AgentProfileVersion, string.Empty, false, category + ":" + detail, inputTokens, outputTokens, []);
+        (new FactoryAgentResult(dispatch.SessionId, dispatch.AgentProfileVersion, string.Empty, false, category + ":" + detail, inputTokens, outputTokens, []), null);
 }

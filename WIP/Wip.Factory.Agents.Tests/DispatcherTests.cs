@@ -272,6 +272,65 @@ public sealed class DispatcherTests : IDisposable
     }
 
     [Fact]
+    public async Task Dispatcher_GivenExplicitOutputRequest_ReturnsExactContentWithoutClaimingArtifact()
+    {
+        const string content = "  {\"hypothesis\":\"unverified\"}\n";
+        var port = new RecordingPort(() => Completion(content, input: 11, output: 7));
+        var (dispatcher, provider, registry) = Build(port);
+        await using var ownedProvider = provider;
+        await registry.PublishAsync(FactoryRolePack.Profiles[0]);
+
+        var execution = await dispatcher.ExecuteWithOutputAsync(Dispatch());
+
+        Assert.True(execution.Result.Completed, execution.Result.FailureCategory);
+        Assert.Equal(content, execution.FinalContent);
+        Assert.Empty(execution.Result.OutputArtifactRefs);
+        Assert.Equal(11, execution.Result.InputTokens);
+        Assert.Equal(7, execution.Result.OutputTokens);
+        Assert.Equal(1, port.Invocations);
+        var ordinary = await dispatcher.ExecuteAsync(Dispatch());
+        Assert.Empty(ordinary.OutputArtifactRefs);
+        Assert.DoesNotContain(content.Trim(), System.Text.Json.JsonSerializer.Serialize(ordinary));
+    }
+
+    [Theory]
+    [InlineData(AgentExecutionStatus.MaxStepsReached, "partial hypothesis")]
+    [InlineData(AgentExecutionStatus.Completed, "   ")]
+    public async Task Dispatcher_GivenUnsuccessfulOutput_DoesNotExposeContent(
+        AgentExecutionStatus status, string content)
+    {
+        var port = new RecordingPort(() => new AgentExecutionResult(
+            status, ChatMessage.Assistant(content), [], new ModelProviderUsage(5, 1), null));
+        var (dispatcher, provider, registry) = Build(port);
+        await using var ownedProvider = provider;
+        await registry.PublishAsync(FactoryRolePack.Profiles[0]);
+
+        var execution = await dispatcher.ExecuteWithOutputAsync(Dispatch());
+
+        Assert.False(execution.Result.Completed);
+        Assert.Null(execution.FinalContent);
+        Assert.Empty(execution.Result.OutputArtifactRefs);
+        Assert.Equal(5, execution.Result.InputTokens);
+        Assert.Equal(1, port.Invocations);
+    }
+
+    [Fact]
+    public async Task Dispatcher_GivenUnpinnedOutputRequest_DoesNotExecuteOrExposeContent()
+    {
+        var port = new RecordingPort(() => Completion("must not be returned"));
+        var (dispatcher, provider, _) = Build(port);
+        await using var ownedProvider = provider;
+
+        var execution = await dispatcher.ExecuteWithOutputAsync(Dispatch(version: 2));
+
+        Assert.False(execution.Result.Completed);
+        Assert.StartsWith(FactoryAgentDispatcher.ProfileNotPinnedCategory, execution.Result.FailureCategory, StringComparison.Ordinal);
+        Assert.Null(execution.FinalContent);
+        Assert.Empty(execution.Result.OutputArtifactRefs);
+        Assert.Equal(0, port.Invocations);
+    }
+
+    [Fact]
     public async Task Dispatcher_GivenBudgetExhaustion_ReturnsBoundedFailureCategory()
     {
         var port = new RecordingPort(() => new AgentExecutionResult(

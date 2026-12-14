@@ -2,7 +2,7 @@
 
 Baseline for this branch: d35bff73, with historical 280 cases / 79 of 80 named requirements. Original blind pair failed and is spent; the known-input rerun cannot close independent PA-01/02.
 
-## Executed increments (1–12 regression-tested at 5843347c; increment 13 pending CI)
+## Executed increments (1–13 regression-tested at 16104b65; increment 14 pending CI)
 1. Unconditional mandatory gates; immutable evidence references and profile identity/digest checks.
 2. Profile registry: reuse existing cross-process lock, atomic same-directory writes, one profile per definition version, idempotent promotion preserving rollback target.
 3. Remove unsupported confidence intervals derived from aggregate latency. Aggregate comparisons are descriptive only. Preserve the named test but report unavailable intervals honestly.
@@ -96,3 +96,12 @@ At 5843347c all five suites passed: 324/324 (core 21, agents 109, host 175, work
 ## Increment 13 — admission derived from persisted observations
 
 The trace store deliberately accepts multiple observations of a session, and its failure cluster Occurrences counts observations, not distinct sessions. Passing that number directly to the minimum-sample rule would inflate evidence. The existing host demo uses a synthetic signal and the operational dispatcher does not expose hypothesis content (its output artifact refs are empty); do not claim an autonomous model reflection from this seam. Connect the existing durable admission policy to the actual trace store contract: explicit work item, definition, pinned version, failure category and lookback; use distinct observed session identities and the first in-window matching timestamp per session, hash a canonical scoped cohort, return its actual session references and reserve through the existing durable policy. Three cases exercise the actual local ledger, including inflated counts, unrelated/out-of-window records, and restart/replay with an additional observation of the same session. The cohort is a bounded descriptive sample of failure observations, not proof of independent trials, diagnosis, frequency or causality; a changing window or late observations can change the cohort or timestamp. The policy still owns admission, not dispatch. No autonomous scheduler, actual hypothesis extraction, authenticated observations or live-model evidence added. No gate changed. CI pending.
+
+
+## CI investigation — run 49276604440 (2026-12-14 UTC)
+
+At 16104b65 all five suites passed: 327/327 (core 21, agents 112, host 175, workspace 14, architecture 5). Host and pinned RustLace built successfully; named inventory remains 61 exact + 18 equivalent + 1 missing, zero name-only. Acceptance remains pending, including PA-01/02.
+
+## Increment 14 — explicit transient model output seam
+
+FactoryAgentDispatcher previously verified that a successful WIP execution returned nonblank final content, then discarded it and returned empty artifact references. Introduce an explicit ExecuteWithOutputAsync seam using the identical pinned profile, authorization, capability and execution path. Existing ExecuteAsync delegates to it and still returns the original metadata-only result; failed/refused/blank executions expose no final content. A successful caller receives exact untrusted text, not a fabricated artifact reference or accepted evidence. Four added regression cases cover successful exact content and unchanged ordinary result, budget-exhausted partial content, blank successful content, and unpinned dispatch refusal. This does not persist raw output, validate a hypothesis, prove live model execution, authorize disclosure outside the trusted host, or schedule reflections. A consumer must validate and bind evidence before publication; do not log raw model text or treat it as an acceptance result. No gate changes. CI pending.
