@@ -11,6 +11,7 @@ using Wip.Factory.Adaptation;
 using Wip.Factory.Agents.Core.Tools;
 using Wip.Factory.Contracts.Identifiers;
 using Wip.Factory.Contracts.Profiles;
+using Wip.Factory.Telemetry;
 using Wip.Factory.Wip.Fanout;
 using Wip.Factory.Wip.Isolation;
 using Wip.Factory.Wip.Workspaces;
@@ -146,7 +147,8 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
         var dispatcher = new FactoryAgentDispatcher(
             registry, FactoryRolePack.Definitions, catalog, new AgentProfilePermissionResolver(),
             new WipRuntimeAgentExecutorPort(orchestrator),
-            provider.GetRequiredService<IServiceScopeFactory>(), builder);
+            provider.GetRequiredService<IServiceScopeFactory>(), builder,
+            new LocalAgentSessionTraceStore(Path.Combine(_root.Root, "telemetry")));
 
         var dispatch = await dispatcher.ExecuteAsync(
             new FactoryWorkDispatch(

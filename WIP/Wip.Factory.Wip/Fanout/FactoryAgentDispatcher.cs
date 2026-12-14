@@ -7,6 +7,7 @@ using Wip.Factory.Adaptation;
 using Wip.Factory.Contracts.Identifiers;
 using Wip.Factory.Contracts.Plugins;
 using Wip.Factory.Contracts.Profiles;
+using Wip.Factory.Contracts.Telemetry;
 
 namespace Wip.Factory.Wip.Fanout;
 
@@ -70,6 +71,7 @@ public sealed class FactoryAgentDispatcher
     private readonly IFactoryAgentExecutionPort _port;
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly WipBuilder _builder;
+    private readonly IAgentSessionTraceStore? _traces;
 
     public FactoryAgentDispatcher(
         IAgentProfileRegistry profiles,
@@ -78,7 +80,8 @@ public sealed class FactoryAgentDispatcher
         AgentProfilePermissionResolver authorization,
         IFactoryAgentExecutionPort port,
         IServiceScopeFactory scopeFactory,
-        WipBuilder builder)
+        WipBuilder builder,
+        IAgentSessionTraceStore? traces = null)
     {
         _profiles = profiles ?? throw new ArgumentNullException(nameof(profiles));
         ArgumentNullException.ThrowIfNull(definitions);
@@ -87,6 +90,7 @@ public sealed class FactoryAgentDispatcher
         _port = port ?? throw new ArgumentNullException(nameof(port));
         _scopeFactory = scopeFactory ?? throw new ArgumentNullException(nameof(scopeFactory));
         _builder = builder ?? throw new ArgumentNullException(nameof(builder));
+        _traces = traces;
         _definitions = definitions.ToDictionary(static definition => definition.AgentDefinitionId);
     }
 
@@ -192,22 +196,27 @@ public sealed class FactoryAgentDispatcher
         var inputTokens = result.Usage?.InputTokens ?? 0;
         var outputTokens = result.Usage?.OutputTokens ?? 0;
 
-        if (result.Succeeded && string.IsNullOrWhiteSpace(result.FinalMessage?.Content))
+        // A reasoning model can consume tokens and return no content (RISK-003). That is a failure,
+        // never a completed step that would record an empty artifact as success.
+        var empty = result.Succeeded && string.IsNullOrWhiteSpace(result.FinalMessage?.Content);
+        var observed = empty
+            ? Refuse(dispatch, EmptyModelContentCategory, "model-returned-no-content", inputTokens, outputTokens).Result
+            : new FactoryAgentResult(dispatch.SessionId, profile.Version, request.ModelId,
+                result.Succeeded, result.Succeeded ? null : result.Status.ToString(), inputTokens, outputTokens, []);
+
+        // Record a returned execution, not an admission refusal or an inferred result of an exception.
+        // The model ID identifies the requested model; the port does not attest the served model.
+        // No prompt, model text, tool arguments, or unobserved tool names enter this evidence.
+        if (_traces is not null)
         {
-            // A reasoning model can consume tokens and return no content (RISK-003). That is a failure,
-            // never a completed step that would record an empty artifact as success.
-            return Refuse(dispatch, EmptyModelContentCategory, "model-returned-no-content", inputTokens, outputTokens);
+            await _traces.AppendAsync(new AgentSessionTrace(dispatch.SessionId, dispatch.WorkItemId,
+                dispatch.AgentDefinitionId, profile.Version, new ModelId(request.ModelId),
+                inputTokens, outputTokens, observed.Completed ? "Completed" : "Failed",
+                observed.FailureCategory, [], "Execution port returned; model identity is requested.",
+                DateTimeOffset.UtcNow), cancellationToken).ConfigureAwait(false);
         }
 
-        return (new FactoryAgentResult(
-            dispatch.SessionId,
-            profile.Version,
-            request.ModelId,
-            result.Succeeded,
-            result.Succeeded ? null : result.Status.ToString(),
-            inputTokens,
-            outputTokens,
-            []), result.Succeeded ? result.FinalMessage?.Content : null);
+        return (observed, observed.Completed ? result.FinalMessage?.Content : null);
     }
 
     private static string ShortName(AgentDefinitionId definitionId)

@@ -129,7 +129,8 @@ public sealed class DispatcherTests : IDisposable
 
     private (FactoryAgentDispatcher Dispatcher, ServiceProvider Provider, LocalAgentProfileRegistry Registry) Build(
         IFactoryAgentExecutionPort port,
-        ICapabilityCatalog? catalog = null)
+        ICapabilityCatalog? catalog = null,
+        IAgentSessionTraceStore? traces = null)
     {
         var services = new ServiceCollection();
         services.AddSingleton<Marker>();
@@ -149,7 +150,7 @@ public sealed class DispatcherTests : IDisposable
             new AgentProfilePermissionResolver(),
             port,
             provider.GetRequiredService<IServiceScopeFactory>(),
-            builder);
+            builder, traces);
 
         return (dispatcher, provider, registry);
     }
@@ -331,6 +332,75 @@ public sealed class DispatcherTests : IDisposable
         Assert.Null(execution.FinalContent);
         Assert.Empty(execution.Result.OutputArtifactRefs);
         Assert.Equal(0, port.Invocations);
+    }
+
+    [Theory]
+    [InlineData(AgentExecutionStatus.Completed, "private-model-content", true)]
+    [InlineData(AgentExecutionStatus.MaxStepsReached, "private-model-content", false)]
+    [InlineData(AgentExecutionStatus.Completed, "   ", false)]
+    public async Task Dispatcher_GivenReturnedExecution_PersistsOnlyObservedMetadata(
+        AgentExecutionStatus status, string content, bool completed)
+    {
+        var root = Path.Combine(_directory, "telemetry");
+        var port = new RecordingPort(() => new AgentExecutionResult(status,
+            ChatMessage.Assistant(content), [], new ModelProviderUsage(17, 9), null));
+        var (dispatcher, provider, registry) = Build(port, traces: new LocalAgentSessionTraceStore(root));
+        await using var ownedProvider = provider;
+        await registry.PublishAsync(FactoryRolePack.Profiles[0]);
+        var dispatch = Dispatch() with { Task = "private-task-content" };
+
+        var result = await dispatcher.ExecuteWithOutputAsync(dispatch);
+
+        var trace = Assert.Single(await new LocalAgentSessionTraceStore(root).QueryAsync(dispatch.WorkItemId));
+        Assert.Equal(completed, result.Result.Completed);
+        Assert.Equal(completed ? content : null, result.FinalContent);
+        Assert.Equal(dispatch.SessionId, trace.SessionId);
+        Assert.Equal(dispatch.AgentDefinitionId, trace.AgentDefinitionId);
+        Assert.Equal(dispatch.AgentProfileVersion, trace.AgentProfileVersion);
+        Assert.Equal(port.Request!.ModelId, trace.ModelId.Value);
+        Assert.Equal(17, trace.InputTokens);
+        Assert.Equal(9, trace.OutputTokens);
+        Assert.Equal(completed ? "Completed" : "Failed", trace.Outcome);
+        Assert.Equal(result.Result.FailureCategory, trace.FailureCategory);
+        Assert.Empty(trace.ToolNames);
+        var persisted = await File.ReadAllTextAsync(Path.Combine(root, "session-traces.jsonl"));
+        Assert.DoesNotContain("private-model-content", persisted, StringComparison.Ordinal);
+        Assert.DoesNotContain("private-task-content", persisted, StringComparison.Ordinal);
+        Assert.Equal(1, port.Invocations);
+    }
+
+    [Fact]
+    public async Task Dispatcher_GivenRefusalOrUnknownExecution_DoesNotInventTrace()
+    {
+        var root = Path.Combine(_directory, "telemetry");
+        var store = new LocalAgentSessionTraceStore(root);
+        var port = new RecordingPort(() => throw new InvalidOperationException("unknown result"));
+        var (dispatcher, provider, registry) = Build(port, traces: store);
+        await using var ownedProvider = provider;
+        var refusal = await dispatcher.ExecuteAsync(Dispatch(version: 2));
+        Assert.False(refusal.Completed);
+        Assert.Equal(0, port.Invocations);
+        await registry.PublishAsync(FactoryRolePack.Profiles[0]);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => dispatcher.ExecuteAsync(Dispatch()).AsTask());
+        Assert.Equal(1, port.Invocations);
+        Assert.Empty(await store.QueryAsync(Dispatch().WorkItemId));
+    }
+
+    [Fact]
+    public async Task Dispatcher_GivenCorruptTraceLedger_DoesNotReturnUnrecordedSuccess()
+    {
+        var root = Path.Combine(_directory, "telemetry");
+        var store = new LocalAgentSessionTraceStore(root);
+        var path = Path.Combine(root, "session-traces.jsonl");
+        await File.WriteAllTextAsync(path, "{broken");
+        var before = await File.ReadAllBytesAsync(path);
+        var port = new RecordingPort(() => Completion("done", input: 17, output: 9));
+        var (dispatcher, provider, registry) = Build(port, traces: store);
+        await using var ownedProvider = provider;
+        await registry.PublishAsync(FactoryRolePack.Profiles[0]);
+        await Assert.ThrowsAsync<InvalidDataException>(() => dispatcher.ExecuteAsync(Dispatch()).AsTask());
+        Assert.Equal(before, await File.ReadAllBytesAsync(path));
+        Assert.Equal(1, port.Invocations);
     }
 
     private static readonly DateTimeOffset ReflectionTime = new(2026, 12, 1, 12, 0, 0, TimeSpan.Zero);
