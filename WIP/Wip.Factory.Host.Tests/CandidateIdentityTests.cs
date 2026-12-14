@@ -106,26 +106,40 @@ public sealed class CandidateIdentityTests
     }
 
     [Fact]
-    public void Candidate_GivenOwnedProcessTreeOnAllocatedPort_ProvesIdentity()
+    public async Task Candidate_GivenOwnedProcessTreeOnAllocatedPort_ProvesIdentity()
     {
         if (!OperatingSystem.IsWindows())
         {
             return;
         }
 
-        var port = FreePort();
-        var helper = StartChild(
-            "-NoProfile -NonInteractive -Command \"$l=[System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, "
-            + port
-            + "); $l.Start(); Start-Sleep -Seconds 60\"");
+        // Bind inside the child, and announce its actual allocated port only after Start succeeds.
+        // This avoids the free-port check/bind race and distinguishes startup from ownership failure.
+        var start = new ProcessStartInfo("powershell")
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
+        };
+        foreach (var argument in new[] { "-NoProfile", "-NonInteractive", "-Command",
+            "$ErrorActionPreference='Stop'; $l=[System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 0); $l.Start(); [Console]::WriteLine($l.LocalEndpoint.Port); [Console]::Out.Flush(); Start-Sleep -Seconds 60" })
+        {
+            start.ArgumentList.Add(argument);
+        }
+        var helper = Process.Start(start) ?? throw new InvalidOperationException("could not start the child listener");
 
         try
         {
-            Assert.True(WaitForListener(port, TimeSpan.FromSeconds(20)), "the child listener did not start");
+            var announced = await helper.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(20));
+            Assert.True(int.TryParse(announced, out var port) && port > 0,
+                $"invalid child port announcement: '{announced}'; exited={helper.HasExited}");
+            Assert.True(WaitForListener(port, TimeSpan.FromSeconds(5)), "the announced child listener is not reachable");
 
             var proof = new WindowsTcpListenerIdentityProver().Prove(port, Environment.ProcessId);
 
             Assert.True(proof.Verified, proof.Detail);
+            Assert.Equal(helper.Id, proof.ListenerProcessId);
             Assert.NotEqual(Environment.ProcessId, proof.ListenerProcessId);
             Assert.StartsWith(WindowsTcpListenerIdentityProver.ProofKind, proof.Proof, StringComparison.Ordinal);
             Assert.True(WindowsTcpListenerIdentityProver.IsInProcessTree(proof.ListenerProcessId, Environment.ProcessId));

@@ -9,7 +9,19 @@ namespace Wip.Factory.Agents.Tests;
 
 public sealed class AnalysisCapabilityTests
 {
-    private const string BinaryPath = @"F:\dev\RustLace\target\debug\lovelace-run.exe";
+    private static string BinaryPath
+    {
+        get
+        {
+            var configured = Environment.GetEnvironmentVariable("FACTORY_RUSTLACE_BINARY");
+            var path = string.IsNullOrWhiteSpace(configured)
+                ? @"F:\dev\RustLace\target\debug\lovelace-run.exe"
+                : configured;
+            // No skip or synthetic replacement: the two real-engine proofs require the actual binary.
+            Assert.True(File.Exists(path), $"RustLace engine not found at '{path}'. Set FACTORY_RUSTLACE_BINARY to the built lovelace-run executable.");
+            return path;
+        }
+    }
 
     private static StageNetworkModel Model() => new(
         ArrivalRatePerSecond: 0.05,

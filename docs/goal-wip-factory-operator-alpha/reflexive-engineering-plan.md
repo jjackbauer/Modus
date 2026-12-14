@@ -17,4 +17,9 @@ Baseline for this branch: d35bff73, with historical 280 cases / 79 of 80 named r
 - Perform matched live-model lifecycle, successor, and harness-subtraction trials; use separate evidence from the synthetic D6 fixture.
 - Freeze a new candidate and obtain a genuinely unseen evaluator-owned pair for PA-01/02; no relabeling spent tasks.
 
-All new tests are authored, not executed in this environment. No independent acceptance or measured performance claim.
+## CI investigation — run 49196795080 (2026-12-14 UTC)
+At dd9a38eb the .NET host built with zero compilation errors. Regression totals: 289 passed, 4 failed (core 21/21, agents 80/82, host 169/171, workspace 14/14, architecture 5/5). Named inventory: 61 exact, 18 mapped, 1 missing, zero name-only. No PA acceptance.
+
+Source inspection found two real-engine tests hardcoded to a developer's F: drive; the runner did not provision that binary. Both real proofs remain required. The new workflow builds the public RustLace repository at pinned source 4bb7f313 (v0.8.1) with the lockfile and passes the real binary path; compatibility must be demonstrated by CI. The compliance gate also ran before the architecture test assembly existed on the clean runner; all suites are now built before execution. That order defect is established, but the exact missing names from the failed assertion were not printed. The descendant-listener test had a release/rebind port race and insufficient diagnostic output; its fixture now binds port zero inside the actual child and reports the bound port before asserting both ownership and exact child PID. The prior failure's exact cause is not established; do not modify the production prover without new evidence. Normal test verbosity and TRX artifacts retain assertion failures. No failed tests removed, skipped, or weakened.
+
+These fixes are pending a fresh run. The 79/80 traceability gap and independent PA-01/02 remain open. No measured live-model performance claim.

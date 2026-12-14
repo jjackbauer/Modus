@@ -25,12 +25,21 @@ $suites = @(
     [ordered]@{ suite = 'architecture';      project = 'tests/Wip.Architecture.Tests/Wip.Architecture.Tests.csproj' }
 )
 
+# Both compiled-assembly inventory gates must see all test assemblies on a clean runner.
+# Build every suite first, rather than letting suite ordering hide missing assemblies.
 $measurements = @()
 $anyFailed = $false
+foreach ($suite in $suites) {
+    $projectPath = Join-Path $repoRoot $suite.project
+    & dotnet build $projectPath -v q --nologo
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+}
+$resultsDirectory = Join-Path $PSScriptRoot 'test-results'
+New-Item -ItemType Directory -Force -Path $resultsDirectory | Out-Null
 
 foreach ($suite in $suites) {
     $projectPath = Join-Path $repoRoot $suite.project
-    $output = & dotnet test $projectPath -v q --nologo 2>&1
+    $output = & dotnet test $projectPath --no-build -v n --nologo --logger "trx;LogFileName=$($suite.suite).trx" --results-directory $resultsDirectory 2>&1
     $exit = $LASTEXITCODE
     $text = ($output | Out-String)
 
@@ -55,9 +64,9 @@ $traceabilityPath = Join-Path $PSScriptRoot 'named-test-coverage.json'
 if (Test-Path $traceabilityPath) { Remove-Item -LiteralPath $traceabilityPath -Force }
 $env:FACTORY_TRACEABILITY_OUT = $traceabilityPath
 $traceOutput = & dotnet test (Join-Path $repoRoot 'WIP/Wip.Factory.Host.Tests/Wip.Factory.Host.Tests.csproj') `
-    --filter 'FullyQualifiedName~Traceability_GivenMeasuredRepository' -v q --nologo 2>&1
+    --no-build --filter 'FullyQualifiedName~Traceability_GivenMeasuredRepository' -v n --nologo 2>&1
 $traceExit = $LASTEXITCODE
-if ($traceExit -ne 0) { $anyFailed = $true }
+if ($traceExit -ne 0) { $anyFailed = $true; Write-Host ($traceOutput | Out-String) }
 
 $coverage = if (Test-Path $traceabilityPath) {
     Get-Content -Raw -Path $traceabilityPath | ConvertFrom-Json
