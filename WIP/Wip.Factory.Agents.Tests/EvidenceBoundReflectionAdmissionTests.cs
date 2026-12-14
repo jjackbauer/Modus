@@ -61,6 +61,26 @@ public sealed class EvidenceBoundReflectionAdmissionTests : IDisposable
     }
 
     [Fact]
+    public async Task Decide_GivenMultipleRowsAndUnrelatedTraces_ReturnsOnlyCanonicalObservedCounters()
+    {
+        var store = Store();
+        await store.AppendAsync(Trace("a", Start) with { InputTokens = 999 });
+        await store.AppendAsync(Trace("a", Start.AddMinutes(-1)) with { InputTokens = 17, OutputTokens = 3 });
+        await store.AppendAsync(Trace("b", Start));
+        await store.AppendAsync(Trace("c", Start));
+        await store.AppendAsync(Trace("unrelated", Start) with { FailureCategory = "Timeout", InputTokens = 888 });
+        var result = await Decide(Start);
+        Assert.True(result.Decision.ShouldReflect);
+        Assert.Equal(result.Sessions.ToArray(), result.Observations.Select(x => x.Session).ToArray());
+        var first = result.Observations[0];
+        Assert.Equal("a", first.Session.Value);
+        Assert.Equal(Start.AddMinutes(-1), first.RecordedAtUtc);
+        Assert.Equal(17, first.InputTokens);
+        Assert.Equal(3, first.OutputTokens);
+        Assert.DoesNotContain(result.Observations, x => x.InputTokens == 999 || x.InputTokens == 888);
+    }
+
+    [Fact]
     public async Task Decide_GivenRestartAndSameCohort_DoesNotAdmitAnotherReflection()
     {
         var store = Store();

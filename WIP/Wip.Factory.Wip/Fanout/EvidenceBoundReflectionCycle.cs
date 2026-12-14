@@ -51,8 +51,23 @@ public sealed class EvidenceBoundReflectionCycle
             return new ReflectionCycleResult(admission, null, null, "reflection-session-is-source");
 
         var refs = admission.Sessions.Select(session => "trace:" + session.Value).ToArray();
-        var scope = JsonSerializer.Serialize(new { FailureCategory = failureCategory, EvidenceRefs = refs });
-        var task = dispatch.Task + "\n\nReflect on this observed failure cohort (not established causes): " + scope +
+        // The exact rows selected at admission supply the observations. Do not query again
+        // or expose free-text summaries, tool names or outcomes to the reflection invocation.
+        var scope = JsonSerializer.Serialize(new
+        {
+            FailureCategory = failureCategory,
+            EvidenceRefs = refs,
+            Observations = admission.Observations.Select(row => new
+            {
+                EvidenceRef = "trace:" + row.Session.Value,
+                row.RecordedAtUtc,
+                row.InputTokens,
+                row.OutputTokens
+            })
+        });
+        if (scope.Length > 32_768)
+            return new ReflectionCycleResult(admission, null, null, "reflection-evidence-too-large");
+        var task = dispatch.Task + "\n\nReflect on this observed failure cohort (first matching observations, not complete session totals or established causes): " + scope +
             "\nReturn only a JSON object with a nonblank statement and evidenceRefs containing exactly all supplied references. " +
             "State a testable conjecture, not a verified finding or acceptance decision. Do not include secrets or invent evidence.";
         var execution = await _dispatcher.ExecuteWithOutputAsync(dispatch with { Task = task, Tools = [] },

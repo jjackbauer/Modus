@@ -7,7 +7,14 @@ using Wip.Factory.Contracts.Telemetry;
 namespace Wip.Factory.Adaptation.Improvement;
 
 /// <summary>A decision backed by distinct persisted session identities, not a caller-supplied sample count.</summary>
-public sealed record ReflectionEvidenceDecision(ReflectionDecision Decision, IReadOnlyList<SessionId> Sessions);
+public sealed record ReflectionEvidenceDecision(ReflectionDecision Decision, IReadOnlyList<SessionId> Sessions)
+{
+    public IReadOnlyList<ReflectionObservation> Observations { get; init; } = [];
+}
+
+/// <summary>Descriptive counters from one observed row, not a complete session or causal diagnosis.</summary>
+public sealed record ReflectionObservation(SessionId Session, DateTimeOffset RecordedAtUtc,
+    int InputTokens, int OutputTokens);
 
 /// <summary>
 /// Converts a bounded, explicitly scoped cluster of observed failures into a durable admission.
@@ -44,8 +51,9 @@ public sealed class EvidenceBoundReflectionAdmission
                 string.Equals(trace.FailureCategory, failureCategory, StringComparison.Ordinal) &&
                 trace.RecordedAtUtc >= from && trace.RecordedAtUtc <= nowUtc)
             .GroupBy(trace => trace.SessionId.Value, StringComparer.Ordinal)
-            .Select(group => new { Session = group.First().SessionId,
-                FirstObservedAt = group.Min(trace => trace.RecordedAtUtc).ToUniversalTime() })
+            .Select(group => group.OrderBy(trace => trace.RecordedAtUtc).First())
+            .Select(trace => new ReflectionObservation(trace.SessionId, trace.RecordedAtUtc.ToUniversalTime(),
+                trace.InputTokens, trace.OutputTokens))
             .OrderBy(entry => entry.Session.Value, StringComparer.Ordinal)
             .ToArray();
 
@@ -59,9 +67,9 @@ public sealed class EvidenceBoundReflectionAdmission
             Sessions = sessions.Select(session => session.Value).ToArray()
         });
         var reason = "observed-failure-cohort:" + Convert.ToHexString(SHA256.HashData(identity)).ToLowerInvariant();
-        var observed = cohort.Length == 0 ? nowUtc : cohort.Max(entry => entry.FirstObservedAt);
+        var observed = cohort.Length == 0 ? nowUtc : cohort.Max(entry => entry.RecordedAtUtc);
         var decision = await _policy.DecideAsync(new ReflectionSignal(reason, observed, sessions.Count),
             nowUtc, cancellationToken).ConfigureAwait(false);
-        return new ReflectionEvidenceDecision(decision, sessions);
+        return new ReflectionEvidenceDecision(decision, sessions) { Observations = Array.AsReadOnly(cohort) };
     }
 }

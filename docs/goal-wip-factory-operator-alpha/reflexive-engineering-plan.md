@@ -2,7 +2,7 @@
 
 Baseline for this branch: d35bff73, with historical 280 cases / 79 of 80 named requirements. Original blind pair failed and is spent; the known-input rerun cannot close independent PA-01/02.
 
-## Executed increments (1–14 regression-tested at 1eeeb862; increment 15 pending CI)
+## Executed increments (1–15 regression-tested at 4caa7bdd; increment 16 pending CI)
 1. Unconditional mandatory gates; immutable evidence references and profile identity/digest checks.
 2. Profile registry: reuse existing cross-process lock, atomic same-directory writes, one profile per definition version, idempotent promotion preserving rollback target.
 3. Remove unsupported confidence intervals derived from aggregate latency. Aggregate comparisons are descriptive only. Preserve the named test but report unavailable intervals honestly.
@@ -114,3 +114,12 @@ At 1eeeb862 all five suites passed: 331/331 (core 21, agents 116, host 175, work
 ## Increment 15 — bounded reflection invocation and hypothesis publication
 
 Connect the actual evidence admission, existing dispatcher output seam and durable hypothesis ledger in a trusted-host one-shot entry point, scoped to the dispatch's work item and pinned profile. No new runtime, tool definitions, scheduler or promotion route. A skipped admission never dispatches; a failed dispatch never publishes. The returned model text must be a bounded JSON object containing only a nonblank statement and the exact admitted trace reference set, without duplicate or fabricated refs. The host assigns the reflection-session identity, canonical refs and publication time; raw output and unsupported acceptance fields are not persisted. Nine regression cases use the real local trace, budget and hypothesis ledgers with the existing recording execution port: valid canonical publication/reopen/replay, six malformed or inconsistent outputs, insufficient evidence and failed partial output. This is structural validation and cohort binding, not verification of the conjecture or live model behavior. The trusted caller must provision a distinct WIP session; no autonomous scheduler, reliable session completion journal, semantic evidence verification, secret-detection guarantee or independent evaluator added. Failed or interrupted admissions consume their budget; the existing policy governs retries. No acceptance gates changed. CI pending.
+
+
+## CI investigation — run 49298224924 (2026-12-14 UTC)
+
+At 4caa7bdd all five suites passed: 340/340 (core 21, agents 125, host 175, workspace 14, architecture 5). The host and real pinned RustLace built; named inventory 61 exact, 18 mapped, 1 missing, zero name-only. Report explicitly records both PA-01 and PA-02 as not-run and acceptance pending. Existing compiler warnings remain. No live-model claim.
+
+## Increment 16 — supply the actual admitted observations to reflection
+
+The one-shot reflection invocation previously supplied only opaque trace identifiers and a failure category, despite requiring a testable conjecture about observed experience. With tools disabled, the model could not inspect even the recorded token counters or observation times. Carry a read-only projection of the first matching row per admitted session from the same trace query into the prompt, preserving the cohort identity, sample count and observed-time semantics. Equal-time rows retain query order. Include reference, observation time, input/output token counts; do not expose free-text summaries, tool names or outcomes, and do not imply complete session totals or causal diagnosis. Refuse a serialized evidence scope over 32,768 characters rather than truncate or silently select a subset. An oversized admitted cohort consumes its reservation, as with interrupted admissions. Two new adversarial cases cover duplicate and unrelated rows and oversized scope; the successful existing dispatch case now checks actual counters and omission of free text. This character bound is not a model token-budget guarantee. The exact observation projection is not yet persisted in a completion journal; the existing hypothesis references still identify sessions, not immutable observation rows. No scheduler, live-model validation, completion/recovery or independent evaluator added. No hard gates changed. CI pending.

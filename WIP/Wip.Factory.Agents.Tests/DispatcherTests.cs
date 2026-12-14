@@ -344,7 +344,7 @@ public sealed class DispatcherTests : IDisposable
             await traceStore.AppendAsync(new AgentSessionTrace(new SessionId("source-" + i),
                 dispatch.WorkItemId, dispatch.AgentDefinitionId, dispatch.AgentProfileVersion,
                 new ModelId("deepseek-chat"), 120, 40, "Failed", "MaxStepsReached", [],
-                "observed failure", ReflectionTime));
+                "private-free-text-summary", ReflectionTime));
         var admission = new EvidenceBoundReflectionAdmission(traceStore,
             new DurableAgentReflectionPolicy(Path.Combine(_directory, "reflection-budget")));
         var ledger = new DurableHypothesisLedger(Path.Combine(_directory, "hypotheses"));
@@ -373,6 +373,9 @@ public sealed class DispatcherTests : IDisposable
         Assert.Equal(13, result.Execution!.InputTokens);
         Assert.Empty(result.Execution.OutputArtifactRefs);
         Assert.Contains("trace:source-1", port.Request!.Task);
+        Assert.Contains("\"InputTokens\":120", port.Request!.Task);
+        Assert.Contains("\"OutputTokens\":40", port.Request!.Task);
+        Assert.DoesNotContain("private-free-text-summary", port.Request!.Task);
         Assert.Equal(1, port.Invocations);
 
         var reopened = await BuildReflection(dispatcher, sampleCount: 0);
@@ -408,6 +411,30 @@ public sealed class DispatcherTests : IDisposable
         var retry = await cycle.RunAsync(Dispatch(), "MaxStepsReached", TimeSpan.FromDays(7), ReflectionTime);
         Assert.False(retry.Admission.Decision.ShouldReflect);
         Assert.Equal(1, port.Invocations);
+    }
+
+    [Fact]
+    public async Task Reflection_GivenOversizedEvidence_RefusesRatherThanTruncatingCohort()
+    {
+        var port = new RecordingPort(() => Completion(ValidReflection));
+        var (dispatcher, provider, registry) = Build(port);
+        await using var ownedProvider = provider;
+        await registry.PublishAsync(FactoryRolePack.Profiles[0]);
+        var (cycle, ledger) = await BuildReflection(dispatcher, sampleCount: 0);
+        var traceStore = new LocalAgentSessionTraceStore(Path.Combine(_directory, "reflection-traces"));
+        var dispatch = Dispatch();
+        for (var i = 0; i < 3; i++)
+            await traceStore.AppendAsync(new AgentSessionTrace(new SessionId(new string('a', 12000) + i),
+                dispatch.WorkItemId, dispatch.AgentDefinitionId, dispatch.AgentProfileVersion,
+                new ModelId("deepseek-chat"), 120, 40, "Failed", "MaxStepsReached", [],
+                "observed failure", ReflectionTime));
+
+        var result = await cycle.RunAsync(dispatch, "MaxStepsReached", TimeSpan.FromDays(7), ReflectionTime);
+        Assert.True(result.Admission.Decision.ShouldReflect);
+        Assert.Equal("reflection-evidence-too-large", result.FailureCategory);
+        Assert.Null(result.Execution);
+        Assert.Null(await ledger.GetAsync("reflection:" + Session.Value));
+        Assert.Equal(0, port.Invocations);
     }
 
     [Fact]
