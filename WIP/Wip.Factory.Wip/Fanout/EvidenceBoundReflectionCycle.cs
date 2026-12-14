@@ -147,6 +147,24 @@ public sealed class EvidenceBoundReflectionCycle
         return await _attempts.GetAsync(attemptId, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>Recover discoverable pending attempts after a restart without knowing their IDs.
+    /// A pending result without publication stays unknown. Conflicts propagate to the caller;
+    /// completed reconciliations are not rolled back. This does not dispatch or reserve budget.</summary>
+    public async ValueTask<IReadOnlyList<ReflectionAttemptRecord>> ReconcilePendingAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var pending = await _attempts.ListPendingAsync(cancellationToken).ConfigureAwait(false);
+        var results = new List<ReflectionAttemptRecord>(pending.Count);
+        foreach (var attempt in pending)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var result = await ReconcileAsync(attempt.AttemptId, cancellationToken).ConfigureAwait(false)
+                ?? throw new InvalidDataException("Reflection attempt disappeared during reconciliation.");
+            results.Add(result);
+        }
+        return results.AsReadOnly();
+    }
+
     private static bool MatchesRecordedEvidence(ReflectionAttemptRecord attempt, HypothesisArtifact hypothesis)
     {
         try

@@ -565,6 +565,66 @@ public sealed class DispatcherTests : IDisposable
     }
 
     [Fact]
+    public async Task ReflectionRecovery_GivenRestartWithoutKnownIds_ReconcilesOnlyPublishedPendingAttempts()
+    {
+        var port = new RecordingPort(() => throw new InvalidOperationException("must not dispatch"));
+        var (dispatcher, provider, _) = Build(port);
+        await using var ownedProvider = provider;
+        var (_, ledger) = await BuildReflection(dispatcher, sampleCount: 0);
+        var journal = ReflectionJournal();
+        var refs = new[] { "trace:source-1" };
+        var scope = System.Text.Json.JsonSerializer.Serialize(new { EvidenceRefs = refs });
+        Assert.True(await journal.TryBeginAsync("reflection:published", scope, ReflectionTime));
+        Assert.True(await journal.TryBeginAsync("reflection:unknown", scope, ReflectionTime));
+        Assert.True(await journal.TryBeginAsync("reflection:failed", scope, ReflectionTime));
+        await journal.CompleteAsync("reflection:failed", null, "failed", ReflectionTime.AddMinutes(1));
+        var published = await ledger.PublishAsync("reflection:published", "Conjecture", refs, ReflectionTime.AddMinutes(1));
+        var unknown = await journal.GetAsync("reflection:unknown");
+        var failed = await journal.GetAsync("reflection:failed");
+        var a = await BuildReflection(dispatcher, sampleCount: 0);
+        var b = await BuildReflection(dispatcher, sampleCount: 0);
+
+        await Task.WhenAll(a.Cycle.ReconcilePendingAsync().AsTask(), b.Cycle.ReconcilePendingAsync().AsTask());
+        var recovered = Assert.IsType<ReflectionAttemptRecord>(await journal.GetAsync("reflection:published"));
+        Assert.Equal(published.ContentDigest, recovered.HypothesisDigest);
+        Assert.Equal(published.PublishedAtUtc, recovered.CompletedAtUtc);
+        Assert.Equal(unknown, await journal.GetAsync("reflection:unknown"));
+        Assert.Equal(failed, await journal.GetAsync("reflection:failed"));
+        Assert.Equal(unknown, Assert.Single(await a.Cycle.ReconcilePendingAsync()));
+        Assert.False(File.Exists(Path.Combine(_directory, "reflection-budget", "reflection-admissions.json")));
+        Assert.Equal(0, port.Invocations);
+    }
+
+    [Theory]
+    [InlineData("modified")]
+    [InlineData("misnamed")]
+    public async Task ReflectionRecovery_GivenInvalidJournalSnapshot_RefusesBeforeReconciliation(string fault)
+    {
+        var port = new RecordingPort(() => throw new InvalidOperationException("must not dispatch"));
+        var (dispatcher, provider, _) = Build(port);
+        await using var ownedProvider = provider;
+        var (cycle, ledger) = await BuildReflection(dispatcher, sampleCount: 0);
+        var journal = ReflectionJournal();
+        var refs = new[] { "trace:source-1" };
+        var scope = System.Text.Json.JsonSerializer.Serialize(new { EvidenceRefs = refs });
+        Assert.True(await journal.TryBeginAsync("reflection:invalid", scope, ReflectionTime));
+        var directory = Path.Combine(_directory, "reflection-attempts");
+        var path = Assert.Single(Directory.GetFiles(directory, "*.json"));
+        if (fault == "modified")
+            await File.WriteAllTextAsync(path, "{}");
+        else
+            File.Move(path, Path.Combine(directory, "misnamed.json"));
+
+        Assert.True(await journal.TryBeginAsync("reflection:valid", scope, ReflectionTime));
+        await ledger.PublishAsync("reflection:valid", "Conjecture", refs, ReflectionTime.AddMinutes(1));
+        var before = await journal.GetAsync("reflection:valid");
+
+        await Assert.ThrowsAsync<InvalidDataException>(() => cycle.ReconcilePendingAsync().AsTask());
+        Assert.Equal(before, await journal.GetAsync("reflection:valid"));
+        Assert.Equal(0, port.Invocations);
+    }
+
+    [Fact]
     public async Task ReflectionJournal_GivenCompetingStartsAndFinalization_CannotReplaceAttempt()
     {
         var id = "reflection:competing";

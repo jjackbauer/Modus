@@ -2,7 +2,7 @@
 
 Baseline for this branch: d35bff73, with historical 280 cases / 79 of 80 named requirements. Original blind pair failed and is spent; the known-input rerun cannot close independent PA-01/02.
 
-## Executed increments (1–18 regression-tested at c1bef1ed; increment 19 pending CI)
+## Executed increments (1–19 regression-tested at 54a2cbe5; increment 20 pending CI)
 1. Unconditional mandatory gates; immutable evidence references and profile identity/digest checks.
 2. Profile registry: reuse existing cross-process lock, atomic same-directory writes, one profile per definition version, idempotent promotion preserving rollback target.
 3. Remove unsupported confidence intervals derived from aggregate latency. Aggregate comparisons are descriptive only. Preserve the named test but report unavailable intervals honestly.
@@ -149,3 +149,12 @@ At c1bef1ed all five suites passed: 353/353 (core 21, agents 138, host 175, work
 ## Increment 19 — reserve reflection budget once per attempt identity
 
 The cycle previously reserved capacity before discovering that the journal already held a dispatch identity; a changed cohort after the window could consume another slot for an unreplayable attempt. A journal precheck now refuses historical attempts before admission. To close the concurrent check/reservation race for new attempts, the existing durable budget supports a separate keyed admission method, serializes each admitted attempt identity under its existing lease, and rejects duplicate identities even when cohorts or windows change. Existing unkeyed callers retain their API and serialized digest shape (null keys omitted); replay validates uniqueness of non-null keys. The cycle uses the keyed path. Three new regression cases cover competing changed cohorts with spare capacity, reuse after restart and window expiry while preserving legacy unkeyed entries, and a legacy journal without a keyed budget. The existing interrupted-dispatch case now checks byte-for-byte budget preservation on refusal. A reservation interrupted before journal creation remains consumed and cannot automatically retry under the same identity; no refund or cross-ledger transaction is introduced. Pre-dispatch oversize/self-source refusals still consume the keyed reservation. Historical unkeyed reservations without a journal cannot be retroactively linked. All instances participating in keyed dispatch must use the same budget directory. No scheduler, independent provenance, live-model evidence, or gate changes. CI pending.
+
+
+## CI investigation — run 49349124846 (2026-12-14 UTC)
+
+At 54a2cbe5 all five suites passed: 356/356 (core 21, agents 141, host 175, workspace 14, architecture 5). Host and pinned real RustLace built; named inventory 61 exact, 18 mapped, 1 missing. Measured report explicitly records PA-01/02 not-run, acceptance pending. Existing warnings remain.
+
+## Increment 20 — discover and reconcile pending reflection attempts after restart
+
+The existing recovery API requires an exact attempt ID, but the journal filenames are hashes and the journal had no discovery operation. A restarted host without remembered IDs cannot perform recovery. Add a verified pending snapshot under the existing journal lease, including filename-to-identity validation and refusal of malformed records before any reconciliation. Release the journal lease before touching other ledgers, then reuse ReconcileAsync for each discovered identity. Unknown outcomes remain unchanged, published hypotheses are reconciled without dispatch or budget mutation, and conflicts propagate. Three added cases cover concurrent restart sweeps with mixed terminal/pending outcomes and corrupt or misplaced records. This is an explicit recovery entry point, not yet a scheduled invocation; scanning is linear in retained journal size, new attempts after the snapshot wait for another sweep, cross-ledger conflicts may stop a sweep after earlier repairs, and orphan hypotheses without journal records are not discovered by it. No automatic replay, refund, live-model evidence, independent acceptance or gate changes. CI pending.

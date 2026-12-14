@@ -73,6 +73,24 @@ public sealed class DurableReflectionAttemptJournal
         return await ReadAsync(PathFor(attemptId), attemptId, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>Discover pending attempts from a verified journal snapshot, without holding
+    /// the lease while a caller reconciles other ledgers. Temporary writes are not records.</summary>
+    public async ValueTask<IReadOnlyList<ReflectionAttemptRecord>> ListPendingAsync(
+        CancellationToken cancellationToken = default)
+    {
+        using var lease = await CrossProcessFileLock.AcquireAsync(_lockPath, cancellationToken: cancellationToken)
+            .ConfigureAwait(false);
+        var pending = new List<ReflectionAttemptRecord>();
+        foreach (var path in Directory.EnumerateFiles(_root, "*.json").OrderBy(path => path, StringComparer.Ordinal))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var record = await ReadAsync(path, null, cancellationToken).ConfigureAwait(false)
+                ?? throw new InvalidDataException("Reflection attempt disappeared during enumeration.");
+            if (record.CompletedAtUtc is null) pending.Add(record);
+        }
+        return pending.AsReadOnly();
+    }
+
     private string PathFor(string id) => Path.Combine(_root,
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(id))).ToLowerInvariant() + ".json");
 
@@ -80,7 +98,7 @@ public sealed class DurableReflectionAttemptJournal
         (digest is null && !string.IsNullOrWhiteSpace(failure)) ||
         (failure is null && !string.IsNullOrWhiteSpace(digest));
 
-    private static async ValueTask<ReflectionAttemptRecord?> ReadAsync(string path, string expectedId,
+    private async ValueTask<ReflectionAttemptRecord?> ReadAsync(string path, string? expectedId,
         CancellationToken cancellationToken)
     {
         byte[] bytes;
@@ -90,7 +108,9 @@ public sealed class DurableReflectionAttemptJournal
         {
             var envelope = JsonSerializer.Deserialize<Envelope>(bytes);
             var record = envelope?.Record;
-            if (record is null || record.AttemptId != expectedId ||
+            if (record is null || string.IsNullOrWhiteSpace(record.AttemptId) ||
+                (expectedId is not null && record.AttemptId != expectedId) ||
+                !string.Equals(path, PathFor(record.AttemptId), StringComparison.Ordinal) ||
                 string.IsNullOrWhiteSpace(record.EvidenceScope) || record.EvidenceScope.Length > 32_768 ||
                 (record.CompletedAtUtc is null
                     ? record.HypothesisDigest is not null || record.FailureCategory is not null
