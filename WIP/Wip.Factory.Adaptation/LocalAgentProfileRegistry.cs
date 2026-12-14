@@ -4,6 +4,7 @@ using Wip.Factory.Contracts.Identifiers;
 using Wip.Factory.Contracts.Plugins;
 using Wip.Factory.Contracts.Profiles;
 using Wip.Factory.Core.Io;
+using Wip.Factory.Adaptation.Improvement;
 
 namespace Wip.Factory.Adaptation;
 
@@ -163,6 +164,52 @@ public sealed class LocalAgentProfileRegistry : IAgentProfileRegistry
             await WritePointerAsync(definitionId, pointer, cancellationToken).ConfigureAwait(false);
             return true;
         }
+    }
+
+    /// <summary>
+    /// Trusted evaluator path. Re-evaluates the supplied observations and compares exact profile
+    /// digests and the current incumbent under the same lock as the pointer mutation.
+    /// Raw PromoteAsync remains a trusted administrative/bootstrap API, not an agent capability.
+    /// </summary>
+    public async ValueTask<bool> PromoteEvaluatedAsync(
+        LifecycleExperiment experiment, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(experiment);
+        using var lease = await CrossProcessFileLock.AcquireAsync(_lockPath, cancellationToken: cancellationToken).ConfigureAwait(false);
+        var snapshot = experiment with
+        {
+            ExpectedCaseIds = experiment.ExpectedCaseIds.ToArray(),
+            Pairs = experiment.Pairs.ToArray()
+        };
+        var decision = new LifecycleEvaluator().Evaluate(snapshot);
+        if (decision.Outcome != LifecycleEvaluator.Eligible) return false;
+
+        var pointer = await ReadPointerAsync(snapshot.DefinitionId, cancellationToken).ConfigureAwait(false);
+        if (pointer?.ActiveVersion != snapshot.Incumbent.Value) return false;
+        var incumbentPath = ProfilePathFromDefinition(snapshot.DefinitionId, snapshot.Incumbent);
+        var candidatePath = ProfilePathFromDefinition(snapshot.DefinitionId, snapshot.Candidate);
+        if (incumbentPath is null || candidatePath is null) return false;
+        var incumbent = await ReadAsync(incumbentPath, cancellationToken).ConfigureAwait(false);
+        var candidate = await ReadAsync(candidatePath, cancellationToken).ConfigureAwait(false);
+        if (incumbent?.ContentDigest != snapshot.IncumbentDigest ||
+            candidate?.ContentDigest != snapshot.CandidateDigest ||
+            candidate is null || Validate(candidate.Draft) is not null)
+            return false;
+
+        // Preserve the evidence and decision before changing the pointer. A failed pointer write
+        // leaves an evaluated record, not an assertion that activation happened.
+        var evidence = JsonSerializer.SerializeToUtf8Bytes(new { Experiment = snapshot, Decision = decision }, SerializerOptions);
+        var digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(evidence)).ToLowerInvariant();
+        var evidencePath = Path.Combine(_activeRoot, "evaluations", digest + ".json");
+        Directory.CreateDirectory(Path.GetDirectoryName(evidencePath)!);
+        if (!File.Exists(evidencePath))
+            await WriteAtomicallyAsync(evidencePath, evidence, overwrite: false, cancellationToken: cancellationToken).ConfigureAwait(false);
+        else if (!(await File.ReadAllBytesAsync(evidencePath, cancellationToken).ConfigureAwait(false)).SequenceEqual(evidence))
+            throw new InvalidDataException("Stored evaluation does not match its content digest.");
+        await WritePointerAsync(snapshot.DefinitionId,
+            new ActiveProfilePointer(snapshot.DefinitionId.Value, snapshot.Candidate.Value, snapshot.Incumbent.Value, digest),
+            cancellationToken).ConfigureAwait(false);
+        return true;
     }
 
     public async ValueTask<bool> RollBackAsync(
@@ -350,5 +397,5 @@ public sealed class LocalAgentProfileRegistry : IAgentProfileRegistry
     }
 
     /// <summary>The active pointer and the version it replaced, which is what rollback restores.</summary>
-    private sealed record ActiveProfilePointer(string DefinitionId, int ActiveVersion, int? PreviousVersion);
+    private sealed record ActiveProfilePointer(string DefinitionId, int ActiveVersion, int? PreviousVersion, string? EvaluationDigest = null);
 }

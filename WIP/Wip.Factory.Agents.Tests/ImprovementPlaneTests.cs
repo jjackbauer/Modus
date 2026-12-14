@@ -137,13 +137,14 @@ public sealed class ImprovementPlaneTests : IDisposable
         Assert.Equal(AgentEvolutionEvaluator.InsufficientEvidence, evaluator.Evaluate(thin).Outcome);
         Assert.True(evaluator.Evaluate(thin).MissingDownstreamData);
 
-        // Faster with gates intact and no rework regression promotes, and reports its interval.
+        // Aggregate speed alone is descriptive; it does not authorize promotion.
         var good = regressing with { CandidateGates = AllGatesPass, ReworkDelta = -0.1 };
         var promoted = evaluator.Evaluate(good);
-        Assert.Equal(AgentEvolutionEvaluator.Promoted, promoted.Outcome);
+        Assert.Equal(AgentEvolutionEvaluator.DescriptiveOnly, promoted.Outcome);
         Assert.Equal(10, promoted.SampleSize);
-        Assert.True(promoted.ConfidenceIntervalUpper > promoted.ConfidenceIntervalLower);
-        Assert.False(promoted.MissingDownstreamData);
+        Assert.Null(promoted.ConfidenceIntervalUpper);
+        Assert.Null(promoted.ConfidenceIntervalLower);
+        Assert.True(promoted.MissingDownstreamData);
     }
 
     [Fact]

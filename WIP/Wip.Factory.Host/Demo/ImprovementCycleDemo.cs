@@ -90,7 +90,7 @@ public sealed class ImprovementCycleDemo
             return Fail($"active pointer moved on candidate creation: {pointerAfterCandidate}");
         }
 
-        // 4. An independent evaluation promotes the clean candidate.
+        // 4. Synthetic fixture exercises the trusted evaluator path; not independent live evidence.
         var evaluator = new AgentEvolutionEvaluator(minimumSamples: 3);
         var experiment = new AgentEvolutionExperiment(
             "exp-1",
@@ -104,15 +104,20 @@ public sealed class ImprovementCycleDemo
             AllGatesPass,
             ReworkDelta: -0.05);
 
-        var promotion = evaluator.Evaluate(experiment);
-        await WriteAsync(outputDirectory, "03-decision-promotion.json", promotion, cancellationToken);
+        var fixturePairs = Enumerable.Range(1, 3).Select(i => new LifecyclePair(
+            $"fixture-{i}",
+            new LifecycleObservation(new(5, 1), new(2, 1), new(5, 1), AllGatesPass, $"synthetic:incumbent:{i}"),
+            new LifecycleObservation(new(6, 1), new(2, 1), new(1, 1), AllGatesPass, $"synthetic:candidate:{i}"))).ToArray();
+        var lifecycle = new LifecycleExperiment("synthetic-exp-1", baseline.DefinitionId, baseline.Version,
+            candidate.Version, published.Profile!.ContentDigest, candidatePublish.Profile!.ContentDigest,
+            "synthetic:demo", fixturePairs.Select(pair => pair.CaseId).ToArray(), fixturePairs);
+        var promotion = new LifecycleEvaluator().Evaluate(lifecycle);
+        await WriteAsync(outputDirectory, "03-decision-promotion.json", new { EvidenceKind = "synthetic", Decision = promotion }, cancellationToken);
 
-        if (promotion.Outcome != AgentEvolutionEvaluator.Promoted)
+        if (!await registry.PromoteEvaluatedAsync(lifecycle, cancellationToken))
         {
-            return Fail($"expected promotion, got {promotion.Outcome}");
+            return Fail($"expected fixture promotion, got {promotion.Outcome}");
         }
-
-        await registry.PromoteAsync(baseline.DefinitionId, new AgentProfileVersion(PromotionVersion), cancellationToken);
         var pointerAfterPromotion = (await registry.ResolveActiveAsync(baseline.DefinitionId, cancellationToken))!.Version.Value;
         if (pointerAfterPromotion != PromotionVersion)
         {
@@ -175,7 +180,7 @@ public sealed class ImprovementCycleDemo
 
         Console.WriteLine($"reflection   : {reflection.Reason}");
         Console.WriteLine($"hypothesis   : {hypothesis.HypothesisId} digest={hypothesis.ContentDigest}");
-        Console.WriteLine($"promotion    : outcome={promotion.Outcome} sample={promotion.SampleSize} ci=[{promotion.ConfidenceIntervalLower:F1},{promotion.ConfidenceIntervalUpper:F1}] missingData={promotion.MissingDownstreamData}");
+        Console.WriteLine($"promotion    : outcome={promotion.Outcome} sample={promotion.SampleSize} evidence=synthetic");
         Console.WriteLine($"rejection    : outcome={rejection.Outcome} reason={rejection.Reason}");
         Console.WriteLine($"escalation   : published={escalation.Published} rejection={escalation.Rejection}");
         Console.WriteLine($"active       : v{pointerAfterEscalation}");

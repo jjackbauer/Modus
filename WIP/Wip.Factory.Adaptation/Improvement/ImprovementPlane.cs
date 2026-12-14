@@ -173,8 +173,8 @@ public sealed record AgentEvolutionExperiment(
 public sealed record PromotionDecision(
     string Outcome,
     int SampleSize,
-    double ConfidenceIntervalLower,
-    double ConfidenceIntervalUpper,
+    double? ConfidenceIntervalLower,
+    double? ConfidenceIntervalUpper,
     bool MissingDownstreamData,
     string Reason);
 
@@ -190,6 +190,7 @@ public sealed class AgentEvolutionEvaluator
     public const string HardGateRegression = "Rejected:hard-gate-regression";
     public const string ReworkRegression = "Rejected:rework-regression";
     public const string InvalidMeasurement = "Rejected:invalid-measurement";
+    public const string DescriptiveOnly = "DescriptiveOnly:missing-paired-evidence";
 
     private readonly int _minimumSamples;
 
@@ -205,7 +206,7 @@ public sealed class AgentEvolutionEvaluator
 
         if (experiment.SampleSize < _minimumSamples)
         {
-            return new PromotionDecision(InsufficientEvidence, experiment.SampleSize, 0, 0, true, InsufficientEvidence);
+            return new PromotionDecision(InsufficientEvidence, experiment.SampleSize, null, null, true, InsufficientEvidence);
         }
 
         var failedGates = experiment.CandidateGates.FailedGates();
@@ -215,8 +216,8 @@ public sealed class AgentEvolutionEvaluator
             return new PromotionDecision(
                 HardGateRegression,
                 experiment.SampleSize,
-                0,
-                0,
+                null,
+                null,
                 false,
                 HardGateRegression + ":" + string.Join(",", failedGates));
         }
@@ -227,7 +228,7 @@ public sealed class AgentEvolutionEvaluator
             experiment.IncumbentLatencyMs < 0 ||
             experiment.CandidateLatencyMs < 0)
         {
-            return new PromotionDecision(InvalidMeasurement, experiment.SampleSize, 0, 0, true, InvalidMeasurement);
+            return new PromotionDecision(InvalidMeasurement, experiment.SampleSize, null, null, true, InvalidMeasurement);
         }
 
         if (experiment.ReworkDelta > 0)
@@ -235,19 +236,15 @@ public sealed class AgentEvolutionEvaluator
             return new PromotionDecision(
                 ReworkRegression,
                 experiment.SampleSize,
-                0,
-                0,
+                null,
+                null,
                 false,
                 ReworkRegression);
         }
 
-        // A paired comparison over the same corpus: the interval is on the latency improvement.
-        var improvement = experiment.IncumbentLatencyMs - experiment.CandidateLatencyMs;
-        var standardError = Math.Abs(improvement) / Math.Sqrt(experiment.SampleSize);
-        var halfWidth = 1.96 * standardError;
-
-        return improvement <= 0
-            ? new PromotionDecision(Rejected, experiment.SampleSize, -halfWidth, halfWidth, true, "no improvement")
-            : new PromotionDecision(Promoted, experiment.SampleSize, improvement - halfWidth, improvement + halfWidth, false, Promoted);
+        // Aggregate means alone provide neither dispersion nor downstream observations.
+        return experiment.IncumbentLatencyMs <= experiment.CandidateLatencyMs
+            ? new PromotionDecision(Rejected, experiment.SampleSize, null, null, true, "no latency improvement")
+            : new PromotionDecision(DescriptiveOnly, experiment.SampleSize, null, null, true, DescriptiveOnly);
     }
 }

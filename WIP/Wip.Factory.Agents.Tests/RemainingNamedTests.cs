@@ -195,10 +195,11 @@ public sealed class RemainingNamedTests
             allPass,
             ReworkDelta: 0));
 
-        Assert.Equal(AgentEvolutionEvaluator.Promoted, promoted.Outcome);
+        Assert.Equal(AgentEvolutionEvaluator.DescriptiveOnly, promoted.Outcome);
         Assert.Equal(16, promoted.SampleSize);
-        Assert.True(promoted.ConfidenceIntervalUpper > promoted.ConfidenceIntervalLower);
-        Assert.False(promoted.MissingDownstreamData);
+        Assert.Null(promoted.ConfidenceIntervalUpper);
+        Assert.Null(promoted.ConfidenceIntervalLower);
+        Assert.True(promoted.MissingDownstreamData);
 
         // A decision made on too little evidence says so instead of claiming certainty.
         var thin = evaluator.Evaluate(new AgentEvolutionExperiment(
@@ -215,7 +216,7 @@ public sealed class RemainingNamedTests
 
         Assert.Equal(AgentEvolutionEvaluator.InsufficientEvidence, thin.Outcome);
         Assert.True(thin.MissingDownstreamData);
-        Assert.Equal(0, thin.ConfidenceIntervalUpper);
+        Assert.Null(thin.ConfidenceIntervalUpper);
     }
     [Fact]
     public void Analysis_GivenPredictionRequest_InvokesBoundedChildProcessWithBoundedArguments()
