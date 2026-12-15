@@ -1,3 +1,5 @@
+using Wip.Factory.Contracts.Identifiers;
+using Wip.Factory.Telemetry;
 using System.Net;
 using System.Security.Cryptography;
 using Microsoft.AspNetCore.Builder;
@@ -108,6 +110,33 @@ public static class FactoryOperatorUi
             return Results.Json(new { ok, error = refusal }, statusCode: ok ? 200 : 422);
         });
 
+        app.MapGet("/api/failure/{id}", async (string id) =>
+        {
+            var events = await new FactoryRuntime(root).EventsAsync(id);
+            var failure = events.LastOrDefault();
+            var command = events.LastOrDefault(e => e.Type == OperatorEvents.ImplementationRequested);
+            if (failure?.Type != OperatorEvents.StageFailed || command is null || failure.CausationId != command.Id
+                || failure.Source != "factory.dispatch-worker")
+                return Results.Json(new { error = "no-current-implementation-failure" }, statusCode: 404);
+            var store = new LocalAgentSessionTraceStore(Path.Combine(root.Root, "telemetry"));
+            var history = await store.QueryAsync(new WorkItemId(id));
+            var observations = history.Where(t => t.RecordedAtUtc >= command.TimeUtc && t.RecordedAtUtc <= failure.TimeUtc)
+                .Select(t => new { session = t.SessionId.Value, t.Outcome, t.FailureCategory, t.Summary });
+            var remaining = int.TryParse(command.Data.GetValueOrDefault("reworkCount", "0"), out var used)
+                ? Math.Max(0, FactoryStageDispatchHandler.ReworkBudget - used) : 0;
+            return Results.Json(new { workItemId = id, failureId = failure.Id.Value,
+                category = failure.Data.GetValueOrDefault("failureCategory"),
+                contractDigest = command.Data.GetValueOrDefault("contractDigest"), observations, remaining });
+        });
+        app.MapPost("/api/retry", async (RetryInput input) =>
+        {
+            if (string.IsNullOrWhiteSpace(input.WorkItemId) || !Guid.TryParseExact(input.FailureId, "N", out _))
+                return Results.BadRequest(new { error = "invalid-failure-reference" });
+            var (ok, reason) = await new FactoryRuntime(root).RetryImplementationAsync(input.WorkItemId,
+                new FactoryEventId(input.FailureId), input.ContractDigest);
+            return Results.Json(new { ok, error = reason, input.FailureId }, statusCode: ok ? 200 : 422);
+        });
+
         app.MapPost("/api/run", async () =>
         {
             using var output = new StringWriter();
@@ -131,6 +160,7 @@ public static class FactoryOperatorUi
     }
 
     public sealed record SubmitInput(string Requirement, string? AcceptanceContract);
+    public sealed record RetryInput(string WorkItemId, string FailureId, string ContractDigest);
     public sealed record ApprovalInput(string WorkItemId, string Digest);
 
     private const string Html = """
@@ -153,6 +183,8 @@ public static class FactoryOperatorUi
         <p id="run-state" role="status">Idle</p><pre id="run-result"></pre><p id="status-message" role="status"></p>
         <table><thead><tr><th>Work item</th><th>State</th><th>Version</th><th>Last failure</th></tr></thead><tbody id="items"></tbody></table></section>
         <section><h2>Inspect and approve</h2><label for="work-item">Work item ID</label><input id="work-item"/>
+        <button id="show-failure">Show implementation failure</button><pre id="failure"></pre>
+        <button id="retry" disabled>Retry implementation</button><pre id="retry-result" role="status"></pre>
         <button id="show-contract">Show contract</button><button id="show-review">Show review</button><pre id="evidence"></pre>
         <label for="digest">Exact inspected digest</label><input id="digest" autocomplete="off"/>
         <button id="approve-contract">Approve contract</button><button id="approve-review">Approve merge</button>
@@ -198,6 +230,28 @@ public static class FactoryOperatorUi
           finally{byId('run').disabled=false;await refresh()}
         };
         byId('refresh').onclick=refresh;
+        let inspected=null;
+        const clearFailure=()=>{inspected=null;byId('retry').disabled=true;byId('failure').textContent='';byId('retry-result').textContent=''};
+        byId('work-item').oninput=clearFailure;
+        byId('show-failure').onclick=async()=>{
+          clearFailure();
+          const id=byId('work-item').value;
+          try{
+            const result=await api('/api/failure/'+encodeURIComponent(id));
+            if(id!==byId('work-item').value)return;
+            show('failure',result.data);
+            if(result.status===200 && result.data.remaining>0 && result.data.workItemId===id){
+              inspected=result.data;byId('retry').disabled=false;
+            }
+          }catch(e){byId('failure').textContent=String(e)}
+        };
+        byId('retry').onclick=async()=>{
+          if(!inspected || inspected.workItemId!==byId('work-item').value)return;
+          const {workItemId,failureId,contractDigest}=inspected;
+          inspected=null;byId('retry').disabled=true;
+          try{show('retry-result',(await api('/api/retry',{workItemId,failureId,contractDigest})).data);await refresh()}
+          catch(e){byId('retry-result').textContent=String(e)}
+        };
         for(const kind of ['contract','review']){
           byId('show-'+kind).onclick=async()=>{
             try{show('evidence',(await api('/api/'+kind+'/'+encodeURIComponent(byId('work-item').value))).data)}

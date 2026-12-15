@@ -902,6 +902,40 @@ public sealed class FactoryRuntime
         return FactoryStageDispatchHandler.Digest(reference + "|" + manifest + "|" + parameters);
     }
 
+    /// <summary>Request a new implementation event for one inspected, exhausted dispatch.
+    /// The old event remains quarantined. No state, approval or review gate is advanced here.</summary>
+    public async ValueTask<(bool Ok, string? Reason)> RetryImplementationAsync(
+        string workItemId, FactoryEventId failureId, string contractDigest, CancellationToken cancellationToken = default)
+    {
+        var snapshot = await _store.LoadAsync(new WorkItemId(workItemId), cancellationToken).ConfigureAwait(false);
+        if (snapshot is null || snapshot.State != FactoryWorkState.InImplementation)
+            return (false, "not-in-implementation");
+        var events = await EventsAsync(workItemId, cancellationToken).ConfigureAwait(false);
+        var failure = events.LastOrDefault();
+        var command = events.LastOrDefault(e => e.Type == OperatorEvents.ImplementationRequested);
+        if (failure is null || failure.Id != failureId || failure.Type != OperatorEvents.StageFailed
+            || failure.Source != "factory.dispatch-worker" || command is null || failure.CausationId != command.Id
+            || failure.Data.GetValueOrDefault("failedEventType") != OperatorEvents.ImplementationRequested)
+            return (false, "stale-implementation-failure");
+        if (string.IsNullOrWhiteSpace(contractDigest) || command.Data.GetValueOrDefault("contractDigest") != contractDigest
+            || LastValue(events, FactoryEventTypes.ContractApproved, "contractDigest") != contractDigest)
+            return (false, "contract-digest-mismatch");
+        if (!int.TryParse(command.Data.GetValueOrDefault("reworkCount", "0"), System.Globalization.CultureInfo.InvariantCulture,
+            out var used) || used < 0 || used >= FactoryStageDispatchHandler.ReworkBudget)
+            return (false, "rework-budget-exhausted");
+
+        var data = new Dictionary<string, string>(command.Data, StringComparer.Ordinal)
+        {
+            ["retryFailure"] = failureId.Value,
+            ["retryOperator"] = Environment.UserName,
+            ["reworkCount"] = (used + 1).ToString(System.Globalization.CultureInfo.InvariantCulture)
+        };
+        var retry = FactoryStageDispatchHandler.Event(OperatorEvents.ImplementationRequested, snapshot.WorkItemId, data, failure.Id);
+        var commit = await _store.CommitAsync(new WorkItemCommit(snapshot with { Version = snapshot.Version + 1 },
+            snapshot.Version, [retry]), cancellationToken).ConfigureAwait(false);
+        return commit.Succeeded ? (true, null) : (false, commit.Reason ?? "retry-conflict");
+    }
+
     /// <summary>Durable event history for one work item, in commit order.</summary>
     public async ValueTask<IReadOnlyList<FactoryEventEnvelope>> EventsAsync(
         string workItemId,
@@ -1236,6 +1270,8 @@ public sealed class FactoryRuntime
         for (var index = events.Count - 1; index >= 0; index--)
         {
             var envelope = events[index];
+            if (envelope.Type == OperatorEvents.ImplementationRequested && envelope.Data.ContainsKey("retryFailure"))
+                return null;
             if (!string.Equals(envelope.Type, OperatorEvents.StageFailed, StringComparison.Ordinal)
                 && !string.Equals(envelope.Type, "factory.stage.failed.v1", StringComparison.Ordinal))
             {

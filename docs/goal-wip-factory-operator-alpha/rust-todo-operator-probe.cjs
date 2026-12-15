@@ -164,30 +164,62 @@ function verifyDispatch(manifest) {
     stage='implementation';
     const baseline=git('rev-parse','HEAD').toString().trim();
     assert.equal(git('ls-tree','-r',baseline).length,0);
-    await page.getByRole('button',{name:'Run until idle',exact:true}).click();
     const row=page.getByRole('row').filter({hasText:submission.workItemId});
-    let last='',finished=false;
     const deadline=Date.now()+16*60*1000;
-    while(Date.now()<deadline){
-      const state=await row.innerText();
-      if(state!==last){
-        appendFileSync(path.join(dir,'states.jsonl'),JSON.stringify({at:new Date().toISOString(),state})+'\n');
-        console.log('UI state',state);
-        last=state;
+    let output,visible;
+    const seenFailures=new Set();
+    for(let attempt=0;;attempt++){
+      const label=attempt?'implementation-retry-'+attempt:'implementation';
+      let last='',finished=false;
+      await page.getByRole('button',{name:'Run until idle',exact:true}).click();
+      while(Date.now()<deadline){
+        const state=await row.innerText();
+        if(state!==last){
+          appendFileSync(path.join(dir,'states.jsonl'),JSON.stringify({at:new Date().toISOString(),state})+'\n');
+          console.log('UI state',state);
+          last=state;
+        }
+        if(await page.locator('#run').isEnabled()){
+          finished=true;
+          break;
+        }
+        await page.waitForTimeout(1000);
       }
-      if(await page.locator('#run').isEnabled()){
-        finished=true;
-        break;
-      }
-      await page.waitForTimeout(1000);
+      if(!finished)throw new Error('Factory still running at observation deadline: '+last);
+      output=await page.locator('#run-result').innerText();
+      writeFileSync(path.join(dir,label+'.json'),output);
+      await page.getByRole('button',{name:'Refresh status'}).click();
+      await page.screenshot({path:path.join(dir,label+'.png'),fullPage:true});
+      assert.doesNotMatch(output,/implementation-runner-unavailable/);
+      visible=await row.getByRole('cell').allTextContents();
+      if(visible[1]!=='InImplementation' || !visible[3])break;
+      await page.getByRole('button',{name:'Show implementation failure',exact:true}).click();
+      const pane=page.locator('#failure');
+      await pane.filter({hasText: /"failureId"|"error"/}).waitFor();
+      const body=await pane.innerText();
+      writeFileSync(path.join(dir,label+'-failure.json'),body);
+      await page.screenshot({path:path.join(dir,label+'-failure.png'),fullPage:true});
+      const fault=JSON.parse(body);
+      assert.equal(fault.workItemId,submission.workItemId);
+      assert.equal(fault.contractDigest,proposal.proposalDigest);
+      assert.equal(fault.category,visible[3]);
+      assert.ok(fault.failureId && !seenFailures.has(fault.failureId));
+      seenFailures.add(fault.failureId);
+      const compilerFailure=fault.observations.some(o=>o.failureCategory==='validation-failed' &&
+        /^revision=[a-f0-9]{40}; Cargo locked build\/test failed; exit=101; isolated=True; wall=False; memory=False; codes=E\d{4}/.test(o.summary));
+      console.log('Inspected failure',fault.failureId,fault.category,'remaining',fault.remaining);
+      if(fault.category!=='validation-failed' || !compilerFailure || !fault.remaining || Date.now()>=deadline)break;
+      await retry.click();
+      const receipt=page.locator('#retry-result');
+      await receipt.filter({hasText: /"ok"|"error"/}).waitFor();
+      const response=await receipt.innerText();
+      writeFileSync(path.join(dir,label+'-retry.json'),response);
+      const accepted=JSON.parse(response);
+      assert.equal(accepted.ok,true,response);
+      assert.equal(accepted.failureId,fault.failureId);
+      await row.getByRole('cell').nth(3).filter({hasText:/^$/}).waitFor();
+      console.log('UI requested compiler repair',fault.failureId);
     }
-    if(!finished)throw new Error('Factory still running at observation deadline: '+last);
-    const output=await page.locator('#run-result').innerText();
-    writeFileSync(path.join(dir,'implementation.json'),output);
-    await page.getByRole('button',{name:'Refresh status'}).click();
-    await page.screenshot({path:path.join(dir,'implementation.png'),fullPage:true});
-    assert.doesNotMatch(output,/implementation-runner-unavailable/);
-    const visible=await row.getByRole('cell').allTextContents();
     if(visible[3] || !['ReadyForDelivery','Delivered'].includes(visible[1]))
       throw new Error('Implementation stopped: '+visible.join(' | ')+' '+output);
     stage='review';
@@ -242,7 +274,10 @@ function verifyDispatch(manifest) {
       if(paths.length)snapshot('add','--',...paths);
       const pending=snapshot('diff','--cached','--no-ext-diff','--no-textconv',head);
       const pendingHash=retain('tree-'+index+'-uncommitted.patch',pending);
-      manifest.trees.push({base,head,files,deltaHash,stagedHash,pendingHash});
+      const revisions=git('-C',tree,'rev-list','--reverse',base+'..'+head).toString().trim().split(/\s+/).filter(Boolean);
+      const commits=revisions.map(sha=>({sha,patchHash:retain('tree-'+index+'-'+sha+'.patch',
+        git('-C',tree,'show','--no-ext-diff','--no-textconv','--format=',sha))}));
+      manifest.trees.push({base,head,files,deltaHash,stagedHash,pendingHash,commits});
     }
     const metadata=JSON.stringify(manifest,null,2);
     retain('trial.json',metadata);

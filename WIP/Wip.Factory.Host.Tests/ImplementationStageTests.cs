@@ -143,6 +143,38 @@ public sealed class ImplementationStageTests
         Assert.Contains(RunCommandTool.SubcommandNotAllowedCategory, error.Message, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task RetryImplementation_GivenQuarantinedEvent_RequiresCurrentFailureAndFrozenApproval()
+    {
+        // A real missing-runner failure exercises the durable worker without a model or substitute executor.
+        var (runtime, id) = await ApprovedAsync(Root(out _), null);
+        await runtime.RunAsync(16);
+        var frozen = Assert.Single(await runtime.StatusAsync()).FrozenContractDigest!;
+        for (var attempt = 0; attempt <= FactoryStageDispatchHandler.ReworkBudget; attempt++)
+        {
+            var history = await runtime.EventsAsync(id);
+            var failure = history.Last();
+            Assert.Equal(OperatorEvents.StageFailed, failure.Type);
+            Assert.False((await runtime.RetryImplementationAsync(id, failure.Id, "wrong")).Ok);
+            var retry = await runtime.RetryImplementationAsync(id, failure.Id, frozen);
+            if (attempt == FactoryStageDispatchHandler.ReworkBudget)
+            {
+                Assert.False(retry.Ok);
+                Assert.Equal("rework-budget-exhausted", retry.Reason);
+                break;
+            }
+            Assert.True(retry.Ok, retry.Reason);
+            Assert.False((await runtime.RetryImplementationAsync(id, failure.Id, frozen)).Ok);
+            var queued = (await runtime.EventsAsync(id)).Last();
+            Assert.Equal(OperatorEvents.ImplementationRequested, queued.Type);
+            Assert.Equal(frozen, queued.Data["contractDigest"]);
+            Assert.Equal(failure.Id, queued.CausationId);
+            Assert.Null(Assert.Single(await runtime.StatusAsync()).LastFailure);
+            await runtime.RunAsync(16);
+            Assert.Equal("InImplementation", Assert.Single(await runtime.StatusAsync()).State);
+        }
+    }
+
     private const string Requirement = """
         ---
         title: Book catalog HTTP API
