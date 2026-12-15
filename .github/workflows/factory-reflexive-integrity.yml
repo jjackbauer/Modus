@@ -1,7 +1,7 @@
 name: Factory reflexive integrity
 on:
   push:
-    branches: [feature/wip-factory-reflexive-integrity]
+    branches: [feature/wip-factory-reflexive-integrity, feature/wip-factory-rust-todo-e2e]
   workflow_dispatch:
 permissions:
   contents: read
