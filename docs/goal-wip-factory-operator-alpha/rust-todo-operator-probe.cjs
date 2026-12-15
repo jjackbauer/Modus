@@ -208,7 +208,12 @@ function verifyDispatch(manifest) {
       const compilerFailure=fault.observations.some(o=>o.failureCategory==='validation-failed' &&
         /^revision=[a-f0-9]{40}; Cargo locked build\/test failed; exit=101; isolated=True; wall=False; memory=False; codes=E\d{4}/.test(o.summary));
       console.log('Inspected failure',fault.failureId,fault.category,'remaining',fault.remaining);
-      if(fault.category!=='validation-failed' || !compilerFailure || !fault.remaining || Date.now()>=deadline)break;
+      const lastObservation=fault.observations.at(-1);
+      const failedCheck=fault.category==='implementation-agent-failed:verification-not-ready' &&
+        lastObservation?.outcome==='Failed' && lastObservation.failureCategory==='Failed' &&
+        /; check=101; reason=verification-not-ready$/.test(lastObservation.summary);
+      if(!((fault.category==='validation-failed' && compilerFailure) || failedCheck) ||
+          !fault.remaining || Date.now()>=deadline)break;
       await retry.click();
       const receipt=page.locator('#retry-result');
       await receipt.filter({hasText: /"ok"|"error"/}).waitFor();
