@@ -375,7 +375,7 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
         var (document, _) = RequirementDocument.Parse(request.RequirementText);
         var instructions = document?.SupportedClassId == SupportedAppClass.RustDesktop
             ? "- Use a root Cargo.toml, Rust source and meaningful automated tests. Ignore target/ in Git.\n"
-              + "- Use run-command with subcommand test and arguments [] immediately after writing code and tests. It runs cargo test. Fix any compiler or test failures and rerun. Do not use a .NET project.\n"
+              + "- Only after writing Cargo.toml, code and tests, use run-command with subcommand test and arguments [] as a standalone tool call. It runs cargo test. Fix any compiler or test failures and rerun. Do not use a .NET project.\n"
               + "- Keep files small. Every prior file read and write consumes context again on each turn. Search for specific symbols and read only short ranges with startLine and maxCharacters. Do not re-read unchanged files.\n"
               + "- For repairs use apply-patch with path, oldText and newText. Copy an exact unique substring from the file, including whitespace. Do not send a diff. If ambiguous add surrounding context.\n"
               + "- Write automated tests before reviewing files. Reserve the last quarter of the budget for a tool-free readiness decision. Stop when cargo test succeeds and the implementation is complete. Report any unverified checks honestly.\n"
@@ -406,8 +406,12 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
 
     private static ToolDefinition[] ToolDefinitions(bool rustDesktop)
     {
-        static ToolDefinition Make(string name, string description, string schema)
-            => new(name, description, JsonDocument.Parse(schema).RootElement);
+        ToolDefinition Make(string name, string description, string schema)
+            => new(name, description, JsonDocument.Parse(schema).RootElement)
+            {
+                IsVerification = rustDesktop && name == RunCommandId.Value,
+                IsEdit = rustDesktop && (name == ApplyPatchId.Value || name == WriteFileId.Value)
+            };
 
         return
         [

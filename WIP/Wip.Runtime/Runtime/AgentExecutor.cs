@@ -65,7 +65,7 @@ public sealed class AgentExecutor : IAgentExecutor, IStreamingAgentExecutor
                     IReadOnlyList<ChatMessage> outbound = messages;
                     if (options.EnforceToolAllowlist && options.MaxTotalTokens is int limit && limit > 0)
                     {
-                        outbound = ProjectToolHistory(messages, steps);
+                        outbound = ProjectToolHistory(messages, steps, offeredTools);
                         long remaining = limit - (long)totalInputTokens - totalOutputTokens;
                         verificationTurn = options.ReserveVerificationTurn && offeredTools.Length > 0 && remaining * 4 <= limit;
                         if (verificationTurn)
@@ -199,10 +199,11 @@ public sealed class AgentExecutor : IAgentExecutor, IStreamingAgentExecutor
 
     // Only project the outbound context. Original messages, execution evidence and usage
     // accounting stay intact. Never split a provider call batch from its matching results.
-    private static IReadOnlyList<ChatMessage> ProjectToolHistory(List<ChatMessage> messages, List<AgentStep> steps)
+    private static IReadOnlyList<ChatMessage> ProjectToolHistory(List<ChatMessage> messages, List<AgentStep> steps, ToolDefinition[] tools)
     {
         const int replayCharacters = 6000;
         var batches = new List<(int Start, int Count, long Size)>();
+        int lastVerification = -1;
         for (int i = 0; i < messages.Count; i++)
         {
             var message = messages[i];
@@ -218,6 +219,12 @@ public sealed class AgentExecutor : IAgentExecutor, IStreamingAgentExecutor
                 size += (long)reply.Content.Length + calls[index].Arguments.GetRawText().Length;
             }
             if (index != calls.Count) continue;
+            foreach (var call in calls)
+            {
+                var tool = Array.Find(tools, t => t.Name == call.Name);
+                if (tool?.IsEdit == true) lastVerification = -1;
+                if (tool?.IsVerification == true) lastVerification = i;
+            }
             batches.Add((i, 1 + calls.Count, size));
             i += calls.Count;
         }
@@ -235,6 +242,14 @@ public sealed class AgentExecutor : IAgentExecutor, IStreamingAgentExecutor
         foreach (var batch in batches.Take(keep))
         {
             while (cursor < batch.Start) projected.Add(messages[cursor++]);
+            // A large source read must not replace the compiler's feedback with a "returned"
+            // receipt. Keep at most one bounded batch in its original untrusted tool role.
+            if (batch.Start == lastVerification && batch.Size <= 10000)
+            {
+                projected.AddRange(messages.GetRange(batch.Start, batch.Count));
+                cursor += batch.Count;
+                continue;
+            }
             var assistant = messages[batch.Start];
             var step = steps.Find(s => ReferenceEquals(s.AssistantMessage, assistant));
             var receipts = assistant.ToolCalls.Select((call, index) =>
@@ -253,6 +268,9 @@ public sealed class AgentExecutor : IAgentExecutor, IStreamingAgentExecutor
             cursor += batch.Count;
         }
         while (cursor < messages.Count) projected.Add(messages[cursor++]);
+        if (lastVerification >= 0 && lastVerification < batches[^2].Start)
+            projected.Add(ChatMessage.User("No edit since the last verification. If it failed, apply a targeted correction "
+                + "before running it again. If it passed and work is complete, report the result now. Do not repeat inspections."));
         return projected;
     }
 
