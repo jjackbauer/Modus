@@ -249,6 +249,8 @@ function verifyDispatch(manifest) {
       seenFailures.add(fault.failureId);
       const compilerFailure=fault.observations.some(o=>o.failureCategory==='validation-failed' &&
         /^revision=[a-f0-9]{40}; Cargo locked build\/test failed; exit=101; isolated=True; wall=False; memory=False; codes=E\d{4}/.test(o.summary));
+      const namedTestFailure=fault.observations.some(o=>o.failureCategory==='validation-failed' &&
+        /^revision=[a-f0-9]{40}; Cargo locked build\/test failed; exit=101; isolated=True; wall=False; memory=False; codes=; sites=; failedTests=[A-Za-z0-9_:]{1,120}(?:,[A-Za-z0-9_:]{1,120})*$/.test(o.summary));
       console.log('Inspected failure',fault.failureId,fault.category,'remaining',fault.remaining);
       const lastObservation=fault.observations.at(-1);
       const noTests=lastObservation?.outcome==='Failed' && lastObservation.failureCategory==='validation-failed' &&
@@ -273,7 +275,7 @@ function verifyDispatch(manifest) {
         lastObservation?.outcome==='Failed' && lastObservation.failureCategory==='ToolFailureLimitReached' &&
         /; reason=closed-inspections$/.test(lastObservation.summary) &&
         (closedAfterCompilerFailure || closedAfterReviewedRuntimeFailure);
-      if(!((fault.category==='validation-failed' && (compilerFailure || noTests)) || failedCheck || unresolved || patchConflict || closedInspection) ||
+      if(!((fault.category==='validation-failed' && (compilerFailure || noTests || namedTestFailure)) || failedCheck || unresolved || patchConflict || closedInspection) ||
           !fault.remaining || Date.now()>=deadline)break;
       await retry.click();
       const receipt=page.locator('#retry-result');
