@@ -57,6 +57,8 @@ public sealed class ToolGatewayTests
         Assert.Equal("sample.rs:2: needle", Assert.Single(hits.Matches));
         var other = await search.ExecuteAsync(new SearchTextRequest("needle", "*.cs"), context, CancellationToken.None);
         Assert.Equal("sample.cs:1: needle", Assert.Single(other.Matches));
+        var listed = await new ListFilesTool().ExecuteAsync(new ListFilesRequest("."), context, default);
+        Assert.DoesNotContain("target/generated.rs", listed.Entries);
     }
 
     [Fact]

@@ -111,6 +111,11 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
         builder.AddTool<WriteWorkspaceFileTool, WriteFileRequest, WriteFileResult>(WriteFileId, "Write a worktree file", Version, requiredPermissions: [WorkspaceWrite]);
         builder.AddTool<RunCommandTool, RunCommandRequest, RunCommandResult>(RunCommandId, "Run a bounded dotnet subcommand", Version);
 
+        var (requirement, _) = RequirementDocument.Parse(request.RequirementText);
+        var rustDesktop = requirement?.SupportedClassId == SupportedAppClass.RustDesktop;
+        if (rustDesktop)
+            services.AddTransient<RunCommandTool>(_ => CreateCommandTool(rustDesktop));
+
         await using var provider = services.BuildServiceProvider();
 
         var catalog = new CapabilityCatalog(
@@ -162,8 +167,6 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
             registry, FactoryRolePack.Definitions, catalog, new AgentProfilePermissionResolver(),
             port, scopeFactory, builder, traces);
 
-        var (requirement, _) = RequirementDocument.Parse(request.RequirementText);
-        var rustDesktop = requirement?.SupportedClassId == SupportedAppClass.RustDesktop;
         var workDispatch = new FactoryWorkDispatch(
             sessionId,
             new WorkItemId(request.WorkItemId),
@@ -399,6 +402,8 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
 
         return prompt;
     }
+    internal static RunCommandTool CreateCommandTool(bool rustDesktop) => new();
+
     private static ToolDefinition[] ToolDefinitions()
     {
         static ToolDefinition Make(string name, string description, string schema)

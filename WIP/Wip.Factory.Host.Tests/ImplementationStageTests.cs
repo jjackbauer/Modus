@@ -8,6 +8,8 @@ using Wip.Factory.Contracts.Identifiers;
 using Wip.Factory.Core.Io;
 using Wip.Factory.Host.Factory;
 using Wip.Factory.Telemetry;
+using Wip.Factory.Wip.Isolation;
+using Wip.Abstractions.Capabilities;
 using Xunit;
 
 namespace Wip.Factory.Host.Tests;
@@ -109,8 +111,30 @@ public sealed class ImplementationStageTests
             Assert.Contains("E0308", summary, StringComparison.Ordinal);
             Assert.Contains("src/lib.rs:1:", summary, StringComparison.Ordinal);
             Assert.DoesNotContain("private-marker", summary, StringComparison.Ordinal);
+
+            var context = new CapabilityContext(new Wip.Abstractions.Identifiers.SessionId("session-diagnostic"), directory.FullName);
+            var tool = RealModelImplementationRunner.CreateCommandTool(true);
+            var observed = await tool.ExecuteAsync(new RunCommandRequest("build", []), context, default);
+            Assert.True(observed.IsolationApplied);
+            Assert.Equal(101, observed.ExitCode);
+            Assert.Contains("E0308", observed.StandardError, StringComparison.Ordinal);
+            Assert.DoesNotContain("private-marker", observed.StandardError, StringComparison.Ordinal);
         }
         finally { directory.Delete(recursive: true); }
+    }
+
+    [Theory]
+    [InlineData("publish")]
+    [InlineData("run")]
+    [InlineData("build", "--manifest-path", "../Cargo.toml")]
+    public async Task BuildCandidate_GivenRootCargoManifest_RefusesOtherCommandsAndInjectedArguments(
+        string subcommand, params string[] arguments)
+    {
+        var context = new CapabilityContext(new Wip.Abstractions.Identifiers.SessionId("session-policy"), Path.GetTempPath());
+        var tool = RealModelImplementationRunner.CreateCommandTool(true);
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await tool.ExecuteAsync(new RunCommandRequest(subcommand, arguments), context, default));
+        Assert.Contains(RunCommandTool.SubcommandNotAllowedCategory, error.Message, StringComparison.Ordinal);
     }
 
     private const string Requirement = """
