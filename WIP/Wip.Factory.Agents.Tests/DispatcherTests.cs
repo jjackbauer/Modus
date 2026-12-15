@@ -1016,7 +1016,7 @@ public sealed class DispatcherTests : IDisposable
         var request = new AgentExecutionRequest(Session, "resolve diagnostics", "deepseek-chat",
             tools: [read, change, verify], initialMessages: history, options: new AgentLoopOptions
             {
-                EnforceToolAllowlist = true, MaxSteps = 1, MaxTotalTokens = 120000
+                EnforceToolAllowlist = true, ReserveVerificationTurn = true, MaxSteps = 1, MaxTotalTokens = 120000
             });
         var result = await new AgentExecutor(model, new CountingToolInvoker()).ExecuteAsync(request,
             new CapabilityContext(Session, WorktreePath: string.Empty), CancellationToken.None);
@@ -1026,6 +1026,12 @@ public sealed class DispatcherTests : IDisposable
         Assert.DoesNotContain("obsolete-diagnostic", wire.LastRequest, StringComparison.Ordinal);
         Assert.Equal(!edit, wire.LastRequest.Contains("src/main.rs:28:37 E0308", StringComparison.Ordinal));
         Assert.True(wire.LastRequest.Length < 8000);
+        using var body = JsonDocument.Parse(wire.LastRequest);
+        var offered = body.RootElement.GetProperty("tools").EnumerateArray()
+            .Select(t => t.GetProperty("function").GetProperty("name").GetString()).ToArray();
+        Assert.Contains("tool_edit", offered);
+        Assert.Equal(edit, offered.Contains("tool_verify"));
+        Assert.Equal(edit, offered.Contains("tool_repo-read"));
     }
 
     private sealed class CountingToolInvoker : IToolInvoker
