@@ -203,15 +203,25 @@ public sealed class ImplementationStageTests
 
             var traces = await new LocalAgentSessionTraceStore(Path.Combine(root.Root, "telemetry"))
                 .QueryAsync(new WorkItemId(request.WorkItemId), deadline.Token);
-            Assert.Equal(2, traces.Count);
-            Assert.NotEqual(traces[0].SessionId, traces[1].SessionId);
-            Assert.All(traces, trace =>
+            Assert.Equal(4, traces.Count);
+            var sessions = traces.GroupBy(trace => trace.SessionId).ToArray();
+            Assert.Equal(2, sessions.Length);
+            Assert.All(sessions, session =>
             {
-                Assert.Equal("Completed", trace.Outcome);
-                Assert.Equal(7, trace.InputTokens);
-                Assert.Equal(3, trace.OutputTokens);
-                Assert.StartsWith("session-impl-attempt-", trace.SessionId.Value);
+                var completed = Assert.Single(session.Where(trace => trace.Outcome == "Completed"));
+                Assert.Equal(7, completed.InputTokens);
+                Assert.Equal(3, completed.OutputTokens);
+                Assert.Null(completed.FailureCategory);
+                var failed = Assert.Single(session.Where(trace => trace.Outcome == "Failed"));
+                Assert.Equal(ImplementationOutcome.NoAttributableChange, failed.FailureCategory);
+                Assert.Equal(0, failed.InputTokens);
+                Assert.Equal(0, failed.OutputTokens);
+                Assert.StartsWith("session-impl-attempt-", session.Key.Value);
             });
+            Assert.Equal(14, traces.Sum(trace => trace.InputTokens));
+            Assert.Equal(6, traces.Sum(trace => trace.OutputTokens));
+            Assert.Empty(await new LocalAgentSessionTraceStore(Path.Combine(root.Root, "reflection", "telemetry"))
+                .QueryAsync(new WorkItemId(request.WorkItemId), deadline.Token));
         }
         finally
         {
@@ -239,10 +249,12 @@ public sealed class ImplementationStageTests
     }
 
     [Theory]
-    [InlineData("valid")]
-    [InlineData("forged")]
-    [InlineData("empty")]
-    public async Task RealRunner_GivenObservedFailureCohort_ReflectsOnceWithoutChangingProductiveOutcome(string analyticalOutcome)
+    [InlineData("valid", false)]
+    [InlineData("forged", false)]
+    [InlineData("empty", false)]
+    [InlineData("valid", true)]
+    public async Task RealRunner_GivenObservedFailureCohort_ReflectsOnceWithoutChangingProductiveOutcome(
+        string analyticalOutcome, bool noDiff)
     {
         var root = Root(out var repository);
         var init = new ProcessStartInfo("git") { WorkingDirectory = repository, UseShellExecute = false };
@@ -265,7 +277,7 @@ public sealed class ImplementationStageTests
             string[]? admittedRefs = null;
             var replies = ReplyToModelAsync(listener, 5, deadline.Token, (index, payload) =>
             {
-                if (index != 3) return ModelReply(" ");
+                if (index != 3) return ModelReply(noDiff ? "DONE" : " ");
                 using var document = JsonDocument.Parse(payload);
                 var body = document.RootElement;
                 Assert.True(!body.TryGetProperty("tools", out var tools) ||
@@ -282,10 +294,21 @@ public sealed class ImplementationStageTests
                 admittedRefs = evidence.RootElement.GetProperty("EvidenceRefs").EnumerateArray()
                     .Select(reference => reference.GetString()!).ToArray();
                 Assert.Equal(3, admittedRefs.Length);
+                if (noDiff)
+                {
+                    Assert.Equal(ImplementationOutcome.NoAttributableChange,
+                        evidence.RootElement.GetProperty("FailureCategory").GetString());
+                    Assert.All(evidence.RootElement.GetProperty("Observations").EnumerateArray(), observation =>
+                    {
+                        Assert.Equal(0, observation.GetProperty("InputTokens").GetInt32());
+                        Assert.Equal(0, observation.GetProperty("OutputTokens").GetInt32());
+                    });
+                }
                 if (analyticalOutcome == "empty") return ModelReply(" ");
                 return ModelReply(JsonSerializer.Serialize(new
                 {
-                    statement = "Test whether a revised prompt reduces empty responses.",
+                    statement = noDiff ? "Test whether a revised prompt produces attributable changes."
+                        : "Test whether a revised prompt reduces empty responses.",
                     evidenceRefs = analyticalOutcome == "forged" ? new[] { "trace:unobserved" } : admittedRefs
                 }));
             });
@@ -296,7 +319,10 @@ public sealed class ImplementationStageTests
                 var result = await new RealModelImplementationRunner(root, endpoint, "fixture-key")
                     .RunAsync(request, deadline.Token);
                 Assert.False(result.Succeeded);
-                Assert.StartsWith("implementation-agent-failed:", result.FailureCategory);
+                if (noDiff)
+                    Assert.Equal(ImplementationOutcome.NoAttributableChange, result.FailureCategory);
+                else
+                    Assert.StartsWith("implementation-agent-failed:", result.FailureCategory);
                 failure ??= result.FailureCategory;
                 Assert.Equal(failure, result.FailureCategory);
                 if (i < 2)
@@ -311,8 +337,20 @@ public sealed class ImplementationStageTests
 
             var traces = await new LocalAgentSessionTraceStore(Path.Combine(root.Root, "telemetry"))
                 .QueryAsync(new WorkItemId(request.WorkItemId), deadline.Token);
-            Assert.Equal(4, traces.Count);
+            Assert.Equal(noDiff ? 8 : 4, traces.Count);
+            Assert.Equal(4, traces.Select(trace => trace.SessionId).Distinct().Count());
+            Assert.Equal(28, traces.Sum(trace => trace.InputTokens));
+            Assert.Equal(12, traces.Sum(trace => trace.OutputTokens));
             Assert.All(traces, trace => Assert.StartsWith("session-impl-attempt-", trace.SessionId.Value));
+            if (noDiff)
+            {
+                Assert.All(traces.GroupBy(trace => trace.SessionId), session =>
+                {
+                    Assert.Single(session.Where(trace => trace.Outcome == "Completed" && trace.FailureCategory is null));
+                    Assert.Single(session.Where(trace => trace.Outcome == "Failed" &&
+                        trace.FailureCategory == ImplementationOutcome.NoAttributableChange));
+                });
+            }
             Assert.NotNull(admittedRefs);
             Assert.All(admittedRefs!, reference =>
                 Assert.Contains(traces, trace => "trace:" + trace.SessionId.Value == reference));
