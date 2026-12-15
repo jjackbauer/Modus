@@ -281,6 +281,29 @@ public sealed class ImplementationStageTests
         finally { directory.Delete(recursive: true); }
     }
 
+    [Fact]
+    public void CargoFailure_GivenWindowsNativeLinkerFailure_PreservesStableRepairEvidence()
+    {
+        const string stderr =
+            "error: linking with `link.exe` failed: exit code: 1181\r\n"
+            + "  = note: LINK : fatal error LNK1181: cannot open input file 'sqlite3.lib'\r\n";
+        var result = new BoundedExecutionResult(
+            Completed: false,
+            ExitCode: 101,
+            StandardOutput: string.Empty,
+            StandardError: stderr,
+            Elapsed: TimeSpan.FromSeconds(1),
+            TerminatedByWallTime: false,
+            TerminatedByMemoryLimit: false,
+            IsolationApplied: true);
+
+        var summary = RealModelImplementationRunner.CargoFailure("locked build/test", result);
+
+        Assert.Contains("linker=LNK1181", summary, StringComparison.Ordinal);
+        Assert.Contains("missingLibraries=sqlite3.lib", summary, StringComparison.Ordinal);
+        Assert.DoesNotContain("cannot open input file", summary, StringComparison.Ordinal);
+    }
+
     [Theory]
     [InlineData("publish")]
     [InlineData("run")]
