@@ -239,9 +239,10 @@ public sealed class ImplementationStageTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task RealRunner_GivenObservedFailureCohort_ReflectsOnceWithoutChangingProductiveOutcome(bool forged)
+    [InlineData("valid")]
+    [InlineData("forged")]
+    [InlineData("empty")]
+    public async Task RealRunner_GivenObservedFailureCohort_ReflectsOnceWithoutChangingProductiveOutcome(string analyticalOutcome)
     {
         var root = Root(out var repository);
         var init = new ProcessStartInfo("git") { WorkingDirectory = repository, UseShellExecute = false };
@@ -281,10 +282,11 @@ public sealed class ImplementationStageTests
                 admittedRefs = evidence.RootElement.GetProperty("EvidenceRefs").EnumerateArray()
                     .Select(reference => reference.GetString()!).ToArray();
                 Assert.Equal(3, admittedRefs.Length);
+                if (analyticalOutcome == "empty") return ModelReply(" ");
                 return ModelReply(JsonSerializer.Serialize(new
                 {
                     statement = "Test whether a revised prompt reduces empty responses.",
-                    evidenceRefs = forged ? new[] { "trace:unobserved" } : admittedRefs
+                    evidenceRefs = analyticalOutcome == "forged" ? new[] { "trace:unobserved" } : admittedRefs
                 }));
             });
 
@@ -298,7 +300,12 @@ public sealed class ImplementationStageTests
                 failure ??= result.FailureCategory;
                 Assert.Equal(failure, result.FailureCategory);
                 if (i < 2)
+                {
                     Assert.Empty(Directory.GetFiles(Path.Combine(root.Root, "reflection", "attempts"), "*.json"));
+                    var prematureTraces = await new LocalAgentSessionTraceStore(Path.Combine(root.Root, "reflection", "telemetry"))
+                        .QueryAsync(new WorkItemId(request.WorkItemId), deadline.Token);
+                    Assert.Empty(prematureTraces);
+                }
             }
             await replies;
 
@@ -319,16 +326,43 @@ public sealed class ImplementationStageTests
             Assert.NotNull(attempt!.CompletedAtUtc);
             var hypothesis = await new DurableHypothesisLedger(Path.Combine(root.Root, "reflection", "hypotheses"))
                 .GetAsync(id, deadline.Token);
-            if (forged)
+            // The analytical dispatch is an observed cost even when its hypothesis is refused.
+            // Its identity links to the journal but its observation never enters the source cohort.
+            var analyticalPath = Path.Combine(root.Root, "reflection", "telemetry");
+            var analyticalTrace = Assert.Single(await new LocalAgentSessionTraceStore(analyticalPath)
+                .QueryAsync(new WorkItemId(request.WorkItemId), deadline.Token));
+            Assert.Equal(id, "reflection:" + analyticalTrace.SessionId.Value);
+            Assert.StartsWith("session-reflection-", analyticalTrace.SessionId.Value);
+            Assert.Equal(7, analyticalTrace.InputTokens);
+            Assert.Equal(3, analyticalTrace.OutputTokens);
+            Assert.Empty(analyticalTrace.ToolNames);
+            Assert.DoesNotContain(traces, trace => trace.SessionId.Equals(analyticalTrace.SessionId));
+            var persistedTrace = await File.ReadAllTextAsync(Path.Combine(analyticalPath, "session-traces.jsonl"), deadline.Token);
+            Assert.DoesNotContain("Test whether a revised prompt", persistedTrace, StringComparison.Ordinal);
+            Assert.DoesNotContain("trace:unobserved", persistedTrace, StringComparison.Ordinal);
+
+            if (analyticalOutcome == "empty")
             {
-                Assert.Equal("invalid-reflection-output", attempt.FailureCategory);
+                Assert.Equal("Failed", analyticalTrace.Outcome);
+                Assert.StartsWith("empty-model-content:", analyticalTrace.FailureCategory);
+                Assert.Equal(analyticalTrace.FailureCategory, attempt.FailureCategory);
                 Assert.Null(hypothesis);
             }
             else
             {
-                Assert.NotNull(hypothesis);
-                Assert.Equal(hypothesis!.ContentDigest, attempt.HypothesisDigest);
-                Assert.Equal(admittedRefs!, hypothesis.EvidenceRefs.ToArray());
+                Assert.Equal("Completed", analyticalTrace.Outcome);
+                Assert.Null(analyticalTrace.FailureCategory);
+                if (analyticalOutcome == "forged")
+                {
+                    Assert.Equal("invalid-reflection-output", attempt.FailureCategory);
+                    Assert.Null(hypothesis);
+                }
+                else
+                {
+                    Assert.NotNull(hypothesis);
+                    Assert.Equal(hypothesis!.ContentDigest, attempt.HypothesisDigest);
+                    Assert.Equal(admittedRefs!, hypothesis.EvidenceRefs.ToArray());
+                }
             }
         }
         finally

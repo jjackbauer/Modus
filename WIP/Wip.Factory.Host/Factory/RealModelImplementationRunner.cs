@@ -185,12 +185,13 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
                     SessionState.Editing, RepositoryPath: request.RepositoryPath, WorktreePath: string.Empty,
                     UpdatedAtUtc: DateTimeOffset.UtcNow), cancellationToken).ConfigureAwait(false);
 
-                // Analysis uses the same authorized profile/runtime but has no offered tools and
-                // does not feed its own results back into the productive failure cohort.
+                // Analysis uses the same authorized runtime but has no offered tools. Persist
+                // its returned usage separately so it cannot become a productive failure sample.
+                var reflectionRoot = Path.Combine(_root.Root, "reflection");
+                var analyticalTraces = new LocalAgentSessionTraceStore(Path.Combine(reflectionRoot, "telemetry"));
                 var analyticalDispatcher = new FactoryAgentDispatcher(
                     registry, FactoryRolePack.Definitions, catalog, new AgentProfilePermissionResolver(),
-                    port, scopeFactory, builder);
-                var reflectionRoot = Path.Combine(_root.Root, "reflection");
+                    port, scopeFactory, builder, analyticalTraces);
                 var cycle = new EvidenceBoundReflectionCycle(
                     new EvidenceBoundReflectionAdmission(traces,
                         new DurableAgentReflectionPolicy(Path.Combine(reflectionRoot, "budget"))),
