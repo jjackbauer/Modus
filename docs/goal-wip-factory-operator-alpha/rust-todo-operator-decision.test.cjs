@@ -61,6 +61,10 @@ const review = {
   ]
 };
 assert.equal(repairReview(review), true);
+const wgpuReview = structuredClone(review);
+wgpuReview.evidence[1].detail = wgpuReview.evidence[1].detail.replace(
+  'opengl-2-unavailable', 'wgpu-adapter-unavailable');
+assert.equal(repairReview(wgpuReview), true);
 for (const mutate of [
   value => { value.evidence[1].detail = value.evidence[1].detail.replace('opengl-2-unavailable', 'unknown'); },
   value => { value.evidence[3].outcome = 'failed'; },
