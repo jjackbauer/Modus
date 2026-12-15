@@ -197,7 +197,7 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
                     Task = workDispatch.Task + "\nThis is a repair of the existing worktree. "
                         + "Do not replace tests or explore target/.\n" + prior
                         + (focus ? "\nThe last attempt only inspected. Use the supplied compiler excerpts to apply exact edits now, then test. "
-                            + "No further reads are available in this attempt." : "")
+                            + "Use a short read-file at the affected line if context is missing or a patch fails. Never repeat a rejected patch without refreshing context." : "")
                 };
             }
         }
@@ -482,7 +482,7 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
     internal static RunCommandTool CreateCommandTool(bool rustDesktop) => rustDesktop ? RunCommandTool.ForCargo() : new();
 
     internal static ToolDefinition[] FocusedRustRepairTools() =>
-        ToolDefinitions(true).Where(t => t.IsEdit || t.IsVerification).ToArray();
+        ToolDefinitions(true).Where(t => t.Name == ReadFileId.Value || t.Name == ApplyPatchId.Value || t.IsVerification).ToArray();
 
     private static ToolDefinition[] ToolDefinitions(bool rustDesktop)
     {

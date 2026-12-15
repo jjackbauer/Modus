@@ -214,7 +214,12 @@ function verifyDispatch(manifest) {
         /; check=101; reason=verification-not-ready$/.test(lastObservation.summary);
       const unresolved=compilerFailure && fault.category==='implementation-agent-failed:verification-not-ready' &&
         lastObservation?.outcome==='Failed' && !fault.observations.some(o=>/; check=0(?:;|$)/.test(o.summary));
-      if(!((fault.category==='validation-failed' && compilerFailure) || failedCheck || unresolved) ||
+      // A patch conflict is recoverable only with compiler evidence for this dispatch.
+      // Leave all other tool failures (including policy refusals) stopped for inspection.
+      const patchConflict=compilerFailure && fault.category==='implementation-agent-failed:ToolFailureLimitReached' &&
+        lastObservation?.outcome==='Failed' && lastObservation.failureCategory==='ToolFailureLimitReached' &&
+        /; toolErrors=3(?:; factory\.tool\.apply-patch=patch-context-not-found){3}(?:; check=[^;]+)*; check=101$/.test(lastObservation.summary);
+      if(!((fault.category==='validation-failed' && compilerFailure) || failedCheck || unresolved || patchConflict) ||
           !fault.remaining || Date.now()>=deadline)break;
       await retry.click();
       const receipt=page.locator('#retry-result');
