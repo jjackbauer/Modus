@@ -258,7 +258,10 @@ public static class FactoryOperatorUi
         };
         for(const kind of ['contract','review']){
           byId('show-'+kind).onclick=async()=>{
-            try{show('evidence',(await api('/api/'+kind+'/'+encodeURIComponent(byId('work-item').value))).data)}
+            try{
+              show('evidence',{loading:true,kind});
+              show('evidence',(await api('/api/'+kind+'/'+encodeURIComponent(byId('work-item').value))).data)
+            }
             catch(error){byId('evidence').textContent=String(error)}
           };
           byId('approve-'+kind).onclick=async()=>{
