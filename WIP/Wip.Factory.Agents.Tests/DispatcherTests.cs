@@ -920,6 +920,41 @@ public sealed class DispatcherTests : IDisposable
             Assert.Contains("invalid JSON", wire.LastRequest, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task Executor_GivenLargeToolHistory_BoundsReplayWithoutLosingTaskOrLatestObservation()
+    {
+        // Request projection test. The transport only supplies malformed input and cannot complete the task.
+        using var wire = new MalformedBatch();
+        using var client = new HttpClient(wire);
+        var model = new DeepSeekChatModel(client,
+            new DeepSeekModelProviderOptions(new Uri("https://example.invalid/"), "unused", TimeSpan.FromSeconds(5)));
+        var first = new ToolCall("old", "tool.repo-read", JsonSerializer.SerializeToElement(new { path = "first.txt" }));
+        var last = new ToolCall("recent", "tool.repo-read", JsonSerializer.SerializeToElement(new { path = "last.txt" }));
+        var history = new[]
+        {
+            ChatMessage.Assistant("", [first]), ChatMessage.Tool("old", new string('x', 22000)),
+            ChatMessage.Assistant("", [last]), ChatMessage.Tool("recent", "latest-observation")
+        };
+        var request = new AgentExecutionRequest(Session, "keep-task", "deepseek-chat", systemPrompt: "keep-system",
+            tools: [OfferedRead()], initialMessages: history, options: new AgentLoopOptions
+            {
+                EnforceToolAllowlist = true, MaxSteps = 1, MaxTotalTokens = 120000
+            });
+        var result = await new AgentExecutor(model, new CountingToolInvoker()).ExecuteAsync(request,
+            new CapabilityContext(Session, WorktreePath: string.Empty), CancellationToken.None);
+
+        Assert.False(result.Succeeded);
+        Assert.Equal(1, wire.Calls);
+        Assert.Contains("keep-system", wire.LastRequest, StringComparison.Ordinal);
+        Assert.Contains("keep-task", wire.LastRequest, StringComparison.Ordinal);
+        Assert.Contains("latest-observation", wire.LastRequest, StringComparison.Ordinal);
+        Assert.Contains("first.txt", wire.LastRequest, StringComparison.Ordinal);
+        Assert.True(wire.LastRequest.Length < 8000, $"Replayed {wire.LastRequest.Length} characters.");
+        Assert.Equal(22000, history[1].Content.Length);
+        Assert.Equal(11, result.Usage?.InputTokens);
+        Assert.Equal(7, result.Usage?.OutputTokens);
+    }
+
     private sealed class CountingToolInvoker : IToolInvoker
     {
         public List<string> Names { get; } = [];

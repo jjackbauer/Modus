@@ -17,6 +17,20 @@ public sealed class ToolGatewayTests
     }
 
     [Fact]
+    public async Task ToolGateway_GivenRecursiveRustGlob_FindsNestedFilesWithinWorkspace()
+    {
+        var (root, context) = Worktree();
+        Directory.CreateDirectory(Path.Combine(root, "src", "views"));
+        await File.WriteAllTextAsync(Path.Combine(root, "src", "views", "sample.rs"), "needle");
+        await File.WriteAllTextAsync(Path.Combine(root, "other.rs"), "needle");
+        var search = new SearchTextTool();
+        var result = await search.ExecuteAsync(new SearchTextRequest("needle", "src/**/*.rs"), context, CancellationToken.None);
+        Assert.Equal("src/views/sample.rs:1: needle", Assert.Single(result.Matches));
+        var all = await search.ExecuteAsync(new SearchTextRequest("needle", "**/*.rs"), context, CancellationToken.None);
+        Assert.Equal(2, all.Matches.Count);
+    }
+
+    [Fact]
     public async Task ToolGateway_GivenLongRustFile_CanReadBeyondFirstObservation()
     {
         var (root, context) = Worktree();
