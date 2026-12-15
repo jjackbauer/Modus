@@ -186,6 +186,7 @@ function verifyDispatch(manifest) {
     const deadline=Date.now()+16*60*1000;
     let output,visible;
     const seenFailures=new Set();
+    let reviewedRepairDigest=null;
     for(let attempt=0;;attempt++){
       const label=attempt?'implementation-retry-'+attempt:'implementation';
       let last='',finished=false;
@@ -226,6 +227,7 @@ function verifyDispatch(manifest) {
         if(visible[1]==='NeedsRework' && repairMissingCargoRequirements(rejected) && Date.now()<deadline){
           assert.ok(!seenFailures.has(rejected.evidenceDigest));
           seenFailures.add(rejected.evidenceDigest);
+          reviewedRepairDigest=rejected.evidenceDigest;
           console.log('UI resuming reviewed Cargo repair',rejected.headSha,rejected.evidenceDigest);
           stage='rust-implementation';
           continue;
@@ -261,12 +263,16 @@ function verifyDispatch(manifest) {
       const patchConflict=compilerFailure && fault.category==='implementation-agent-failed:ToolFailureLimitReached' &&
         lastObservation?.outcome==='Failed' && lastObservation.failureCategory==='ToolFailureLimitReached' &&
         /; toolErrors=3(?:; factory\.tool\.apply-patch=patch-context-not-found){3}(?:; check=[^;]+)*; check=101$/.test(lastObservation.summary);
+      const closedAfterCompilerFailure=fault.observations.some(o=>o.outcome==='Failed' && o.failureCategory==='Failed' &&
+        /; check=101(?:;|$)/.test(o.summary) && /; reason=verification-not-ready$/.test(o.summary)) &&
+        !fault.observations.some(o=>/; check=0(?:;|$)/.test(o.summary));
+      const closedAfterReviewedRuntimeFailure=reviewedRepairDigest &&
+        fault.observations.length>0 && fault.observations.every(o=>o.outcome==='Failed' &&
+          o.failureCategory==='ToolFailureLimitReached' && /; reason=closed-inspections$/.test(o.summary));
       const closedInspection=fault.category==='implementation-agent-failed:ToolFailureLimitReached' &&
         lastObservation?.outcome==='Failed' && lastObservation.failureCategory==='ToolFailureLimitReached' &&
         /; reason=closed-inspections$/.test(lastObservation.summary) &&
-        fault.observations.some(o=>o.outcome==='Failed' && o.failureCategory==='Failed' &&
-          /; check=101(?:;|$)/.test(o.summary) && /; reason=verification-not-ready$/.test(o.summary)) &&
-        !fault.observations.some(o=>/; check=0(?:;|$)/.test(o.summary));
+        (closedAfterCompilerFailure || closedAfterReviewedRuntimeFailure);
       if(!((fault.category==='validation-failed' && (compilerFailure || noTests)) || failedCheck || unresolved || patchConflict || closedInspection) ||
           !fault.remaining || Date.now()>=deadline)break;
       await retry.click();
