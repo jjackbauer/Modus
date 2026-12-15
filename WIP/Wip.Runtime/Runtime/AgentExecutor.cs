@@ -66,7 +66,7 @@ public sealed class AgentExecutor : IAgentExecutor, IStreamingAgentExecutor
                     IReadOnlyList<ChatMessage> outbound = messages;
                     if (options.EnforceToolAllowlist && options.MaxTotalTokens is int limit && limit > 0)
                     {
-                        outbound = ProjectToolHistory(messages, steps, offeredTools, out var inspections, out var verified);
+                        outbound = ProjectToolHistory(messages, steps, offeredTools, out var repeatedInspection, out var verified);
                         long remaining = limit - (long)totalInputTokens - totalOutputTokens;
                         verificationTurn = options.ReserveVerificationTurn && offeredTools.Length > 0 && remaining * 4 <= limit;
                         if (verificationTurn)
@@ -76,10 +76,10 @@ public sealed class AgentExecutor : IAgentExecutor, IStreamingAgentExecutor
                                 + "and ready for independent build and verification, reply exactly READY_FOR_VERIFICATION. "
                                 + "This does not claim checks passed. If work is missing, reply INCOMPLETE and describe the gap.")];
                         }
-                        else if (options.ReserveVerificationTurn && inspections >= 2 && offeredTools.Any(t => t.IsEdit))
+                        else if (options.ReserveVerificationTurn && repeatedInspection && offeredTools.Any(t => t.IsEdit))
                         {
-                            // Two inspection batches can include many reads. Require a decision, not
-                            // another identical check. A correction restores the original tool set.
+                            // A repeated inspection batch requires a decision. Reading another range
+                            // is progress, and a correction restores the original tool set.
                             turnTools = offeredTools.Where(t => t.IsEdit || (!verified && t.IsVerification)).ToArray();
                             outbound = [.. outbound, ChatMessage.User(verified
                                 ? "Inspection limit reached for this revision. Apply the needed fixes using exact edits now. "
@@ -227,9 +227,10 @@ public sealed class AgentExecutor : IAgentExecutor, IStreamingAgentExecutor
     // Only project the outbound context. Original messages, execution evidence and usage
     // accounting stay intact. Never split a provider call batch from its matching results.
     private static IReadOnlyList<ChatMessage> ProjectToolHistory(List<ChatMessage> messages, List<AgentStep> steps, ToolDefinition[] tools,
-        out int inspections, out bool verified)
+        out bool repeatedInspection, out bool verified)
     {
-        inspections = 0;
+        repeatedInspection = false;
+        var inspected = new HashSet<(string Tool, string Arguments)>();
         verified = false;
         const int replayCharacters = 6000;
         var batches = new List<(int Start, int Count, long Size)>();
@@ -249,11 +250,17 @@ public sealed class AgentExecutor : IAgentExecutor, IStreamingAgentExecutor
                 size += (long)reply.Content.Length + calls[index].Arguments.GetRawText().Length;
             }
             if (index != calls.Count) continue;
-            inspections++;
+            repeatedInspection = inspected.Count > 0;
             foreach (var call in calls)
             {
                 var tool = Array.Find(tools, t => t.Name == call.Name);
-                if (tool is { IsEdit: true } or { IsVerification: true }) inspections = 0;
+                if (tool is { IsEdit: true } or { IsVerification: true })
+                {
+                    inspected.Clear();
+                    repeatedInspection = false;
+                }
+                else if (inspected.Add((call.Name, call.Arguments.GetRawText())))
+                    repeatedInspection = false;
                 if (tool?.IsEdit == true) lastVerification = -1;
                 if (tool?.IsVerification == true) lastVerification = i;
             }

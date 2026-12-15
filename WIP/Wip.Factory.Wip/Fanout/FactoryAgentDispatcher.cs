@@ -260,6 +260,8 @@ public sealed class FactoryAgentDispatcher
                 }
                 summary += "; check=" + status;
             }
+            if (result.Error == "Tool failure limit reached on closed inspections.")
+                summary += "; reason=closed-inspections";
             if (observed.FailureReason is { } reason) summary += "; reason=" + reason;
             await _traces.AppendAsync(new AgentSessionTrace(dispatch.SessionId, dispatch.WorkItemId,
                 dispatch.AgentDefinitionId, profile.Version, new ModelId(request.ModelId),
