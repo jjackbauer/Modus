@@ -21,10 +21,24 @@ internal static class DesktopContractRunner
             var digest = root.GetProperty("stderrSha256").GetString();
             if (digest is null || !System.Text.RegularExpressions.Regex.IsMatch(digest, @"\A[0-9a-f]{64}\z"))
                 return "desktop-driver-failed:evidence=" + evidence;
-            return $"desktop-driver-failed:candidate-exit={code};stderr=sha256:{digest};evidence={evidence}";
+
+            var suffix = Path.GetFileNameWithoutExtension(record)["candidate-exit-".Length..];
+            var stderrPath = Path.Combine(evidence, $"candidate-stderr-{suffix}.log");
+            if (!File.Exists(stderrPath)) return "desktop-driver-failed:evidence=" + evidence;
+            var stderrBytes = File.ReadAllBytes(stderrPath);
+            var observedDigest = Convert.ToHexString(SHA256.HashData(stderrBytes)).ToLowerInvariant();
+            if (!StringComparer.Ordinal.Equals(observedDigest, digest))
+                return "desktop-driver-failed:evidence=" + evidence;
+
+            const string openGlFailure = "Error: OpenGL(PainterError(\"egui_glow requires opengl 2.0+. \"))";
+            var stderr = System.Text.Encoding.UTF8.GetString(stderrBytes);
+            var cause = stderr is openGlFailure or openGlFailure + "\n" or openGlFailure + "\r\n"
+                ? ";cause=opengl-2-unavailable"
+                : string.Empty;
+            return $"desktop-driver-failed:candidate-exit={code};stderr=sha256:{digest}{cause};evidence={evidence}";
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
-            or JsonException or InvalidOperationException or KeyNotFoundException)
+            or JsonException or InvalidOperationException or KeyNotFoundException or ArgumentOutOfRangeException)
         {
             return "desktop-driver-failed:evidence=" + evidence;
         }
