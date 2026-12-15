@@ -64,11 +64,29 @@ public sealed class DurableHypothesisLedger
         return await ReadAsync(PathFor(hypothesisId), hypothesisId, cancellationToken).ConfigureAwait(false);
     }
 
+    /// <summary>Return a verified immutable snapshot of publications, including historical records.
+    /// A publication alone does not establish a completed reflection or a verified conjecture.</summary>
+    public async ValueTask<IReadOnlyList<HypothesisArtifact>> ListPublishedAsync(
+        CancellationToken cancellationToken = default)
+    {
+        using var lease = await CrossProcessFileLock.AcquireAsync(_lockPath, cancellationToken: cancellationToken)
+            .ConfigureAwait(false);
+        var publications = new List<HypothesisArtifact>();
+        foreach (var path in Directory.EnumerateFiles(_root, "*.json").OrderBy(path => path, StringComparer.Ordinal))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var artifact = await ReadAsync(path, null, cancellationToken).ConfigureAwait(false)
+                ?? throw new InvalidDataException("Hypothesis disappeared during enumeration.");
+            publications.Add(artifact);
+        }
+        return publications.AsReadOnly();
+    }
+
     private string PathFor(string id)
         => Path.Combine(_root, Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(id))).ToLowerInvariant() + ".json");
 
-    private static async ValueTask<HypothesisArtifact?> ReadAsync(
-        string path, string expectedId, CancellationToken cancellationToken)
+    private async ValueTask<HypothesisArtifact?> ReadAsync(
+        string path, string? expectedId, CancellationToken cancellationToken)
     {
         byte[] bytes;
         try
@@ -83,7 +101,9 @@ public sealed class DurableHypothesisLedger
         try
         {
             var stored = JsonSerializer.Deserialize<HypothesisArtifact>(bytes);
-            if (stored is null || !string.Equals(stored.HypothesisId, expectedId, StringComparison.Ordinal))
+            if (stored is null || string.IsNullOrWhiteSpace(stored.HypothesisId) ||
+                (expectedId is not null && !string.Equals(stored.HypothesisId, expectedId, StringComparison.Ordinal)) ||
+                !string.Equals(path, PathFor(stored.HypothesisId), StringComparison.Ordinal))
                 throw new InvalidDataException("Stored hypothesis identity does not match its ledger key.");
             var verified = HypothesisLedger.CreateArtifact(stored.HypothesisId, stored.Statement,
                 stored.EvidenceRefs, stored.PublishedAtUtc);

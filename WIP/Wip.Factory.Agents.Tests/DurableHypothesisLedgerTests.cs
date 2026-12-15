@@ -74,6 +74,78 @@ public sealed class DurableHypothesisLedgerTests : IDisposable
         Assert.Null(await Ledger().GetAsync("H-missing"));
     }
 
+    [Fact]
+    public async Task Discover_GivenRestartAndPendingPublication_ReturnsOnlyCompletedBoundHypotheses()
+    {
+        var journalRoot = Path.Combine(_root, "attempts");
+        DurableReflectionAttemptJournal Journal() => new(journalRoot);
+        ReflectionAttemptRecovery Recovery() => new(Ledger(), Journal());
+        const string scope = "{\"EvidenceRefs\":[\"trace:a\"]}";
+        Assert.Empty(await Recovery().ListCompletedHypothesesAsync());
+        Assert.True(await Journal().TryBeginAsync("completed", scope, Now));
+        var complete = await Ledger().PublishAsync("completed", "First", ["trace:a"], Now);
+        await Journal().CompleteAsync("completed", complete.ContentDigest, null, Now);
+        Assert.True(await Journal().TryBeginAsync("pending", scope, Now));
+        var pending = await Ledger().PublishAsync("pending", "Second", ["trace:a"], Now);
+        Assert.True(await Journal().TryBeginAsync("unknown", scope, Now));
+        Assert.True(await Journal().TryBeginAsync("failed", scope, Now));
+        await Journal().CompleteAsync("failed", null, "failed", Now);
+
+        var snapshot = await Recovery().ListCompletedHypothesesAsync();
+        Assert.Equal(complete.ContentDigest, Assert.Single(snapshot).ContentDigest);
+        Assert.Null((await Journal().GetAsync("pending"))!.CompletedAtUtc);
+        Assert.Null((await Journal().GetAsync("unknown"))!.CompletedAtUtc);
+        Assert.Throws<NotSupportedException>(() => ((IList<HypothesisArtifact>)snapshot).Clear());
+        await Recovery().ReconcilePendingAsync();
+        var recovered = await Recovery().ListCompletedHypothesesAsync();
+        Assert.Equal(2, recovered.Count);
+        Assert.Contains(recovered, item => item.ContentDigest == pending.ContentDigest);
+        Assert.Equal(complete.ContentDigest, Assert.Single(snapshot).ContentDigest);
+        Assert.Null((await Journal().GetAsync("unknown"))!.CompletedAtUtc);
+    }
+
+    [Theory]
+    [InlineData("orphan")]
+    [InlineData("failed")]
+    [InlineData("different-refs")]
+    [InlineData("different-digest")]
+    public async Task Discover_GivenConflictingPublication_RefusesSnapshotWithoutRepair(string conflict)
+    {
+        var journal = new DurableReflectionAttemptJournal(Path.Combine(_root, "attempts"));
+        var artifact = await Ledger().PublishAsync("H", "Investigate", ["trace:a"], Now);
+        if (conflict != "orphan")
+        {
+            var scope = conflict == "different-refs"
+                ? "{\"EvidenceRefs\":[\"trace:b\"]}"
+                : "{\"EvidenceRefs\":[\"trace:a\"]}";
+            Assert.True(await journal.TryBeginAsync("H", scope, Now));
+            if (conflict == "failed")
+                await journal.CompleteAsync("H", null, "failed", Now);
+            if (conflict == "different-digest")
+                await journal.CompleteAsync("H", "sha256:other", null, Now);
+        }
+        var before = await journal.GetAsync("H");
+        await Assert.ThrowsAsync<InvalidDataException>(async () =>
+            { await new ReflectionAttemptRecovery(Ledger(), journal).ListCompletedHypothesesAsync(); });
+        Assert.Equal(before, await journal.GetAsync("H"));
+        Assert.Equal(artifact.ContentDigest, (await Ledger().GetAsync("H"))!.ContentDigest);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ListPublished_GivenMisplacedOrModifiedRecord_FailsClosed(bool misplaced)
+    {
+        await Ledger().PublishAsync("H-a", "Original", ["trace:a"], Now);
+        var path = Assert.Single(Directory.EnumerateFiles(_root, "*.json"));
+        if (misplaced)
+            File.Copy(path, Path.Combine(_root, "misplaced.json"));
+        else
+            await File.WriteAllTextAsync(path, (await File.ReadAllTextAsync(path))
+                .Replace("Original", "Modified", StringComparison.Ordinal));
+        await Assert.ThrowsAsync<InvalidDataException>(async () => { await Ledger().ListPublishedAsync(); });
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true);

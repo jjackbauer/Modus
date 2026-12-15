@@ -2,7 +2,7 @@
 
 Baseline for this branch: d35bff73, with historical 280 cases / 79 of 80 named requirements. Original blind pair failed and is spent; the known-input rerun cannot close independent PA-01/02.
 
-## Executed increments (1–25 regression-tested at 80984313; increment 26 pending CI)
+## Executed increments (1–30 regression-tested at 100036ca; increment 31 pending CI)
 1. Unconditional mandatory gates; immutable evidence references and profile identity/digest checks.
 2. Profile registry: reuse existing cross-process lock, atomic same-directory writes, one profile per definition version, idempotent promotion preserving rollback target.
 3. Remove unsupported confidence intervals derived from aggregate latency. Aggregate comparisons are descriptive only. Preserve the named test but report unavailable intervals honestly.
@@ -241,3 +241,12 @@ At e11ec5d1 all five suites passed: 381/381 (core 21, agents 156, host 185, work
 ## Increment 30 — require positive, well-formed failure observations for admission
 
 The persisted trace contract allows an outcome and a failure category independently; the existing generic telemetry fixture even stores Completed rows with a non-null failure category. The reflection admission filter previously checked category alone, allowing non-failed or unknown outcomes to manufacture distinct failure samples. It also selected negative token counters without validation. Require the canonical Failed outcome and nonnegative incremental usage before grouping by session and selecting the earliest eligible row. Do not rewrite or delete historical rows, change the generic descriptive failure-cluster API, or reject a genuine host failure merely because its model dispatch completed earlier. Two additional local-ledger regression cases verify that contradictory/unknown outcomes and invalid counters do not satisfy admission, that genuine later observations remain admissible without budget exhaustion, that a preceding invalid row is not selected, and that original evidence remains intact. This is eligibility validation, not authentication of telemetry, proof of independence or complete session cost. Existing hard gates and admission budget are unchanged; no live-model claim. CI pending.
+
+
+## CI investigation — run 49471820675 (2026-12-15 UTC)
+
+At 100036ca the factory-gates job 152293798146 succeeded. The measured report records 383/383 (core 21, agents 158, host 185, workspace 14, architecture 5), regression gates passed / acceptance pending, PA-01/02 both not-run. No live-model claim.
+
+## Increment 31 — discover completed evidence-bound hypotheses for subsequent experiments
+
+The operational runner now publishes hypotheses under fresh analytical session identities, but the ledger only allowed lookup by a known identity; after restart there is no discovery seam for a subsequent experiment owner. Add a verified publication snapshot under the existing hypothesis lease, validating both the content digest and filename-to-identity binding. Release that lease before reading the attempt journal. Expose a read-only discovery method on the existing recovery component that returns only completed publications with matching terminal digest and exact ordered admitted evidence refs. Pending publications remain pending until the existing recovery operation; orphan, failed or conflicting attempts refuse the snapshot. Seven local-ledger regression cases cover restart, unknown and failed attempts without publications, pending publication reconciliation, immutable snapshots, four inconsistent bindings, and misplaced or modified stored records. The method discovers conjectures, not verified improvements, experiment authorization, or acceptance; it does not schedule or freeze a protocol or activate a profile. It scans published records only, so a completed journal entry whose publication disappeared is not discovered by this API; explicit reconciliation still checks such a known identity. Reads across ledgers are not atomic; new publications may wait for a later snapshot. No model call, gate change, or independent PA evidence. CI pending.

@@ -64,6 +64,28 @@ public sealed class ReflectionAttemptRecovery
         return results.AsReadOnly();
     }
 
+    /// <summary>Discover completed, evidence-bound publications for subsequent investigation.
+    /// Read-only: pending publications await reconciliation. No experiment, promotion or independent
+    /// acceptance is implied. Separate ledger reads are not a cross-ledger transaction.</summary>
+    public async ValueTask<IReadOnlyList<HypothesisArtifact>> ListCompletedHypothesesAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var publications = await _hypotheses.ListPublishedAsync(cancellationToken).ConfigureAwait(false);
+        var completed = new List<HypothesisArtifact>(publications.Count);
+        foreach (var hypothesis in publications)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var attempt = await _attempts.GetAsync(hypothesis.HypothesisId, cancellationToken).ConfigureAwait(false);
+            if (attempt is null || attempt.FailureCategory is not null ||
+                !MatchesRecordedEvidence(attempt, hypothesis) ||
+                (attempt.CompletedAtUtc is not null && attempt.HypothesisDigest != hypothesis.ContentDigest))
+                throw new InvalidDataException("Published hypothesis does not match the reflection attempt.");
+
+            if (attempt.CompletedAtUtc is not null) completed.Add(hypothesis);
+        }
+        return completed.AsReadOnly();
+    }
+
     private static bool MatchesRecordedEvidence(ReflectionAttemptRecord attempt, HypothesisArtifact hypothesis)
     {
         try
