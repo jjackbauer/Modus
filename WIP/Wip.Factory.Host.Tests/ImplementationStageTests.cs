@@ -78,7 +78,13 @@ public sealed class ImplementationStageTests
             Assert.Contains("Cargo.toml", paths, StringComparison.Ordinal);
             Assert.DoesNotContain("target/", paths, StringComparison.Ordinal);
         }
-        finally { directory.Delete(recursive: true); }
+        finally
+        {
+            // Git marks loose objects read-only on Windows. Do not mask the staging error on cleanup.
+            foreach (var file in directory.EnumerateFiles("*", SearchOption.AllDirectories))
+                file.IsReadOnly = false;
+            directory.Delete(recursive: true);
+        }
     }
 
     [Fact]
