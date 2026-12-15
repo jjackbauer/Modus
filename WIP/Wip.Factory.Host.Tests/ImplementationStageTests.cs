@@ -105,7 +105,7 @@ public sealed class ImplementationStageTests
         {
             const string digest = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
             await File.WriteAllTextAsync(Path.Combine(directory.FullName, "candidate-exit-0.json"),
-                $"""{"exitCode":23,"stderrSha256":"{{digest}}"}""");
+                JsonSerializer.Serialize(new { exitCode = 23, stderrSha256 = digest }));
             var detail = DesktopContractRunner.DriverFailure(directory.FullName);
             Assert.Equal($"desktop-driver-failed:candidate-exit=23;stderr=sha256:{digest};evidence={directory.FullName}", detail);
         }
