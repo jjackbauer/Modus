@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Wip.Factory.Adaptation.Improvement;
@@ -103,11 +104,13 @@ public sealed class ImplementationStageTests
         var directory = Directory.CreateTempSubdirectory("factory-desktop-exit-");
         try
         {
-            const string digest = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+            const string stderr = "Error: OpenGL(PainterError(\"egui_glow requires opengl 2.0+. \"))\r\n";
+            await File.WriteAllTextAsync(Path.Combine(directory.FullName, "candidate-stderr-0.log"), stderr);
+            var digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(stderr))).ToLowerInvariant();
             await File.WriteAllTextAsync(Path.Combine(directory.FullName, "candidate-exit-0.json"),
-                JsonSerializer.Serialize(new { exitCode = 23, stderrSha256 = digest }));
+                JsonSerializer.Serialize(new { exitCode = 1, stderrSha256 = digest }));
             var detail = DesktopContractRunner.DriverFailure(directory.FullName);
-            Assert.Equal($"desktop-driver-failed:candidate-exit=23;stderr=sha256:{digest};evidence={directory.FullName}", detail);
+            Assert.Equal($"desktop-driver-failed:candidate-exit=1;stderr=sha256:{digest};cause=opengl-2-unavailable;evidence={directory.FullName}", detail);
         }
         finally
         {
