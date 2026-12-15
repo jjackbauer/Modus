@@ -321,6 +321,9 @@ public sealed class ImplementationStageTests
             Assert.Equal(OperatorEvents.ImplementationRequested, queued.Type);
             Assert.Equal(frozen, queued.Data["contractDigest"]);
             Assert.Equal(failure.Id, queued.CausationId);
+            Assert.Equal((attempt + 1).ToString(System.Globalization.CultureInfo.InvariantCulture),
+                queued.Data["implementationRetryCount"]);
+            Assert.Equal("0", queued.Data.GetValueOrDefault("reworkCount", "0"));
             Assert.Null(Assert.Single(await runtime.StatusAsync()).LastFailure);
             await runtime.RunAsync(16);
             Assert.Equal("InImplementation", Assert.Single(await runtime.StatusAsync()).State);
