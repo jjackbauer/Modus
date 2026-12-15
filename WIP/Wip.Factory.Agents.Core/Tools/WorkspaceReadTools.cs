@@ -96,7 +96,7 @@ public sealed class ListFilesTool : ITool<ListFilesRequest, ListFilesResult>
     }
 }
 
-public sealed record ReadFileRequest(string Path, int MaxCharacters = 20000);
+public sealed record ReadFileRequest(string Path, int MaxCharacters = 20000, int StartLine = 1);
 
 public sealed record ReadFileResult(string Path, string Content, bool Truncated, int TotalCharacters);
 
@@ -110,11 +110,24 @@ public sealed class ReadFileTool : ITool<ReadFileRequest, ReadFileResult>
         var absolute = WorkspacePaths.Resolve(context.WorktreePath!, request.Path);
         var text = await File.ReadAllTextAsync(absolute, cancellationToken).ConfigureAwait(false);
         var limit = Math.Clamp(request.MaxCharacters, 1, 200_000);
-        var truncated = text.Length > limit;
+        ArgumentOutOfRangeException.ThrowIfLessThan(request.StartLine, 1);
+        var start = 0;
+        for (var line = 1; line < request.StartLine; line++)
+        {
+            var newline = text.IndexOf('\n', start);
+            if (newline < 0)
+            {
+                start = text.Length;
+                break;
+            }
+            start = newline + 1;
+        }
+        var length = Math.Min(text.Length - start, limit);
+        var truncated = text.Length - start > length;
 
         return new ReadFileResult(
             WorkspacePaths.Relative(context.WorktreePath!, absolute),
-            truncated ? text[..limit] : text,
+            text.Substring(start, length),
             truncated,
             text.Length);
     }
@@ -137,13 +150,15 @@ public sealed class SearchTextTool : ITool<SearchTextRequest, SearchTextResult>
         }
 
         var root = Path.GetFullPath(context.WorktreePath ?? throw new InvalidOperationException(WorkspacePaths.NoWorktreeCategory));
-        var glob = string.IsNullOrWhiteSpace(request.Glob) ? "*.cs" : request.Glob!;
+        var cargo = File.Exists(Path.Combine(root, "Cargo.toml"));
+        var glob = string.IsNullOrWhiteSpace(request.Glob) ? (cargo ? "*.rs" : "*.cs") : request.Glob!;
         var max = Math.Clamp(request.MaxMatches, 1, 500);
 
         var matches = new List<string>();
         var truncated = false;
 
         foreach (var file in Directory.EnumerateFiles(root, glob, SearchOption.AllDirectories)
+                     .Where(path => !cargo || !WorkspacePaths.Relative(root, path).StartsWith("target/", StringComparison.OrdinalIgnoreCase))
                      .Where(static path => !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
                                            && !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
                      .OrderBy(static path => path, StringComparer.Ordinal))

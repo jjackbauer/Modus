@@ -295,7 +295,9 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
         var instructions = document?.SupportedClassId == SupportedAppClass.RustDesktop
             ? "- Use a root Cargo.toml, Rust source and meaningful automated tests. Ignore target/ in Git.\n"
               + "- The available run_command tool is dotnet-only. Do not invoke it for Rust or substitute a .NET project.\n"
-              + "- Finish writing the native desktop implementation and tests using the workspace tools. Report any unverified builds honestly.\n"
+              + "- Keep files small. Every prior file read and write consumes context again on each turn. Search for specific symbols and read only short ranges with startLine and maxCharacters. Do not re-read unchanged files.\n"
+              + "- For patches use @@ -line,count +line,count @@ with exact line counts and a space before each context line.\n"
+              + "- Stop once source and tests are written. Report any unverified builds honestly.\n"
             : "- The repository may be empty. Create the project (.csproj) and source as needed.\n"
               + "- run_command accepts only: new, restore, build, test, run, publish. Use it to check your work.\n"
               + "- Before you finish, dotnet build must succeed on the project you created.\n"
@@ -328,9 +330,9 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
         [
             Make(ListFilesId.Value, "List files under a worktree-relative directory.",
                 """{"type":"object","properties":{"path":{"type":"string"},"maxEntries":{"type":"integer"}}}"""),
-            Make(ReadFileId.Value, "Read a worktree file.",
-                """{"type":"object","properties":{"path":{"type":"string"},"maxCharacters":{"type":"integer"}},"required":["path"]}"""),
-            Make(SearchTextId.Value, "Search text across worktree files.",
+            Make(ReadFileId.Value, "Read from a 1-based startLine. Use maxCharacters to limit output, usually 2000.",
+                """{"type":"object","properties":{"path":{"type":"string"},"startLine":{"type":"integer","minimum":1},"maxCharacters":{"type":"integer"}},"required":["path"]}"""),
+            Make(SearchTextId.Value, "Search source lines by pattern. Defaults to *.rs for Cargo, *.cs otherwise. Returns path and 1-based line.",
                 """{"type":"object","properties":{"pattern":{"type":"string"},"glob":{"type":"string"},"maxMatches":{"type":"integer"},"regex":{"type":"boolean"}},"required":["pattern"]}"""),
             Make(ApplyPatchId.Value, "Apply a unified diff to an existing file atomically.",
                 """{"type":"object","properties":{"path":{"type":"string"},"unifiedDiff":{"type":"string"}},"required":["path","unifiedDiff"]}"""),
