@@ -19,6 +19,41 @@ namespace Wip.Factory.Host.Tests;
 /// </summary>
 public sealed class ImplementationStageTests
 {
+    [Fact]
+    public async Task BuildCandidate_GivenRootCargoManifest_BuildsAndRunsLockedTestsOnlyForRust()
+    {
+        var directory = Directory.CreateTempSubdirectory("factory-cargo-");
+        try
+        {
+            async Task CargoAsync(params string[] args)
+            {
+                var info = new ProcessStartInfo("cargo") { WorkingDirectory = directory.FullName, UseShellExecute = false };
+                foreach (var arg in args) info.ArgumentList.Add(arg);
+                using var proc = Process.Start(info)!;
+                await proc.WaitForExitAsync();
+                Assert.Equal(0, proc.ExitCode);
+            }
+
+            // Cargo's own empty library template, never a product or delivery input.
+            await CargoAsync("init", "--lib", "--vcs", "none", "--name", "build_probe");
+            await CargoAsync("generate-lockfile");
+            Assert.Null(await RealModelImplementationRunner.BuildCandidateAsync(directory.FullName, false, default));
+            var result = await RealModelImplementationRunner.BuildCandidateAsync(directory.FullName, true, default);
+            Assert.NotNull(result);
+            Assert.True(result.Completed, result.StandardError);
+            Assert.Contains("1 passed", result.StandardOutput, StringComparison.Ordinal);
+            File.Delete(Path.Combine(directory.FullName, "Cargo.lock"));
+            var unlocked = await RealModelImplementationRunner.BuildCandidateAsync(directory.FullName, true, default);
+            Assert.NotNull(unlocked);
+            Assert.False(unlocked.Completed);
+            Assert.False(File.Exists(Path.Combine(directory.FullName, "Cargo.lock")));
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
     private const string Requirement = """
         ---
         title: Book catalog HTTP API

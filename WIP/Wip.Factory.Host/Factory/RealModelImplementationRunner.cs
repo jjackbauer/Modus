@@ -163,6 +163,7 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
             port, scopeFactory, builder, traces);
 
         var (requirement, _) = RequirementDocument.Parse(request.RequirementText);
+        var rustDesktop = requirement?.SupportedClassId == SupportedAppClass.RustDesktop;
         var workDispatch = new FactoryWorkDispatch(
             sessionId,
             new WorkItemId(request.WorkItemId),
@@ -172,7 +173,7 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
             BuildPrompt(request),
             Tools: ToolDefinitions())
         {
-            ReserveVerificationTurn = requirement?.SupportedClassId == SupportedAppClass.RustDesktop
+            ReserveVerificationTurn = rustDesktop
         };
         var dispatch = await dispatcher.ExecuteAsync(workDispatch, cancellationToken).ConfigureAwait(false);
 
@@ -258,22 +259,13 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
         var diffDigest = FactoryStageDispatchHandler.Digest(diff);
 
         // The factory builds it; a green agent turn is not a green build.
-        var project = Directory.EnumerateFiles(worktree, "*.csproj", SearchOption.AllDirectories)
-            .Where(static path => !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
-            .OrderBy(static path => path, StringComparer.Ordinal)
-            .FirstOrDefault();
-
-        if (project is null)
+        var build = await BuildCandidateAsync(worktree, rustDesktop, cancellationToken).ConfigureAwait(false);
+        if (build is null)
         {
             await ObserveHostFailureAsync(ImplementationOutcome.BuildFailed,
                 "Host found no project file; no additional model usage.").ConfigureAwait(false);
             return ImplementationOutcome.Failed(ImplementationOutcome.BuildFailed, "no-project-file");
         }
-
-        var build = await new BoundedProcessRunner().RunAsync(
-            "dotnet", ["build", project, "-v", "q", "--nologo"],
-            worktree, new ProcessBounds(TimeSpan.FromMinutes(10), 2L * 1024 * 1024 * 1024),
-            cancellationToken).ConfigureAwait(false);
 
         // The bounded runner also returns an unsuccessful result when caller cancellation
         // interrupts its wait. Do not turn that interruption into a productive failure sample.
@@ -289,6 +281,21 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
         }
 
         return ImplementationOutcome.Ok(baseSha, headSha, changed, diffDigest, worktree);
+    }
+
+    internal static async ValueTask<BoundedExecutionResult?> BuildCandidateAsync(
+        string worktree, bool rustDesktop, CancellationToken cancellationToken)
+    {
+        var project = Directory.EnumerateFiles(worktree, "*.csproj", SearchOption.AllDirectories)
+            .Where(static path => !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+            .OrderBy(static path => path, StringComparer.Ordinal)
+            .FirstOrDefault();
+
+        if (project is null) return null;
+        return await new BoundedProcessRunner().RunAsync(
+            "dotnet", ["build", project, "-v", "q", "--nologo"],
+            worktree, new ProcessBounds(TimeSpan.FromMinutes(10), 2L * 1024 * 1024 * 1024),
+            cancellationToken).ConfigureAwait(false);
     }
 
     private static string BuildPrompt(ImplementationRequest request)

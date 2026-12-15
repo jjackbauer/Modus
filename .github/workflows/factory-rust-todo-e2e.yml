@@ -38,6 +38,8 @@ jobs:
         run: dotnet build WIP/Wip.Factory.Host/Wip.Factory.Host.csproj
       - name: Verify tool boundaries and cancellation before live model execution
         run: dotnet test WIP/Wip.Factory.Agents.Tests/Wip.Factory.Agents.Tests.csproj --filter "FullyQualifiedName~Executor_GivenLargeToolHistory|FullyQualifiedName~ToolGateway_GivenRecursiveRustGlob|FullyQualifiedName~ToolGateway_GivenLongRustFile|FullyQualifiedName~ToolGateway_GivenCargoWorkspace|FullyQualifiedName~Executor_GivenMalformedToolBatch|FullyQualifiedName~ToolGateway_GivenUnifiedContext|FullyQualifiedName~ToolGateway_GivenApplyPatchConflict|FullyQualifiedName~DeliveryEnvironment_GivenCancelledStartup" --logger "console;verbosity=normal"
+      - name: Check actual locked Cargo build and test boundary
+        run: dotnet test WIP/Wip.Factory.Host.Tests/Wip.Factory.Host.Tests.csproj --filter "FullyQualifiedName~BuildCandidate_GivenRootCargoManifest" --logger "console;verbosity=normal"
       - name: Install browser driver
         run: |
           npm install --no-save --no-package-lock playwright@1.51.1
