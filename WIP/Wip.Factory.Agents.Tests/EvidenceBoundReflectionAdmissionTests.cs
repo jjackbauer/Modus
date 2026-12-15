@@ -98,6 +98,54 @@ public sealed class EvidenceBoundReflectionAdmissionTests : IDisposable
         Assert.True((await Decide(Start.AddHours(25))).Decision.ShouldReflect);
     }
 
+    [Fact]
+    public async Task Decide_GivenCategoryWithoutFailedOutcome_DoesNotReserveBudget()
+    {
+        var store = Store();
+        await store.AppendAsync(Trace("valid", Start));
+        await store.AppendAsync(Trace("completed", Start) with { Outcome = "Completed" });
+        await store.AppendAsync(Trace("unknown", Start) with { Outcome = "Unknown" });
+
+        var refused = await Decide(Start);
+        Assert.False(refused.Decision.ShouldReflect);
+        Assert.Equal(AgentReflectionPolicy.InsufficientSamples, refused.Decision.Reason);
+        Assert.Equal("valid", Assert.Single(refused.Sessions).Value);
+        Assert.Equal(3, (await store.QueryAsync(Item)).Count);
+
+        // A later genuine failed postcondition may coexist with a completed dispatch.
+        await store.AppendAsync(Trace("completed", Start) with { InputTokens = 0, OutputTokens = 0 });
+        await store.AppendAsync(Trace("unknown", Start));
+        var admitted = await Decide(Start);
+        Assert.True(admitted.Decision.ShouldReflect);
+        Assert.Equal(new[] { "completed", "unknown", "valid" }, admitted.Sessions.Select(x => x.Value).ToArray());
+        Assert.Equal(0, admitted.Observations[0].InputTokens);
+    }
+
+    [Fact]
+    public async Task Decide_GivenInvalidCounters_DoesNotCountOrSelectThoseRows()
+    {
+        var store = Store();
+        await store.AppendAsync(Trace("a", Start.AddMinutes(-2)) with { InputTokens = -1 });
+        await store.AppendAsync(Trace("b", Start.AddMinutes(-1)) with { OutputTokens = -1 });
+        await store.AppendAsync(Trace("c", Start));
+        var refused = await Decide(Start);
+        Assert.Equal(AgentReflectionPolicy.InsufficientSamples, refused.Decision.Reason);
+        Assert.Equal("c", Assert.Single(refused.Sessions).Value);
+
+        await store.AppendAsync(Trace("a", Start) with { InputTokens = 0, OutputTokens = 0 });
+        await store.AppendAsync(Trace("b", Start));
+        var admitted = await Decide(Start);
+        Assert.True(admitted.Decision.ShouldReflect);
+        Assert.Equal(3, admitted.Observations.Count);
+        Assert.All(admitted.Observations, row =>
+        {
+            Assert.Equal(Start, row.RecordedAtUtc);
+            Assert.True(row.InputTokens >= 0);
+            Assert.True(row.OutputTokens >= 0);
+        });
+        Assert.Equal(5, (await store.QueryAsync(Item)).Count);
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true);

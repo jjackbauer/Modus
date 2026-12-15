@@ -64,7 +64,11 @@ public sealed class EvidenceBoundReflectionAdmission
         var cohort = traces.Where(trace =>
                 trace.WorkItemId.Equals(workItemId) && trace.AgentDefinitionId.Equals(definitionId) &&
                 trace.AgentProfileVersion.Equals(version) &&
+                // A category alone is not evidence of a failed outcome. Preserve legacy or
+                // inconsistent telemetry in the ledger, but never spend reflection budget on it.
+                string.Equals(trace.Outcome, "Failed", StringComparison.Ordinal) &&
                 string.Equals(trace.FailureCategory, failureCategory, StringComparison.Ordinal) &&
+                trace.InputTokens >= 0 && trace.OutputTokens >= 0 &&
                 trace.RecordedAtUtc >= from && trace.RecordedAtUtc <= nowUtc)
             .GroupBy(trace => trace.SessionId.Value, StringComparer.Ordinal)
             .Select(group => group.OrderBy(trace => trace.RecordedAtUtc).First())
