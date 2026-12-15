@@ -1,0 +1,39 @@
+name: Factory Rust todo delivery
+on:
+  push:
+    branches: [feature/wip-factory-rust-todo-e2e]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: factory-rust-todo-e2e
+  cancel-in-progress: false
+jobs:
+  operator-ui:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build actual factory host
+        run: dotnet build WIP/Wip.Factory.Host/Wip.Factory.Host.csproj
+      - name: Install browser driver
+        run: |
+          npm install --no-save --no-package-lock playwright@1.51.1
+          npx playwright install chromium
+      - name: Probe actual operator UI
+        run: node docs/goal-wip-factory-operator-alpha/rust-todo-operator-probe.cjs
+      - name: Preserve probe evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: operator-ui-probe-evidence
+          path: artifacts/factory-rust-todo-e2e/
+          if-no-files-found: warn
