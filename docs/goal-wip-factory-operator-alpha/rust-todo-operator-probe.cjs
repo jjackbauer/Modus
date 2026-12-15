@@ -316,7 +316,7 @@ function verifyDispatch(manifest) {
       const folder=path.join('windows',entry.name);
       mkdirSync(path.join(dir,folder),{recursive:true});
       for(const name of readdirSync(from)){
-        if(!/^(?:driver\.log|frames\.log|identity\.json|AC-\d+-\d+\.(?:png|txt))$/.test(name))continue;
+        if(!/^(?:driver\.log|frames\.log|identity\.json|candidate-(?:stdout|stderr)-\d+\.log|candidate-exit-\d+\.json|AC-\d+-\d+\.(?:png|txt))$/.test(name))continue;
         const file=path.join(from,name);
         if(!lstatSync(file).isFile())throw new Error('Refused non-file desktop evidence');
         const hash=retain(path.join(folder,name),readFileSync(file));
