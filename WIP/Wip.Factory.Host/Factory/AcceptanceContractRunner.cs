@@ -28,6 +28,9 @@ public sealed class AcceptanceContractRunner
         ArgumentNullException.ThrowIfNull(contract);
         ArgumentNullException.ThrowIfNull(baseAddress);
 
+        if (contract.SupportedClass != SupportedAppClass.AspNetCoreHttpNet10 || contract.Scenarios.Count == 0)
+            return new ContractRunResult(false, [new ScenarioResult("HTTP", false, null, "http-contract-required", null)], contract.Digest);
+
         var captured = new Dictionary<string, string>(StringComparer.Ordinal);
         var results = new List<ScenarioResult>(contract.Scenarios.Count);
 

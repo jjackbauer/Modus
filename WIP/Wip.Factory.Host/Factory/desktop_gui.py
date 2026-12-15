@@ -1,0 +1,127 @@
+"""Factory desktop contract interpreter. Requires an isolated interactive desktop,
+Python with Pillow and PyAutoGUI, Tesseract, and on Linux X11 with xdotool.
+The contract cannot select a command, path, or window. Check the launch PID before input.
+"""
+import ctypes
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import time
+
+import pyautogui as keys
+from PIL import ImageGrab
+
+
+def window(pid):
+    if sys.platform == "win32":
+        from ctypes import wintypes
+        api = ctypes.windll.user32
+        api.GetForegroundWindow.restype = wintypes.HWND
+        hwnd = wintypes.HWND(api.GetForegroundWindow())
+        owner, rect = wintypes.DWORD(), wintypes.RECT()
+        api.GetWindowThreadProcessId(hwnd, ctypes.byref(owner))
+        if owner.value != pid or not api.GetWindowRect(hwnd, ctypes.byref(rect)):
+            return None
+        return rect.left, rect.top, rect.right, rect.bottom
+    wid = subprocess.check_output(["xdotool", "getactivewindow"], timeout=3).strip().decode()
+    if int(subprocess.check_output(["xdotool", "getwindowpid", wid], timeout=3)) != pid:
+        return None
+    data = subprocess.check_output(["xdotool", "getwindowgeometry", "--shell", wid], timeout=3)
+    geo = dict(line.split("=") for line in data.decode().splitlines())
+    x, y = int(geo["X"]), int(geo["Y"])
+    return x, y, x + int(geo["WIDTH"]), y + int(geo["HEIGHT"])
+
+
+def focused(app):
+    for _ in range(100):
+        if app.poll() is not None:
+            raise RuntimeError("desktop-process-exited")
+        try:
+            bounds = window(app.pid)
+            if bounds and bounds[2] > bounds[0] and bounds[3] > bounds[1]:
+                return bounds
+        except subprocess.CalledProcessError:
+            pass
+        time.sleep(.1)
+    raise RuntimeError("candidate-window-not-focused")
+
+
+def observe(app, checks, prefix):
+    # Evaluate positive and negative observations against the very same frame.
+    for attempt in range(6):
+        time.sleep(.35)
+        bounds = focused(app)
+        frame = ImageGrab.grab(bbox=bounds)
+        if window(app.pid) != bounds:
+            continue
+        shot = prefix.with_suffix(".png")
+        frame.save(shot)
+        raw = subprocess.check_output(["tesseract", str(shot), "stdout", "--psm", "11"],
+                                      timeout=12, stderr=subprocess.DEVNULL)
+        text = " ".join(raw.decode().casefold().split())
+        prefix.with_suffix(".txt").write_text(text, encoding="utf-8")
+        if text and all((value.casefold() in text) == (op == "see") for op, value in checks):
+            return hashlib.sha256(shot.read_bytes()).hexdigest()
+    raise RuntimeError("desktop-observation-mismatch")
+
+
+def close(app):
+    focused(app)
+    keys.hotkey("alt", "f4")
+    if app.wait(timeout=8) != 0:
+        raise RuntimeError("abnormal-window-close")
+
+
+def run(binary, scenarios, evidence):
+    digest = hashlib.sha256(binary.read_bytes()).hexdigest()
+    with tempfile.TemporaryDirectory() as home:
+        env = dict(os.environ, HOME=home, USERPROFILE=home, APPDATA=home,
+                   LOCALAPPDATA=home, XDG_DATA_HOME=home, XDG_CONFIG_HOME=home)
+
+        def launch():
+            if hashlib.sha256(binary.read_bytes()).hexdigest() != digest:
+                raise RuntimeError("binary-changed")
+            return subprocess.Popen([str(binary)], cwd=home, env=env, stdin=subprocess.DEVNULL,
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+        app = launch()
+        try:
+            for scenario in scenarios:
+                checks, frames = [], []
+                steps = scenario["steps"]
+                for index, step in enumerate(steps):
+                    op, _, value = step.partition(":")
+                    focused(app)
+                    if op in ("see", "absent"):
+                        checks.append((op, value))
+                        if index + 1 < len(steps) and steps[index + 1].startswith(("see:", "absent:")):
+                            continue
+                        prefix = evidence / (scenario["id"] + "-" + str(index))
+                        frames.append(observe(app, checks, prefix))
+                        checks.clear()
+                    elif op == "restart":
+                        close(app)
+                        app = launch()
+                    elif op == "type":
+                        keys.write(value, interval=.045)
+                    elif op == "key":
+                        keys.hotkey(*value.split("+"))
+                    else:
+                        raise ValueError("unsupported-desktop-step")
+                    time.sleep(.12)
+                if not frames or checks:
+                    raise RuntimeError("missing-screen-observation")
+                print(scenario["id"], digest, app.pid, *frames, flush=True)
+            close(app)
+        finally:
+            if app.poll() is None:
+                app.kill()
+                app.wait()
+
+
+if __name__ == "__main__":
+    run(Path(sys.argv[1]), json.load(sys.stdin), Path(sys.argv[2]))

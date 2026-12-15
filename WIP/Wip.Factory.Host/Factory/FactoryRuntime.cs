@@ -148,6 +148,9 @@ public sealed class FactoryRuntime
                 return SubmitResult.Refused("acceptance-contract-class-mismatch");
             }
 
+            if (parsed.Desktop is { } plan && plan.Count != document.Expectations.Count)
+                return SubmitResult.Refused("desktop-expectation-count-mismatch");
+
             contract = parsed;
         }
 
@@ -652,6 +655,9 @@ public sealed class FactoryRuntime
         {
             return (false, "no-submitted-requirement", null);
         }
+
+        if (submitted.Data.TryGetValue("supportedClass", out var appClass) && appClass == SupportedAppClass.RustDesktop)
+            return (false, "desktop-requires-operator-approval", null);
 
         if (!submitted.Data.TryGetValue("templateReference", out var templateRef)
             || !submitted.Data.TryGetValue("acceptanceContract", out var contractJson))

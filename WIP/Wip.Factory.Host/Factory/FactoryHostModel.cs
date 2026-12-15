@@ -222,6 +222,8 @@ public sealed record ContractProposal(
     string? ExecutableContractDigest = null,
     IReadOnlyList<string>? UnresolvedQuestions = null)
 {
+    public IReadOnlyList<DesktopScenario>? Desktop { get; init; }
+
     public bool Executable => ExecutableContractDigest is not null;
 
     /// <summary>True when an expectation cannot be checked as an observable HTTP outcome.</summary>
@@ -231,17 +233,18 @@ public sealed record ContractProposal(
         @"(?i)\b(returns|status|responds|GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\b|\b[1-5]\d{2}\b",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
-    public static ContractProposal From(RequirementDocument requirement, string? executableContractDigest = null)
+    public static ContractProposal From(RequirementDocument requirement, string? executableContractDigest = null, AcceptanceContract? guiContract = null)
     {
         ArgumentNullException.ThrowIfNull(requirement);
 
         var desktop = requirement.SupportedClassId == SupportedAppClass.RustDesktop;
-        // Rust intake is permitted; an HTTP contract/digest is not executable desktop acceptance.
-        if (desktop) executableContractDigest = null;
+        var gui = desktop && guiContract?.SupportedClass == SupportedAppClass.RustDesktop &&
+            guiContract.Desktop?.Count == requirement.Expectations.Count ? guiContract.Desktop : null;
+        if (desktop) executableContractDigest = gui is null ? null : guiContract!.Digest;
         var scenarios = requirement.Expectations
             .Select((expectation, index) => new ContractScenario(
                 $"AC-{index + 1}",
-                desktop ? "pending-desktop-form" : "pending-http-form",
+                gui is not null ? "desktop-gui" : desktop ? "pending-desktop-form" : "pending-http-form",
                 desktop ? string.Empty : "/",
                 expectation))
             .ToArray();
@@ -250,7 +253,7 @@ public sealed record ContractProposal(
         // silently converted into a scenario nobody can execute.
         var unresolved = requirement.Expectations
             .Select((expectation, index) => (Expectation: expectation, Id: "AC-" + (index + 1)))
-            .Where(pair => desktop || !ObservableCue.IsMatch(pair.Expectation))
+            .Where(pair => gui is null && (desktop || !ObservableCue.IsMatch(pair.Expectation)))
             .Select(static pair => pair.Id + ":" + pair.Expectation)
             .ToArray();
 
@@ -261,6 +264,7 @@ public sealed record ContractProposal(
             "requirement:" + requirement.Digest,
             string.Join('|', scenarios.Select(static s => $"{s.Id}:{s.Expectation}")));
 
+        if (gui is not null) canonical += "\ndesktop:" + executableContractDigest;
         var digest = "sha256:" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical))).ToLowerInvariant();
 
         return new ContractProposal(
@@ -270,7 +274,7 @@ public sealed record ContractProposal(
             requirement.Digest,
             digest,
             executableContractDigest,
-            unresolved);
+            unresolved) { Desktop = gui };
     }
 
     public string ToJson() => JsonSerializer.Serialize(this, SerializerOptions);

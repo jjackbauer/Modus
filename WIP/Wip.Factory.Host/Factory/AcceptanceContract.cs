@@ -6,7 +6,7 @@ using System.Text.Json.Serialization;
 namespace Wip.Factory.Host.Factory;
 
 /// <summary>
-/// A frozen HTTP acceptance contract (v0.3 §4.1). Scenarios are ordered and stable; the canonical bytes are
+/// A frozen HTTP or desktop acceptance contract (v0.3 §4.1). Scenarios are ordered and stable; the canonical bytes are
 /// digest-pinned at intake so an agent cannot quietly reinterpret what "done" means.
 /// </summary>
 public sealed record AcceptanceContract(
@@ -14,6 +14,8 @@ public sealed record AcceptanceContract(
     string SupportedClass,
     IReadOnlyList<HttpScenario> Scenarios)
 {
+    public IReadOnlyList<DesktopScenario>? Desktop { get; init; }
+
     public const string InvalidCategory = "contract-invalid";
     public const string UnsupportedFormCategory = "contract-unsupported-form";
 
@@ -25,7 +27,9 @@ public sealed record AcceptanceContract(
     };
 
     /// <summary>Canonical form: the exact bytes a digest covers.</summary>
-    public string ToCanonicalJson() => JsonSerializer.Serialize(this, SerializerOptions);
+    public string ToCanonicalJson() => Desktop is null
+        ? JsonSerializer.Serialize(this, SerializerOptions)
+        : JsonSerializer.Serialize(new { SchemaVersion, SupportedClass, Desktop }, SerializerOptions);
 
     [JsonIgnore]
     public string Digest => "sha256:" + Convert.ToHexString(
@@ -67,6 +71,22 @@ public sealed record AcceptanceContract(
                 ? sc.GetString() ?? string.Empty
                 : string.Empty;
 
+            if (supportedClass == SupportedAppClass.RustDesktop)
+            {
+                try
+                {
+                    var form = JsonSerializer.Deserialize<DesktopForm>(json, DesktopOptions);
+                    if (form is not { SchemaVersion: 1, Desktop.Count: > 0 and <= 64 } ||
+                        form.Desktop.Where((s, i) => s is null || !s.Valid(i)).Any())
+                        return (null, ["contract-invalid:desktop"]);
+                    return (new AcceptanceContract(1, supportedClass, []) { Desktop = form.Desktop }, []);
+                }
+                catch (JsonException)
+                {
+                    return (null, ["contract-invalid:desktop-form"]);
+                }
+            }
+
             if (!string.Equals(supportedClass, SupportedAppClass.AspNetCoreHttpNet10, StringComparison.Ordinal))
             {
                 errors.Add($"{InvalidCategory}:supportedClass");
@@ -102,6 +122,15 @@ public sealed record AcceptanceContract(
             return (new AcceptanceContract(schema.GetInt32(), supportedClass, scenarios), []);
         }
     }
+
+    private sealed record DesktopForm(int SchemaVersion, string SupportedClass, IReadOnlyList<DesktopScenario> Desktop);
+    private static readonly JsonSerializerOptions DesktopOptions = new(SerializerOptions)
+    {
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        AllowDuplicateProperties = false,
+        RespectNullableAnnotations = true,
+        RespectRequiredConstructorParameters = true
+    };
 
     private static HttpScenario? ParseScenario(JsonElement element, List<string> errors)
     {
@@ -211,4 +240,27 @@ public sealed record ContractRunResult(
     public string FailureSummary => string.Join(
         "; ",
         Scenarios.Where(static s => !s.Passed).Select(static s => $"{s.Id}:{s.Reason}"));
+}
+
+public sealed record DesktopScenario(string Id, IReadOnlyList<string> Steps)
+{
+    internal bool Valid(int index) =>
+        Id == $"AC-{index + 1}" && Steps is { Count: > 0 and <= 128 } && Steps.All(ValidStep) &&
+        (index != 0 || Steps[0].StartsWith("see:", StringComparison.Ordinal)) &&
+        Steps[^1].StartsWith("see:", StringComparison.Ordinal);
+
+    private static bool ValidStep(string? step)
+    {
+        if (step == "restart") return true;
+        if (step is null) return false;
+        var parts = step.Split(':', 2);
+        if (parts.Length != 2 || string.IsNullOrWhiteSpace(parts[1]) || parts[1].Length > 100) return false;
+        return parts[0] switch
+        {
+            "key" => parts[1] is "enter" or "esc" or "tab" or "space" or "delete" or "up" or "down"
+                or "ctrl+a" or "ctrl+n" or "ctrl+e" or "ctrl+f" or "ctrl+1" or "ctrl+2" or "ctrl+3",
+            "see" or "absent" or "type" => parts[1].All(static c => char.IsAsciiLetterOrDigit(c) || c is ' ' or '-' or '.'),
+            _ => false
+        };
+    }
 }

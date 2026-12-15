@@ -266,7 +266,7 @@ public sealed class FactoryStageDispatchHandler : IStageDispatchHandler
             return StageDispatchOutcome.Failed("requirement-invalid:" + string.Join(",", errors));
         }
 
-        string? contractDigest = null;
+        AcceptanceContract? parsed = null;
         if (trigger.Data.TryGetValue("acceptanceContract", out var contractJson))
         {
             var (contract, _) = AcceptanceContract.Parse(contractJson);
@@ -274,10 +274,12 @@ public sealed class FactoryStageDispatchHandler : IStageDispatchHandler
             {
                 return StageDispatchOutcome.Failed("acceptance-contract-class-mismatch-or-invalid");
             }
-            contractDigest = contract.Digest;
+            if (contract.Desktop is { } plan && plan.Count != document.Expectations.Count)
+                return StageDispatchOutcome.Failed("desktop-expectation-count-mismatch");
+            parsed = contract;
         }
 
-        var proposal = ContractProposal.From(document, contractDigest);
+        var proposal = ContractProposal.From(document, parsed?.Digest, parsed);
         var data = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             ["proposal"] = proposal.ToJson(),
@@ -467,7 +469,8 @@ public sealed class FactoryStageDispatchHandler : IStageDispatchHandler
         var requirement = new ReviewRequirement(
             workItem.WorkItemId.Value,
             requirementDigest,
-            contract.Scenarios.Select(static scenario => scenario.Id).ToArray());
+            contract.Desktop?.Select(static scenario => scenario.Id).ToArray()
+                ?? contract.Scenarios.Select(static scenario => scenario.Id).ToArray());
 
         var baseline = new ReviewBaseline(
             reviewedSha, baseSha, "main", FactoryPolicy.PolicyVersion, FactoryPolicy.GuidelinesVersion);

@@ -1,0 +1,88 @@
+using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text.Json;
+
+namespace Wip.Factory.Host.Factory;
+
+/// <summary>Run only the installed operator driver, outside the product tree, on a dedicated desktop.</summary>
+internal static class DesktopContractRunner
+{
+    internal static async Task<ContractRunResult> RunAsync(
+        AcceptanceContract contract, string worktree, CancellationToken cancellationToken)
+    {
+        ContractRunResult Refuse(string reason) => new(false,
+            [new ScenarioResult("desktop", false, null, reason, null)], contract.Digest);
+
+        var plan = contract.Desktop;
+        if (plan is not { Count: > 0 } || plan.Where((scenario, index) => !scenario.Valid(index)).Any())
+            return Refuse("invalid-desktop-plan");
+
+        var output = Path.Combine(Path.GetFullPath(worktree), "target", "release");
+        if (!Directory.Exists(output)) return Refuse("cargo-release-missing");
+        var binaries = Directory.GetFiles(output).Where(path => OperatingSystem.IsWindows()
+            ? path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)
+            : !Path.HasExtension(path) && (File.GetUnixFileMode(path) & UnixFileMode.UserExecute) != 0).ToArray();
+        if (binaries.Length != 1 || File.GetAttributes(binaries[0]).HasFlag(FileAttributes.ReparsePoint))
+            return Refuse("expected-one-native-binary");
+
+        var hash = Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(binaries[0], cancellationToken)
+            .ConfigureAwait(false))).ToLowerInvariant();
+        var evidence = Directory.CreateTempSubdirectory("factory-gui-").FullName;
+        var start = new ProcessStartInfo(OperatingSystem.IsWindows() ? "python" : "python3")
+        {
+            WorkingDirectory = evidence, UseShellExecute = false,
+            RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
+            ArgumentList = { "-I", Path.Combine(AppContext.BaseDirectory, "Factory", "desktop_gui.py"), binaries[0], evidence }
+        };
+        start.Environment.Remove("DEEPSEEK_API_KEY");
+        start.Environment.Remove("DEEPSEEK_BASE_URL");
+        using var process = Process.Start(start);
+        if (process is null) return Refuse("driver-start-failed");
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(TimeSpan.FromMinutes(3));
+        try
+        {
+            var stdout = process.StandardOutput.ReadToEndAsync(deadline.Token);
+            var stderr = process.StandardError.ReadToEndAsync(deadline.Token);
+            await JsonSerializer.SerializeAsync(process.StandardInput.BaseStream, plan,
+                JsonSerializerOptions.Web, deadline.Token).ConfigureAwait(false);
+            process.StandardInput.Close();
+            await process.WaitForExitAsync(deadline.Token).ConfigureAwait(false);
+            string detail = await stderr.ConfigureAwait(false);
+            await File.WriteAllTextAsync(Path.Combine(evidence, "driver.log"), detail, cancellationToken).ConfigureAwait(false);
+            var lines = (await stdout.ConfigureAwait(false)).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+            if (process.ExitCode != 0 || lines.Length != plan.Count)
+                return Refuse("desktop-driver-failed:" + evidence);
+
+            var results = new List<ScenarioResult>();
+            foreach (var scenario in plan)
+            {
+                var line = lines[results.Count].Trim();
+                var fields = line.Split(' ');
+                if (fields.Length < 4 || fields[0] != scenario.Id || fields[1] != hash ||
+                    !int.TryParse(fields[2], out int pid) || pid <= 0)
+                    return Refuse("desktop-identity-mismatch");
+                int frame = 3;
+                for (int i = 0; i < scenario.Steps.Count; ++i)
+                {
+                    static bool Observation(string step) => step.StartsWith("see:", StringComparison.Ordinal)
+                        || step.StartsWith("absent:", StringComparison.Ordinal);
+                    if (!Observation(scenario.Steps[i]) || i + 1 < scenario.Steps.Count && Observation(scenario.Steps[i + 1]))
+                        continue;
+                    var path = Path.Combine(evidence, $"{scenario.Id}-{i}.png");
+                    if (frame >= fields.Length || !File.Exists(path) ||
+                        !string.Equals(fields[frame++], Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))), StringComparison.OrdinalIgnoreCase))
+                        return Refuse("desktop-frame-mismatch");
+                }
+                if (frame != fields.Length) return Refuse("unexpected-screen-evidence");
+                results.Add(new ScenarioResult(scenario.Id, true, null, null, AcceptanceContract.DigestOf(line)));
+            }
+            await File.WriteAllLinesAsync(Path.Combine(evidence, "frames.log"), lines, cancellationToken).ConfigureAwait(false);
+            return new ContractRunResult(true, results, contract.Digest);
+        }
+        finally
+        {
+            if (!process.HasExited) process.Kill(entireProcessTree: true);
+        }
+    }
+}

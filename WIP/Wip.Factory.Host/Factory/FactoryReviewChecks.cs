@@ -224,6 +224,18 @@ public sealed class RequirementCoverageReviewCheck : IReviewCheck
                 subjectDigest: context.Contract.Digest);
         }
 
+        if (context.Contract.Desktop is not null)
+        {
+            var run = await DesktopContractRunner.RunAsync(context.Contract, context.Worktree, cancellationToken).ConfigureAwait(false);
+            var summary = "scenarios=" + string.Join(",", run.Scenarios.Select(static s => s.Id + "=" + (s.Passed ? "pass" : "fail")))
+                + ";platform=" + Environment.OSVersion.Platform + ";failures=" + run.FailureSummary;
+            return new ReviewCheckExecution(Kind, "contract.desktop-gui", "desktop-contract-runner",
+                ReviewPolicy.CheckRunnerVersion, context.HeadSha, ReviewPolicy.CoveragePolicy,
+                run.Passed ? ReviewCheckExecution.PassedOutcome : ReviewCheckExecution.FailedOutcome,
+                context.Contract.Digest, ReviewEvidence.Digest(context.Contract.Digest + "|" + summary + "|" +
+                    string.Join("|", run.Scenarios.Select(static s => s.ResponseDigest))), DateTimeOffset.UtcNow, summary);
+        }
+
         var session = CandidateSession.None;
         try
         {
