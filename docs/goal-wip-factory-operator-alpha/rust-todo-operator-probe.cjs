@@ -20,7 +20,7 @@ function repairMissingCargoRequirements({headSha,evidenceDigest,evidence}){
     coverage.detail==='validation-failed-before-coverage' &&
     /^cargo --release --locked --workspace;build=passed;regressions=no-tests;repository=(?:passed|not-applicable)$/.test(build.detail);
   if(build.outcome==='passed' && architecture.outcome==='passed' && coverage.outcome==='failed' &&
-     /^scenarios=desktop=fail;platform=Win32NT;failures=desktop:desktop-driver-failed:candidate-exit=1;stderr=sha256:[0-9a-f]{64};cause=opengl-2-unavailable;evidence=.+$/.test(coverage.detail))return true;
+     /^scenarios=desktop=fail;platform=Win32NT;failures=desktop:desktop-driver-failed:candidate-exit=1;stderr=sha256:[0-9a-f]{64};cause=(?:opengl-2-unavailable|wgpu-adapter-unavailable);evidence=.+$/.test(coverage.detail))return true;
   return build.outcome==='passed' &&
     coverage.outcome==='failed' && coverage.detail.endsWith(';failures=desktop:expected-one-native-binary') &&
     architecture.outcome==='failed' &&
