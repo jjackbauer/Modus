@@ -82,27 +82,33 @@ public sealed class RemainingNamedTests
         }
 
         var port = FreePort();
-        using var environment = new LocalProcessDeliveryEnvironment();
-
-        var released = await environment.ReleaseAsync(new DeliveryCandidate(
-            Version: 1,
-            Command: "python",
-            Arguments:
-            [
-                "-m", "http.server", port.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                "--bind", "127.0.0.1", "--directory", root
-            ],
-            HealthUrl: $"http://127.0.0.1:{port}/",
-            StartupTimeout: TimeSpan.FromSeconds(25)));
-
-        Assert.True(released.Released, released.Detail);
-        Assert.Contains("answered", released.Detail, StringComparison.Ordinal);
-
-        var probe = await environment.ProbeAsync();
-        Assert.True(probe.Healthy, probe.Detail);
-        Assert.Equal(1, probe.Version);
-
-        Directory.Delete(root, recursive: true);
+        try
+        {
+            using var environment = new LocalProcessDeliveryEnvironment();
+    
+            var released = await environment.ReleaseAsync(new DeliveryCandidate(
+                Version: 1,
+                Command: "python",
+                Arguments:
+                [
+                    "-m", "http.server", port.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    "--bind", "127.0.0.1", "--directory", root
+                ],
+                HealthUrl: $"http://127.0.0.1:{port}/",
+                StartupTimeout: TimeSpan.FromSeconds(25)));
+    
+            Assert.True(released.Released, released.Detail);
+            Assert.Contains("answered", released.Detail, StringComparison.Ordinal);
+    
+            var probe = await environment.ProbeAsync();
+            Assert.True(probe.Healthy, probe.Detail);
+            Assert.Equal(1, probe.Version);
+        }
+        finally
+        {
+            // The using declaration is disposed before cleanup, including on a failed assertion.
+            Directory.Delete(root, recursive: true);
+        }
     }
 
     [Fact]

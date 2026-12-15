@@ -57,11 +57,9 @@ const { chromium } = require('playwright');
     writeFileSync(path.join(dir, 'requirement.md'), requirement);
     await page.getByRole('textbox', { name:'Requirement', exact:true }).fill(requirement);
     await page.getByRole('button', { name:'Submit task', exact:true }).click();
-    await page.getByRole('button', { name:'Submit task', exact:true }).waitFor({state:'visible'});
-    await page.waitForFunction(() => {
-      const value=document.getElementById('submission-result').textContent;
-      return document.getElementById('submit').disabled===false && value.length>0 && value!=='Submitting…';
-    });
+    // Wait through actual browser locators, not page-evaluated JavaScript (CSP must remain enforced).
+    await page.locator('#submission-result').filter({hasText: /"accepted"|"error"|Error/}).waitFor();
+    await page.locator('#submit:enabled').waitFor();
     const response=await page.locator('#submission-result').innerText();
     writeFileSync(path.join(dir, 'submission-result.txt'), response);
     await page.screenshot({path:path.join(dir,'intake.png'),fullPage:true});
