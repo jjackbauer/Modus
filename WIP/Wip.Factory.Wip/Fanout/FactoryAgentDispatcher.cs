@@ -112,6 +112,7 @@ public sealed class FactoryAgentDispatcher
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(dispatch);
+        var offeredTools = dispatch.Tools?.ToArray() ?? [];
 
         if (!_definitions.TryGetValue(dispatch.AgentDefinitionId, out var definition))
         {
@@ -143,13 +144,13 @@ public sealed class FactoryAgentDispatcher
 
         // The model-facing definitions must be a subset of the pinned profile. A caller that forges a tool
         // definition cannot widen what the WIP tool loop will invoke (v0.4 FAC-P1-06.1/.6).
-        if (dispatch.Tools is { Count: > 0 } definitions)
+        if (offeredTools.Length > 0)
         {
             var pinned = profile.Draft.Tools
                 .Select(static reference => reference.CapabilityId.Value)
                 .ToHashSet(StringComparer.Ordinal);
 
-            var forged = definitions
+            var forged = offeredTools
                 .Where(definition => !pinned.Contains(definition.Name))
                 .Select(static definition => definition.Name)
                 .ToArray();
@@ -177,14 +178,15 @@ public sealed class FactoryAgentDispatcher
             dispatch.Task,
             profile.Draft.Model.PreferredModel,
             dispatch.SystemPrompt,
-            dispatch.Tools,
+            offeredTools,
             initialMessages: null,
             new AgentLoopOptions
             {
                 MaxSteps = executionPolicy.MaxSteps,
                 MaxTotalTokens = executionPolicy.MaxTotalTokens,
                 Timeout = TimeSpan.FromSeconds(executionPolicy.TimeoutSeconds),
-                MaxConsecutiveToolFailures = executionPolicy.MaxConsecutiveToolFailures
+                MaxConsecutiveToolFailures = executionPolicy.MaxConsecutiveToolFailures,
+                EnforceToolAllowlist = true
             });
 
         // The scope comes from the host provider; the factory never builds its own (F-E.4).

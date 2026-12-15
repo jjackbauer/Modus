@@ -1,9 +1,12 @@
+using System.Runtime.CompilerServices;
+using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Wip.Abstractions.Agents;
 using Wip.Abstractions.Capabilities;
 using Wip.Abstractions.Chat;
 using Wip.Abstractions.Identifiers;
 using Wip.Abstractions.Sessions;
+using Wip.Abstractions.Tools;
 using Wip.Builder;
 using Wip.Factory.Adaptation;
 using Wip.Factory.Adaptation.Improvement;
@@ -204,6 +207,7 @@ public sealed class DispatcherTests : IDisposable
         Assert.Equal(
             profile.ExecutionPolicy.MaxConsecutiveToolFailures,
             request.Options.MaxConsecutiveToolFailures);
+        Assert.True(request.Options.EnforceToolAllowlist);
     }
 
     [Fact]
@@ -835,5 +839,125 @@ public sealed class DispatcherTests : IDisposable
         Assert.Contains(FactoryAgentDispatcher.CapabilityUnavailableCategory, result.FailureCategory, StringComparison.Ordinal);
         Assert.Contains("tool.repo-read@1.0.0", result.FailureCategory, StringComparison.Ordinal);
         Assert.Equal(0, port.Invocations);
+    }
+
+    private sealed class ToolTurnModel(IReadOnlyList<ToolCall> calls) : IChatModel
+    {
+        private int _turn;
+        public ValueTask<ChatResponse> CompleteAsync(ChatRequest request, CapabilityContext context,
+            CancellationToken cancellationToken)
+        {
+            var message = _turn++ == 0 ? ChatMessage.Assistant("", calls) : ChatMessage.Assistant("done");
+            return ValueTask.FromResult(new ChatResponse(message, "deepseek-chat", "fixture"));
+        }
+
+        public async IAsyncEnumerable<StreamingChunk> StreamAsync(ChatRequest request, CapabilityContext context,
+            [EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (_turn++ == 0)
+            {
+                foreach (var call in calls)
+                    yield return new StreamingChunk("", toolCall: call);
+            }
+            else
+            {
+                yield return new StreamingChunk("done", isFinal: true);
+            }
+            await Task.CompletedTask;
+        }
+    }
+
+    private sealed class CountingToolInvoker : IToolInvoker
+    {
+        public List<string> Names { get; } = [];
+        public ValueTask<ToolResult> InvokeAsync(ToolCall call, CapabilityContext context,
+            CancellationToken cancellationToken)
+        {
+            Names.Add(call.Name);
+            return ValueTask.FromResult(ToolResult.Success(call.Id, "ok"));
+        }
+    }
+
+    private static ToolDefinition OfferedRead() =>
+        new("tool.repo-read", "read", JsonSerializer.SerializeToElement(new { type = "object" }));
+
+    private static ToolCall ReadCall() => new("read", "tool.repo-read", JsonSerializer.SerializeToElement(new { }));
+    private static ToolCall UnofferedCall() => new("other", "tool.other", JsonSerializer.SerializeToElement(new { }));
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task Dispatcher_GivenModelToolTurn_EnforcesOfferedSetBeforeAnyInvocation(int mode)
+    {
+        // 0: even a pinned capability is forbidden in a tool-free analytical invocation.
+        // 1: a mixed batch is refused before the legitimate first call can have a side effect.
+        // 2: a pinned and explicitly offered call is still executed normally.
+        var model = new ToolTurnModel(mode == 1 ? [ReadCall(), UnofferedCall()] : [ReadCall()]);
+        var invoker = new CountingToolInvoker();
+        var store = new TestSessionStore();
+        await store.SaveAsync(new SessionSnapshot(Session, new WorkflowId("workflow.linear"), SessionState.Editing,
+            RepositoryPath: "repo", WorktreePath: string.Empty, UpdatedAtUtc: DateTimeOffset.UtcNow),
+            CancellationToken.None);
+        var services = new ServiceCollection();
+        services.AddSingleton<IChatModel>(model);
+        services.AddSingleton<IToolInvoker>(invoker);
+        await using var provider = services.BuildServiceProvider();
+        var builder = new WipBuilder(services);
+        var registry = new LocalAgentProfileRegistry(_directory, Catalog, FactoryRolePack.Definitions);
+        await registry.PublishAsync(FactoryRolePack.Profiles[0]);
+        var dispatcher = new FactoryAgentDispatcher(registry, FactoryRolePack.Definitions, Catalog,
+            new AgentProfilePermissionResolver(),
+            new WipRuntimeAgentExecutorPort(new WipRuntimeOrchestrator(store, new NoOpEventPublisher())),
+            provider.GetRequiredService<IServiceScopeFactory>(), builder);
+
+        var result = await dispatcher.ExecuteWithOutputAsync(Dispatch() with
+        {
+            Tools = mode == 0 ? [] : [OfferedRead()]
+        });
+
+        if (mode == 2)
+        {
+            Assert.True(result.Result.Completed);
+            Assert.Equal("done", result.FinalContent);
+            Assert.Equal("tool.repo-read", Assert.Single(invoker.Names));
+        }
+        else
+        {
+            Assert.False(result.Result.Completed);
+            Assert.Equal(nameof(AgentExecutionStatus.Failed), result.Result.FailureCategory);
+            Assert.Null(result.FinalContent);
+            Assert.Empty(invoker.Names);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task StreamingExecutor_GivenStrictToolSet_RefusesMixedBatchAndAllowsOfferedCall(bool mixed)
+    {
+        var model = new ToolTurnModel(mixed ? [ReadCall(), UnofferedCall()] : [ReadCall()]);
+        var invoker = new CountingToolInvoker();
+        var executor = new AgentExecutor(model, invoker);
+        var request = new AgentExecutionRequest(Session, "analyse", "deepseek-chat", tools: [OfferedRead()],
+            options: new AgentLoopOptions { EnforceToolAllowlist = true });
+        var events = new List<AgentStreamEvent>();
+        await foreach (var item in executor.ExecuteStreamingAsync(request,
+            new CapabilityContext(Session, WorktreePath: string.Empty), CancellationToken.None))
+            events.Add(item);
+
+        if (mixed)
+        {
+            Assert.Empty(invoker.Names);
+            Assert.DoesNotContain(events, item => item.Kind == AgentStreamEventKind.ToolResult);
+            Assert.Equal("tool-not-offered", events[^1].Result!.Error);
+            Assert.Equal(AgentExecutionStatus.Failed, events[^1].Result!.Status);
+        }
+        else
+        {
+            Assert.Equal("tool.repo-read", Assert.Single(invoker.Names));
+            Assert.Equal(AgentExecutionStatus.Completed, events[^1].Result!.Status);
+        }
     }
 }

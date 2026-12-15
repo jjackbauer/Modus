@@ -13,6 +13,10 @@ public sealed record AgentLoopOptions
     public TimeSpan Timeout { get; init; } = TimeSpan.FromMinutes(2);
 
     public int MaxConsecutiveToolFailures { get; init; } = 3;
+
+    /// <summary>Refuse a model turn requesting a tool not explicitly offered by this execution.
+    /// Opt-in preserves legacy callers that rely on the registered tool catalog.</summary>
+    public bool EnforceToolAllowlist { get; init; }
 }
 
 public sealed record AgentExecutionRequest

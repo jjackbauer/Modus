@@ -30,6 +30,10 @@ public sealed class AgentExecutor : IAgentExecutor, IStreamingAgentExecutor
         ArgumentNullException.ThrowIfNull(context);
 
         var options = request.Options;
+        var offeredTools = request.Tools.ToArray();
+        var allowedTools = options.EnforceToolAllowlist
+            ? offeredTools.Select(static tool => tool.Name).ToHashSet(StringComparer.Ordinal)
+            : null;
         var messages = new List<ChatMessage>();
         if (!string.IsNullOrWhiteSpace(request.SystemPrompt))
         {
@@ -58,7 +62,7 @@ public sealed class AgentExecutor : IAgentExecutor, IStreamingAgentExecutor
                 try
                 {
                     response = await _chatModel.CompleteAsync(
-                        new ChatRequest(request.ModelId, messages, request.Tools),
+                        new ChatRequest(request.ModelId, messages, offeredTools),
                         context,
                         loopTimeout.Token);
                 }
@@ -82,6 +86,14 @@ public sealed class AgentExecutor : IAgentExecutor, IStreamingAgentExecutor
                 {
                     steps.Add(new AgentStep(stepIndex, response.Message, Array.Empty<ToolResult>()));
                     return Result(AgentExecutionStatus.Completed, response.Message, steps, totalInputTokens, totalOutputTokens, error: null);
+                }
+
+                // Validate the entire turn before any tool side effect, including mixed batches.
+                if (allowedTools is not null && toolCalls.Any(call => !allowedTools.Contains(call.Name)))
+                {
+                    steps.Add(new AgentStep(stepIndex, response.Message, Array.Empty<ToolResult>()));
+                    return Result(AgentExecutionStatus.Failed, null, steps, totalInputTokens, totalOutputTokens,
+                        "tool-not-offered");
                 }
 
                 var toolResults = new List<ToolResult>(toolCalls.Count);
@@ -152,6 +164,10 @@ public sealed class AgentExecutor : IAgentExecutor, IStreamingAgentExecutor
         ArgumentNullException.ThrowIfNull(context);
 
         var options = request.Options;
+        var offeredTools = request.Tools.ToArray();
+        var allowedTools = options.EnforceToolAllowlist
+            ? offeredTools.Select(static tool => tool.Name).ToHashSet(StringComparer.Ordinal)
+            : null;
         var messages = new List<ChatMessage>();
         if (!string.IsNullOrWhiteSpace(request.SystemPrompt))
         {
@@ -183,7 +199,7 @@ public sealed class AgentExecutor : IAgentExecutor, IStreamingAgentExecutor
             try
             {
                 enumerator = _chatModel.StreamAsync(
-                    new ChatRequest(request.ModelId, messages, request.Tools),
+                    new ChatRequest(request.ModelId, messages, offeredTools),
                     context,
                     loopTimeout.Token).GetAsyncEnumerator(loopTimeout.Token);
             }
@@ -278,6 +294,16 @@ public sealed class AgentExecutor : IAgentExecutor, IStreamingAgentExecutor
                     AgentStreamEventKind.Completed,
                     assistantMessage.Content,
                     Result: Result(AgentExecutionStatus.Completed, assistantMessage, steps, totalInputTokens, totalOutputTokens, error: null));
+                yield break;
+            }
+
+            if (allowedTools is not null && toolCalls.Any(call => !allowedTools.Contains(call.Name)))
+            {
+                steps.Add(new AgentStep(stepIndex, assistantMessage, Array.Empty<ToolResult>()));
+                yield return new AgentStreamEvent(
+                    AgentStreamEventKind.Failed, Content: "tool-not-offered",
+                    Result: Result(AgentExecutionStatus.Failed, null, steps, totalInputTokens, totalOutputTokens,
+                        "tool-not-offered"));
                 yield break;
             }
 
