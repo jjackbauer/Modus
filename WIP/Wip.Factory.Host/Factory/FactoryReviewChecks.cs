@@ -156,6 +156,9 @@ public sealed class ValidationReviewCheck : IReviewCheck
 
     public async ValueTask<ReviewCheckExecution> ExecuteAsync(ReviewCheckContext context, CancellationToken cancellationToken = default)
     {
+        if (context.Contract is { Desktop: not null, SupportedClass: SupportedAppClass.RustDesktop })
+            return await ValidateCargoAsync(context, cancellationToken).ConfigureAwait(false);
+
         var (buildOk, buildDetail) = await _builds.VerifyAsync(context.Worktree, cancellationToken).ConfigureAwait(false);
         var regression = await _regressions.RunAsync(context.Worktree, cancellationToken).ConfigureAwait(false);
 
@@ -188,6 +191,34 @@ public sealed class ValidationReviewCheck : IReviewCheck
             ReviewEvidence.Digest(subject + "|" + detail),
             DateTimeOffset.UtcNow,
             Short(detail));
+    }
+
+    private async ValueTask<ReviewCheckExecution> ValidateCargoAsync(ReviewCheckContext context, CancellationToken cancellationToken)
+    {
+        // Keep the existing repository regression suite mandatory and independently recorded.
+        // The candidate's own tests cannot substitute for it or for the desktop contract.
+        var existing = await _regressions.RunAsync(context.Worktree, cancellationToken).ConfigureAwait(false);
+        var build = await RealModelImplementationRunner.RunCargoAsync(context.Worktree,
+            ["build", "--release", "--locked", "--workspace", "--jobs", "1", "--message-format", "short"],
+            cancellationToken).ConfigureAwait(false);
+        var tests = build.Completed ? await RealModelImplementationRunner.RunCargoAsync(context.Worktree,
+            ["test", "--release", "--locked", "--workspace", "--jobs", "1", "--message-format", "short"],
+            cancellationToken).ConfigureAwait(false) : null;
+        bool ran = tests is not null && System.Text.RegularExpressions.Regex.IsMatch(tests.StandardOutput,
+            @"(?m)^test result: ok\. [1-9]\d* passed;");
+        var passed = build.Completed && tests is { Completed: true } && ran && existing.Passed;
+        var detail = "cargo --release --locked --workspace;build=" + (build.Completed ? "passed" : "failed")
+            + ";regressions=" + (tests is null ? "not-run" : !tests.Completed ? "failed" : ran ? "passed" : "no-tests")
+            + ";repository=" + (!existing.Passed ? "failed" : existing.Ran ? "passed" : "not-applicable");
+        if (!build.Completed) detail += ";" + RealModelImplementationRunner.CargoFailure("release build", build);
+        if (tests is { Completed: false }) detail += ";" + RealModelImplementationRunner.CargoFailure("release test", tests);
+        var subject = ReviewEvidence.Digest("cargo-release|" + context.HeadSha + "|" + existing.ArtifactDigest);
+        var artifact = ReviewEvidence.Digest(string.Join('|', subject, detail, build.StandardOutput, build.StandardError,
+            tests?.StandardOutput, tests?.StandardError));
+        return new ReviewCheckExecution(Kind, "validation.build+regressions", "cargo-release-locked+existing-regression-suite",
+            ReviewPolicy.CheckRunnerVersion, context.HeadSha, ReviewPolicy.ValidationPolicy,
+            passed ? ReviewCheckExecution.PassedOutcome : ReviewCheckExecution.FailedOutcome,
+            subject, artifact, DateTimeOffset.UtcNow, Short(detail));
     }
 
     private static string Short(string text) => text.Length <= 2000 ? text : text[^2000..];

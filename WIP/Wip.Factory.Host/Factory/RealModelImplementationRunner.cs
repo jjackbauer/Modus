@@ -416,7 +416,7 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
             cancellationToken).ConfigureAwait(false);
     }
 
-    private static async ValueTask<BoundedExecutionResult> RunCargoAsync(
+    internal static async ValueTask<BoundedExecutionResult> RunCargoAsync(
         string worktree, string[] arguments, CancellationToken cancellationToken)
     {
         var result = await new BoundedProcessRunner().RunAsync("cargo", arguments, worktree,
@@ -437,8 +437,12 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
             result.StandardError.Replace('\\', '/'),
             @"(?m)^((?:src|tests)/[a-zA-Z0-9_./-]{1,160}\.rs:\d+:\d+): error(?:\[(E\d{4})\])?")
             .Select(static m => m.Groups[1].Value + " " + m.Groups[2].Value).Distinct().Take(12);
+        var failedTests = System.Text.RegularExpressions.Regex.Matches(result.StandardOutput,
+            @"(?m)^test ([A-Za-z0-9_:]{1,120}) \.\.\. FAILED\r?$")
+            .Select(static m => m.Groups[1].Value).Distinct().Take(8);
         return $"Cargo {phase} failed; exit={result.ExitCode}; isolated={result.IsolationApplied}; "
-            + $"wall={result.TerminatedByWallTime}; memory={result.TerminatedByMemoryLimit}; codes={string.Join(",", codes)}; sites={string.Join(", ", sites)}";
+            + $"wall={result.TerminatedByWallTime}; memory={result.TerminatedByMemoryLimit}; codes={string.Join(",", codes)}; sites={string.Join(", ", sites)}"
+            + $"; failedTests={string.Join(",", failedTests)}";
     }
 
     private static string BuildPrompt(ImplementationRequest request)
