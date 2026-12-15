@@ -22,6 +22,7 @@ namespace Wip.Factory.Host.Tests;
 public sealed class ImplementationStageTests
 {
     [Theory]
+    [InlineData("zero-tests")]
     [InlineData("architecture")]
     [InlineData("payload")]
     public async Task BuildCandidate_GivenRootCargoManifest_ReviewsBinaryTargetAndRejectsTrackedPayloads(string check)
@@ -53,6 +54,13 @@ public sealed class ImplementationStageTests
                 Desktop = [new DesktopScenario("AC-1", ["see:Example"])]
             };
             var context = new ReviewCheckContext("review-probe", root, await Commit(), "base", contract);
+            if (check == "zero-tests")
+            {
+                var feedback = await RealModelImplementationRunner.RustRetryContextAsync(root, context.HeadSha, [], default);
+                Assert.Contains("no-tests", feedback!, StringComparison.Ordinal);
+                Assert.DoesNotContain("report readiness", feedback!, StringComparison.Ordinal);
+                return;
+            }
             if (check == "architecture")
             {
                 var architecture = new ArchitectureConformanceReviewCheck();
@@ -128,6 +136,8 @@ public sealed class ImplementationStageTests
             Assert.Contains("cargo", review.Detail, StringComparison.Ordinal);
             Assert.Contains("regressions=passed", review.Detail, StringComparison.Ordinal);
             Assert.Equal(context.HeadSha, review.ReviewedSha);
+            var feedback = await RealModelImplementationRunner.RustRetryContextAsync(directory.FullName, context.HeadSha, [], default);
+            Assert.Contains("report readiness", feedback!, StringComparison.Ordinal);
 
             // A failing Rust regression with no compiler code must remain a visible counterexample.
             await File.AppendAllTextAsync(Path.Combine(directory.FullName, "src", "lib.rs"),
