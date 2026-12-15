@@ -868,6 +868,58 @@ public sealed class DispatcherTests : IDisposable
         }
     }
 
+    // Negative parser input only. No successful model response, execution or product is supplied.
+    private sealed class MalformedBatch : HttpMessageHandler
+    {
+        public int Calls { get; private set; }
+        public string LastRequest { get; private set; } = "";
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            LastRequest = await request.Content!.ReadAsStringAsync(token);
+            ++Calls;
+            return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new StringContent("""
+                    {"choices":[{"message":{"tool_calls":[
+                       {"id":"one","function":{"name":"tool_repo-read","arguments":"{}"}},
+                       {"id":"two","function":{"name":"tool_repo-read","arguments":"{private-broken"}}
+                    ]}}],"usage":{"prompt_tokens":11,"completion_tokens":7}}
+                    """)
+            };
+        }
+    }
+
+    [Theory]
+    [InlineData(100, 2, AgentExecutionStatus.ToolFailureLimitReached)]
+    [InlineData(18, 1, AgentExecutionStatus.TokenBudgetExhausted)]
+    public async Task Executor_GivenMalformedToolBatch_RejectsWholeTurnWithinExistingBounds(
+        int tokens, int expectedRequests, AgentExecutionStatus expectedStatus)
+    {
+        using var wire = new MalformedBatch();
+        using var client = new HttpClient(wire);
+        var model = new DeepSeekChatModel(client,
+            new DeepSeekModelProviderOptions(new Uri("https://example.invalid/"), "unused", TimeSpan.FromSeconds(5)));
+        var invoker = new CountingToolInvoker();
+        var request = new AgentExecutionRequest(Session, "test malformed input", "deepseek-chat",
+            tools: [OfferedRead()], options: new AgentLoopOptions
+            {
+                EnforceToolAllowlist = true, MaxSteps = 4, MaxTotalTokens = tokens, MaxConsecutiveToolFailures = 2
+            });
+        var result = await new AgentExecutor(model, invoker).ExecuteAsync(request,
+            new CapabilityContext(Session, WorktreePath: string.Empty), CancellationToken.None);
+
+        Assert.Empty(invoker.Names);
+        Assert.False(result.Succeeded);
+        Assert.Equal(expectedStatus, result.Status);
+        Assert.Equal(expectedRequests, wire.Calls);
+        Assert.Equal(expectedRequests * 11, result.Usage?.InputTokens);
+        Assert.Equal(expectedRequests * 7, result.Usage?.OutputTokens);
+        Assert.DoesNotContain("private-broken", wire.LastRequest, StringComparison.Ordinal);
+        if (expectedRequests > 1)
+            Assert.Contains("invalid JSON", wire.LastRequest, StringComparison.Ordinal);
+    }
+
     private sealed class CountingToolInvoker : IToolInvoker
     {
         public List<string> Names { get; } = [];
