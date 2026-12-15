@@ -68,6 +68,8 @@ jobs:
         run: |
           npm install --no-save --no-package-lock playwright@1.51.1
           npx playwright install chromium
+      - name: Verify evidence-bound UI repair decisions
+        run: node docs/goal-wip-factory-operator-alpha/rust-todo-operator-decision.test.cjs
       - name: Probe actual operator UI
         env:
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
