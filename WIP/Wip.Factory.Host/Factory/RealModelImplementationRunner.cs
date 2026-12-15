@@ -359,6 +359,8 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
             string error when error.Contains("no matching package", StringComparison.Ordinal) => "unresolved package",
             string error when error.Contains("failed to select a version", StringComparison.Ordinal) => "dependency version conflict",
             string error when error.Contains("failed to get", StringComparison.Ordinal) => "dependency resolution failed",
+            string error when System.Text.RegularExpressions.Regex.IsMatch(error, @"\bLNK[0-9]{4}\b",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase) => "native linker dependency missing",
             _ => "inspect cargo test output"
         };
         // Extract compiler spans from the current process only. Never copy arbitrary stdout,
@@ -459,9 +461,22 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
         var failedTests = System.Text.RegularExpressions.Regex.Matches(result.StandardOutput,
             @"(?m)^test ([A-Za-z0-9_:]{1,120}) \.\.\. FAILED\r?$")
             .Select(static m => m.Groups[1].Value).Distinct().Take(8);
+        // Native Windows linker failures do not carry Rust E-codes or source spans. Retain only the
+        // bounded error identifier and library basename needed for an evidence-bound repair.
+        var linkerCodes = System.Text.RegularExpressions.Regex.Matches(
+                result.StandardError, @"\b(LNK[0-9]{4})\b",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase)
+            .Select(static m => m.Groups[1].Value.ToUpperInvariant()).Distinct().Take(8).ToArray();
+        var missingLibraries = System.Text.RegularExpressions.Regex.Matches(
+                result.StandardError,
+                @"(?im)\bcannot open input file\s+['""`]?([A-Za-z0-9_.+-]{1,80}\.lib)['""`]?")
+            .Select(static m => m.Groups[1].Value).Distinct(StringComparer.OrdinalIgnoreCase).Take(8).ToArray();
+        var linker = linkerCodes.Length == 0
+            ? string.Empty
+            : $"; linker={string.Join(",", linkerCodes)}; missingLibraries={string.Join(",", missingLibraries)}";
         return $"Cargo {phase} failed; exit={result.ExitCode}; isolated={result.IsolationApplied}; "
             + $"wall={result.TerminatedByWallTime}; memory={result.TerminatedByMemoryLimit}; codes={string.Join(",", codes)}; sites={string.Join(", ", sites)}"
-            + $"; failedTests={string.Join(",", failedTests)}";
+            + $"; failedTests={string.Join(",", failedTests)}" + linker;
     }
 
     private static string BuildPrompt(ImplementationRequest request)
