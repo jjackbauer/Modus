@@ -14,7 +14,7 @@ public sealed record RunCommandResult(
     int Redactions = 0);
 
 /// <summary>
-/// Runs a bounded <c>dotnet</c> subcommand inside the session worktree (v0.3 §6.1). There is no shell: the
+/// Runs a bounded <c>dotnet</c> or host-selected <c>cargo</c> subcommand inside the session worktree (v0.3 §6.1). There is no shell: the
 /// subcommand and its arguments are passed as an argument vector, so metacharacters are literal. The
 /// subcommand allowlist and the fail-closed isolation requirement are both enforced here rather than trusted
 /// to the caller.
@@ -28,6 +28,11 @@ public sealed class RunCommandTool : ITool<RunCommandRequest, RunCommandResult>
     {
         "new", "restore", "build", "test", "run", "publish"
     };
+
+    private static readonly HashSet<string> CargoSubcommands = new(StringComparer.Ordinal) { "build", "test" };
+    private bool Cargo { get; init; }
+    public static RunCommandTool ForCargo() => new() { Cargo = true };
+    public static IReadOnlyCollection<string> CargoSubcommandsForPolicy => CargoSubcommands.ToArray();
 
     /// <summary>The closed interface allowlist, exposed so the security policy can verify what actually enforces it.</summary>
     public static IReadOnlyCollection<string> AllowedSubcommandsForPolicy => AllowedSubcommands.ToArray();
@@ -53,7 +58,8 @@ public sealed class RunCommandTool : ITool<RunCommandRequest, RunCommandResult>
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        if (!AllowedSubcommands.Contains(request.Subcommand))
+        if (Cargo ? !CargoSubcommands.Contains(request.Subcommand) || request.Arguments is not { Count: 0 }
+                  : !AllowedSubcommands.Contains(request.Subcommand))
         {
             throw new InvalidOperationException($"{SubcommandNotAllowedCategory}: '{request.Subcommand}'.");
         }
@@ -64,11 +70,18 @@ public sealed class RunCommandTool : ITool<RunCommandRequest, RunCommandResult>
         }
 
         var arguments = new List<string> { request.Subcommand };
-        arguments.AddRange(request.Arguments);
+        if (Cargo)
+        {
+            if (!File.Exists(Path.Combine(context.WorktreePath, "Cargo.toml")))
+                throw new InvalidOperationException("cargo-manifest-required");
+            arguments.AddRange(["--quiet", "--jobs", "1", "--message-format", "short"]);
+        }
+        else
+            arguments.AddRange(request.Arguments);
 
         var result = await _runner
             .RunAsync(
-                _dotnetPath,
+                Cargo ? "cargo" : _dotnetPath,
                 arguments,
                 context.WorktreePath,
                 new ProcessBounds(TimeSpan.FromMinutes(5), 2L * 1024 * 1024 * 1024),

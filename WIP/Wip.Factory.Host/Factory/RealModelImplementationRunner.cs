@@ -109,7 +109,7 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
         builder.AddTool<SearchTextTool, SearchTextRequest, SearchTextResult>(SearchTextId, "Search worktree text", Version);
         builder.AddTool<ApplyPatchTool, PatchHunkRequest, PatchHunkResult>(ApplyPatchId, "Apply a unified diff atomically", Version, requiredPermissions: [WorkspaceWrite]);
         builder.AddTool<WriteWorkspaceFileTool, WriteFileRequest, WriteFileResult>(WriteFileId, "Write a worktree file", Version, requiredPermissions: [WorkspaceWrite]);
-        builder.AddTool<RunCommandTool, RunCommandRequest, RunCommandResult>(RunCommandId, "Run a bounded dotnet subcommand", Version);
+        builder.AddTool<RunCommandTool, RunCommandRequest, RunCommandResult>(RunCommandId, "Run a bounded project subcommand", Version);
 
         var (requirement, _) = RequirementDocument.Parse(request.RequirementText);
         var rustDesktop = requirement?.SupportedClassId == SupportedAppClass.RustDesktop;
@@ -174,7 +174,7 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
             profile.DefinitionId,
             new AgentProfileVersion(1),
             BuildPrompt(request),
-            Tools: ToolDefinitions())
+            Tools: ToolDefinitions(rustDesktop))
         {
             ReserveVerificationTurn = rustDesktop
         };
@@ -375,10 +375,10 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
         var (document, _) = RequirementDocument.Parse(request.RequirementText);
         var instructions = document?.SupportedClassId == SupportedAppClass.RustDesktop
             ? "- Use a root Cargo.toml, Rust source and meaningful automated tests. Ignore target/ in Git.\n"
-              + "- The available run_command tool is dotnet-only. Do not invoke it for Rust or substitute a .NET project.\n"
+              + "- Use run-command with subcommand test and arguments [] immediately after writing code and tests. It runs cargo test. Fix any compiler or test failures and rerun. Do not use a .NET project.\n"
               + "- Keep files small. Every prior file read and write consumes context again on each turn. Search for specific symbols and read only short ranges with startLine and maxCharacters. Do not re-read unchanged files.\n"
               + "- For patches use @@ -line,count +line,count @@ with exact line counts and a space before each context line.\n"
-              + "- Write automated tests before reviewing files. Reserve the last quarter of the budget for a tool-free readiness decision. Stop once source and tests are written. Report any unverified builds honestly.\n"
+              + "- Write automated tests before reviewing files. Reserve the last quarter of the budget for a tool-free readiness decision. Stop when cargo test succeeds and the implementation is complete. Report any unverified checks honestly.\n"
             : "- The repository may be empty. Create the project (.csproj) and source as needed.\n"
               + "- run_command accepts only: new, restore, build, test, run, publish. Use it to check your work.\n"
               + "- Before you finish, dotnet build must succeed on the project you created.\n"
@@ -402,9 +402,9 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
 
         return prompt;
     }
-    internal static RunCommandTool CreateCommandTool(bool rustDesktop) => new();
+    internal static RunCommandTool CreateCommandTool(bool rustDesktop) => rustDesktop ? RunCommandTool.ForCargo() : new();
 
-    private static ToolDefinition[] ToolDefinitions()
+    private static ToolDefinition[] ToolDefinitions(bool rustDesktop)
     {
         static ToolDefinition Make(string name, string description, string schema)
             => new(name, description, JsonDocument.Parse(schema).RootElement);
@@ -421,7 +421,9 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
                 """{"type":"object","properties":{"path":{"type":"string"},"unifiedDiff":{"type":"string"}},"required":["path","unifiedDiff"]}"""),
             Make(WriteFileId.Value, "Write a new file or replace a file's contents.",
                 """{"type":"object","properties":{"path":{"type":"string"},"content":{"type":"string"}},"required":["path","content"]}"""),
-            Make(RunCommandId.Value, "Run a bounded dotnet subcommand (new, restore, build, test, run, publish).",
+            rustDesktop ? Make(RunCommandId.Value, "Run cargo build or cargo test in this worktree. Supply an empty arguments array. Check exitCode and repair diagnostics.",
+                """{"type":"object","properties":{"subcommand":{"type":"string","enum":["build","test"]},"arguments":{"type":"array","items":{"type":"string"},"maxItems":0}},"required":["subcommand","arguments"],"additionalProperties":false}""")
+            : Make(RunCommandId.Value, "Run a bounded dotnet subcommand (new, restore, build, test, run, publish).",
                 """{"type":"object","properties":{"subcommand":{"type":"string"},"arguments":{"type":"array","items":{"type":"string"}}},"required":["subcommand","arguments"]}""")
         ];
     }

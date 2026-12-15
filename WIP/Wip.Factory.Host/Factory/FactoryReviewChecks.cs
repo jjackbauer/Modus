@@ -601,6 +601,13 @@ public sealed class SecurityPolicyReviewCheck : IReviewCheck
             subcommands.SequenceEqual(["build", "new", "publish", "restore", "run", "test"], StringComparer.Ordinal),
             string.Join(",", subcommands)));
 
+        if (context.Contract.Desktop is not null)
+        {
+            var cargo = RunCommandTool.CargoSubcommandsForPolicy.OrderBy(static name => name, StringComparer.Ordinal).ToArray();
+            checks.Add(new ArchitectureCheck("closed-cargo-subcommands",
+                cargo.SequenceEqual(["build", "test"], StringComparer.Ordinal), string.Join(",", cargo)));
+        }
+
         checks.Add(new ArchitectureCheck(
             "child-output-redaction",
             string.Equals(RunCommandTool.RedactionPolicyVersion, "factory/redaction@1", StringComparison.Ordinal),
