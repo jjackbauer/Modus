@@ -928,7 +928,7 @@ public sealed class FactoryRuntime
         if (string.IsNullOrWhiteSpace(contractDigest) || command.Data.GetValueOrDefault("contractDigest") != contractDigest
             || LastValue(events, FactoryEventTypes.ContractApproved, "contractDigest") != contractDigest)
             return (false, "contract-digest-mismatch");
-        if (!int.TryParse(command.Data.GetValueOrDefault("reworkCount", "0"), System.Globalization.CultureInfo.InvariantCulture,
+        if (!int.TryParse(command.Data.GetValueOrDefault("implementationRetryCount", "0"), System.Globalization.CultureInfo.InvariantCulture,
             out var used) || used < 0 || used >= FactoryStageDispatchHandler.ReworkBudget)
             return (false, "rework-budget-exhausted");
 
@@ -936,7 +936,7 @@ public sealed class FactoryRuntime
         {
             ["retryFailure"] = failureId.Value,
             ["retryOperator"] = Environment.UserName,
-            ["reworkCount"] = (used + 1).ToString(System.Globalization.CultureInfo.InvariantCulture)
+            ["implementationRetryCount"] = (used + 1).ToString(System.Globalization.CultureInfo.InvariantCulture)
         };
         var retry = FactoryStageDispatchHandler.Event(OperatorEvents.ImplementationRequested, snapshot.WorkItemId, data, failure.Id);
         var commit = await _store.CommitAsync(new WorkItemCommit(snapshot with { Version = snapshot.Version + 1 },
