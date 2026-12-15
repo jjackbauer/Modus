@@ -44,6 +44,26 @@ public sealed class ImplementationStageTests
             Assert.NotNull(result);
             Assert.True(result.Completed, result.StandardError);
             Assert.Contains("1 passed", result.StandardOutput, StringComparison.Ordinal);
+            var contract = new AcceptanceContract(1, SupportedAppClass.RustDesktop, [])
+            {
+                Desktop = [new DesktopScenario("AC-1", ["see:Example"])]
+            };
+            var context = new ReviewCheckContext("build-probe", directory.FullName, "review-head", "base", contract);
+            var validation = new ValidationReviewCheck(new DotnetBuildVerifier(), new DotnetRegressionTestRunner());
+            var review = await validation.ExecuteAsync(context, default);
+            Assert.True(review.Passed, review.Detail);
+            Assert.Contains("cargo", review.Detail, StringComparison.Ordinal);
+            Assert.Contains("regressions=passed", review.Detail, StringComparison.Ordinal);
+            Assert.Equal(context.HeadSha, review.ReviewedSha);
+
+            // A failing Rust regression with no compiler code must remain a visible counterexample.
+            await File.AppendAllTextAsync(Path.Combine(directory.FullName, "src", "lib.rs"),
+                "\n#[test] fn negative_probe() { panic!(\"private-marker\"); }\n");
+            var rejected = await validation.ExecuteAsync(context, default);
+            Assert.False(rejected.Passed);
+            Assert.Contains("negative_probe", rejected.Detail, StringComparison.Ordinal);
+            Assert.DoesNotContain("private-marker", rejected.Detail, StringComparison.Ordinal);
+            Assert.NotEqual(review.ArtifactDigest, rejected.ArtifactDigest);
             File.Delete(Path.Combine(directory.FullName, "Cargo.lock"));
             var unlocked = await RealModelImplementationRunner.BuildCandidateAsync(directory.FullName, true, default);
             Assert.NotNull(unlocked);
