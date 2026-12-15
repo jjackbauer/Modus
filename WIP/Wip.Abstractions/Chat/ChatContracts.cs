@@ -31,6 +31,12 @@ public sealed record ToolDefinition
     public string Description { get; }
 
     public JsonElement ParametersSchema { get; }
+
+    /// <summary>Keep the most recent verification observation available during subsequent inspections.</summary>
+    public bool IsVerification { get; init; }
+
+    /// <summary>An edit makes earlier verification observations stale.</summary>
+    public bool IsEdit { get; init; }
 }
 
 public sealed record ToolCall

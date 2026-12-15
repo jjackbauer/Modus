@@ -991,6 +991,43 @@ public sealed class DispatcherTests : IDisposable
         Assert.Equal(7, result.Usage?.OutputTokens);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Executor_GivenLargeToolHistory_RetainsLatestCompilerFeedbackUntilEdit(bool edit)
+    {
+        using var wire = new MalformedBatch();
+        using var client = new HttpClient(wire);
+        var model = new DeepSeekChatModel(client,
+            new DeepSeekModelProviderOptions(new Uri("https://example.invalid/"), "unused", TimeSpan.FromSeconds(5)));
+        var verify = new ToolDefinition("tool.verify", "verify", JsonSerializer.SerializeToElement(new { })) { IsVerification = true };
+        var change = new ToolDefinition("tool.edit", "edit", JsonSerializer.SerializeToElement(new { })) { IsEdit = true };
+        var read = OfferedRead();
+        var history = new List<ChatMessage>();
+        void Pair(ToolDefinition tool, string id, string text)
+        {
+            history.Add(ChatMessage.Assistant("", [new ToolCall(id, tool.Name, JsonSerializer.SerializeToElement(new { }))]));
+            history.Add(ChatMessage.Tool(id, text));
+        }
+        Pair(verify, "earlier", "obsolete-diagnostic");
+        Pair(verify, "latest", "src/main.rs:28:37 E0308");
+        Pair(edit ? change : read, "intermediate", new string('x', 10000));
+        Pair(read, "recent", "source-observation");
+        var request = new AgentExecutionRequest(Session, "resolve diagnostics", "deepseek-chat",
+            tools: [read, change, verify], initialMessages: history, options: new AgentLoopOptions
+            {
+                EnforceToolAllowlist = true, MaxSteps = 1, MaxTotalTokens = 120000
+            });
+        var result = await new AgentExecutor(model, new CountingToolInvoker()).ExecuteAsync(request,
+            new CapabilityContext(Session, WorktreePath: string.Empty), CancellationToken.None);
+
+        Assert.False(result.Succeeded);
+        Assert.Contains("source-observation", wire.LastRequest, StringComparison.Ordinal);
+        Assert.DoesNotContain("obsolete-diagnostic", wire.LastRequest, StringComparison.Ordinal);
+        Assert.Equal(!edit, wire.LastRequest.Contains("src/main.rs:28:37 E0308", StringComparison.Ordinal));
+        Assert.True(wire.LastRequest.Length < 8000);
+    }
+
     private sealed class CountingToolInvoker : IToolInvoker
     {
         public List<string> Names { get; } = [];
