@@ -98,6 +98,24 @@ public sealed class ImplementationStageTests
     }
 
     [Fact]
+    public async Task DesktopContract_GivenCandidateExits_PreservesRevisionBoundFailureEvidence()
+    {
+        var directory = Directory.CreateTempSubdirectory("factory-desktop-exit-");
+        try
+        {
+            const string digest = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+            await File.WriteAllTextAsync(Path.Combine(directory.FullName, "candidate-exit-0.json"),
+                $"""{"exitCode":23,"stderrSha256":"{{digest}}"}""");
+            var detail = DesktopContractRunner.DriverFailure(directory.FullName);
+            Assert.Equal($"desktop-driver-failed:candidate-exit=23;stderr=sha256:{digest};evidence={directory.FullName}", detail);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public void BuildCandidate_GivenRootCargoManifest_StalledRepairCanRefreshPatchContextWithoutReplacingFiles()
     {
         var tools = RealModelImplementationRunner.FocusedRustRepairTools();
