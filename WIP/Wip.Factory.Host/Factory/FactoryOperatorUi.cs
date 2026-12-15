@@ -147,7 +147,7 @@ public static class FactoryOperatorUi
             using var diagnostics = new StringWriter();
             var code = await FactoryCli.RunAsync(
                 ["--until-idle", "--json", "--repo", root.TargetRepository, "--control-root", root.Root],
-                output, diagnostics, true, credentials);
+                output, diagnostics, true, credentials, pauseOnRework: true);
             return Results.Json(new { exitCode = code, output = output.ToString(), diagnostics = diagnostics.ToString() },
                 statusCode: code == FactoryCli.Ok ? 200 : 422);
         });

@@ -296,7 +296,10 @@ public sealed class FactoryRuntime
             var report = await _worker.RunOnceAsync(cancellationToken).ConfigureAwait(false);
             reports.Add(report);
 
-            if (report.Claimed == 0)
+            // Stop before the next pass can consume the rejection and dispatch a repair.
+            // The next explicit run resumes from the durable ReworkRequested event.
+            if (report.Claimed == 0 || (PauseOnRework &&
+                (await StatusAsync(cancellationToken).ConfigureAwait(false)).Any(s => s.State == nameof(FactoryWorkState.NeedsRework))))
             {
                 break;
             }

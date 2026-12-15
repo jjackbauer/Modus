@@ -344,7 +344,7 @@ public static class FactoryCli
     }
 
     internal static async Task<int> RunAsync(string[] rest, TextWriter output, TextWriter error, bool json,
-        (Uri? BaseUrl, string? ApiKey)? credentials = null)
+        (Uri? BaseUrl, string? ApiKey)? credentials = null, bool pauseOnRework = false)
     {
         var repo = Value(rest, "--repo") ?? Directory.GetCurrentDirectory();
         var controlRootValue = Value(rest, "--control-root");
@@ -356,7 +356,10 @@ public static class FactoryCli
         }
 
         var runner = TryCreateImplementationRunner(root, error, credentials ?? DeepSeekCredentials.Load());
-        var runtime = new FactoryRuntime(root, runner, new DotnetRunCandidateHost(), new DotnetBuildVerifier(), new GitMergeEngine());
+        var runtime = new FactoryRuntime(root, runner, new DotnetRunCandidateHost(), new DotnetBuildVerifier(), new GitMergeEngine())
+        {
+            PauseOnRework = pauseOnRework
+        };
         var (reports, lockError) = await runtime.RunExclusiveAsync().ConfigureAwait(false);
         if (lockError is not null)
         {
