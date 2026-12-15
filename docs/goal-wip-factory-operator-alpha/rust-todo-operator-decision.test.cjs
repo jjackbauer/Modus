@@ -40,3 +40,34 @@ assert.equal(accepts(green), false);
 const unrelated = structuredClone(fault);
 unrelated.observations[2].summary = unrelated.observations[2].summary.replace('closed-inspections', 'permission-denied');
 assert.equal(accepts(unrelated), false);
+
+const reviewStart = source.indexOf('function repairMissingCargoRequirements(');
+const reviewEnd = source.indexOf('function verifyDispatch(', reviewStart);
+assert.ok(reviewStart >= 0 && reviewEnd > reviewStart, 'review repair decision not found');
+const repairReview = new Function(source.slice(reviewStart, reviewEnd) + ';return repairMissingCargoRequirements;')();
+const headSha = 'af01e952574472397d1a38221ce4bcb57c0ac178';
+const review = {
+  headSha,
+  evidenceDigest: 'sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+  evidence: [
+    { kind: 1, outcome: 'passed', reviewedSha: headSha,
+      detail: 'cargo --release --locked --workspace;build=passed;regressions=passed;repository=not-applicable' },
+    { kind: 2, outcome: 'failed', reviewedSha: headSha,
+      detail: 'scenarios=desktop=fail;platform=Win32NT;failures=desktop:desktop-driver-failed:candidate-exit=1;stderr=sha256:bdc665fe8fd8bc7db2a577f304a448096f48086b18819ea6fbd58ed91afda180;cause=opengl-2-unavailable;evidence=C:\\\\runner\\\\factory-gui' },
+    { kind: 3, outcome: 'passed', reviewedSha: headSha,
+      detail: 'no-reparse-escape=pass;cargo-metadata=pass;single-repository=pass;project-inside-worktree=pass;cargo-binary-count=pass' },
+    { kind: 4, outcome: 'passed', reviewedSha: headSha,
+      detail: 'no-reparse-escape=pass;no-executable-payload=pass;no-secret-material=pass' }
+  ]
+};
+assert.equal(repairReview(review), true);
+for (const mutate of [
+  value => { value.evidence[1].detail = value.evidence[1].detail.replace('opengl-2-unavailable', 'unknown'); },
+  value => { value.evidence[3].outcome = 'failed'; },
+  value => { value.evidence[1].reviewedSha = '0000000000000000000000000000000000000000'; },
+  value => { value.evidence[0].outcome = 'failed'; }
+]) {
+  const refused = structuredClone(review);
+  mutate(refused);
+  assert.equal(repairReview(refused), false);
+}
