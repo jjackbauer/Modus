@@ -34,6 +34,7 @@ public sealed record FactoryAgentResult(
     IReadOnlyList<string> OutputArtifactRefs)
 {
     public bool Succeeded => Completed;
+    public string? FailureReason { get; init; }
 }
 
 /// <summary>
@@ -206,19 +207,45 @@ public sealed class FactoryAgentDispatcher
             : new FactoryAgentResult(dispatch.SessionId, profile.Version, request.ModelId,
                 result.Succeeded, result.Succeeded ? null : result.Status.ToString(), inputTokens, outputTokens, []);
 
+        if (result.Status == AgentExecutionStatus.Failed)
+            observed = observed with { FailureReason = SafeFailure(result.Error) };
+
         // Record a returned execution, not an admission refusal or an inferred result of an exception.
         // The model ID identifies the requested model; the port does not attest the served model.
         // No prompt, model text, tool arguments, or unobserved tool names enter this evidence.
         if (_traces is not null)
         {
+            // An offered definition or an assistant request alone is not an invocation.
+            var names = offeredTools.Select(static t => t.Name).ToHashSet(StringComparer.Ordinal);
+            var calls = result.Steps.SelectMany(step => step.AssistantMessage.ToolCalls.Zip(step.ToolResults))
+                .Where(pair => pair.First.Id == pair.Second.ToolCallId && names.Contains(pair.First.Name)).ToArray();
+            var summary = $"Execution port returned; model identity is requested; steps={result.Steps.Count}; toolErrors={calls.Count(p => p.Second.IsError)}";
+            if (observed.FailureReason is { } reason) summary += "; reason=" + reason;
             await _traces.AppendAsync(new AgentSessionTrace(dispatch.SessionId, dispatch.WorkItemId,
                 dispatch.AgentDefinitionId, profile.Version, new ModelId(request.ModelId),
                 inputTokens, outputTokens, observed.Completed ? "Completed" : "Failed",
-                observed.FailureCategory, [], "Execution port returned; model identity is requested.",
+                observed.FailureCategory, calls.Select(static p => p.First.Name).ToArray(), summary,
                 DateTimeOffset.UtcNow), cancellationToken).ConfigureAwait(false);
         }
 
         return (observed, observed.Completed ? result.FinalMessage?.Content : null);
+    }
+
+    // Only fixed categories may cross this boundary. Exception text can contain provider data.
+    private static string SafeFailure(string? error)
+    {
+        if (error == "tool-not-offered") return "tool-not-offered";
+        if (error is null || !error.StartsWith("model-error:", StringComparison.Ordinal)) return "execution-failed";
+        if (error.Contains("malformed tool-call arguments", StringComparison.Ordinal)) return "model-malformed-tool-arguments";
+        if (error.Contains("without an id", StringComparison.Ordinal)) return "model-missing-tool-id";
+        if (error.Contains("without a name", StringComparison.Ordinal)) return "model-missing-tool-name";
+        if (error.Contains("did not include any choices", StringComparison.Ordinal)) return "model-empty-choices";
+        var status = System.Text.RegularExpressions.Regex.Match(error, @"status code ([1-5][0-9]{2})\b");
+        if (status.Success) return "model-http-" + status.Groups[1].Value;
+        if (error.StartsWith("model-error: HttpRequestException:", StringComparison.Ordinal)) return "model-transport";
+        if (error.StartsWith("model-error: InvalidOperationException:", StringComparison.Ordinal)) return "model-invalid-operation";
+        if (error.StartsWith("model-error: JsonException:", StringComparison.Ordinal)) return "model-json";
+        return "model-error";
     }
 
     private static string ShortName(AgentDefinitionId definitionId)

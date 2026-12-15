@@ -227,7 +227,7 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
                 await ReflectObservedFailureAsync(category).ConfigureAwait(false);
 
             // A hypothesis is not an implementation, repair, or acceptance decision.
-            return ImplementationOutcome.Failed("implementation-agent-failed:" + dispatch.FailureCategory);
+            return ImplementationOutcome.Failed("implementation-agent-failed:" + (dispatch.FailureReason ?? dispatch.FailureCategory));
         }
 
         // Attribution: the worktree, not the model's prose, decides whether anything changed.

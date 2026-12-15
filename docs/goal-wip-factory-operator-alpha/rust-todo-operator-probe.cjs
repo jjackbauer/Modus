@@ -11,6 +11,16 @@ const provider={DEEPSEEK_API_KEY:process.env.DEEPSEEK_API_KEY,DEEPSEEK_BASE_URL:
 delete process.env.DEEPSEEK_API_KEY;
 delete process.env.DEEPSEEK_BASE_URL;
 
+function verifyDispatch(manifest) {
+  const assert = require('node:assert/strict');
+  for (const trace of manifest.dispatch) {
+    if(trace.FailureCategory==='Failed')assert.match(trace.Summary||'',/reason=(tool-not-offered|model-[a-z0-9-]+)/,'Factory lost the execution failure category');
+  }
+  if (manifest.trees.some(t=>t.files.includes('?? Cargo.toml'))) {
+    assert.ok(manifest.dispatch.some(t=>t.ToolNames.length>0),'Product changes without an observed tool trace');
+  }
+}
+
 (async () => {
   const dir = path.resolve('artifacts/factory-rust-todo-e2e');
   mkdirSync(dir, { recursive: true });
@@ -197,8 +207,8 @@ delete process.env.DEEPSEEK_BASE_URL;
     const ledger=path.join(control,'telemetry','session-traces.jsonl');
     if(existsSync(ledger)){
       for(const line of readFileSync(ledger,'utf8').split(/\r?\n/).filter(Boolean)){
-        const {SessionId,WorkItemId,ModelId,InputTokens,OutputTokens,Outcome,FailureCategory,ToolNames,RecordedAtUtc}=JSON.parse(line);
-        manifest.dispatch.push({SessionId,WorkItemId,ModelId,InputTokens,OutputTokens,Outcome,FailureCategory,ToolNames,RecordedAtUtc});
+        const {SessionId,WorkItemId,ModelId,InputTokens,OutputTokens,Outcome,FailureCategory,ToolNames,Summary,RecordedAtUtc}=JSON.parse(line);
+        manifest.dispatch.push({SessionId,WorkItemId,ModelId,InputTokens,OutputTokens,Outcome,FailureCategory,ToolNames,Summary,RecordedAtUtc});
       }
     }
     const digest=buf=>createHash('sha256').update(buf).digest('hex');
@@ -215,10 +225,20 @@ delete process.env.DEEPSEEK_BASE_URL;
       const files=git('-C',tree,'status','--porcelain').toString();
       const delta=git('-C',tree,'diff','--no-ext-diff','--no-textconv',base,head);
       const deltaHash=retain('tree-'+index+'.patch',delta);
-      manifest.trees.push({base,head,files,deltaHash});
+      // Read uncommitted Rust edits using a throwaway Git index. Never stage in the candidate.
+      const snapshot=(...args)=>execFileSync('git',args,{cwd:tree,stdio:'pipe',
+        env:{...process.env,GIT_INDEX_FILE:path.join(workspace,'diagnostics-'+index+'.index')}});
+      snapshot('read-tree',head);
+      const paths=git('-C',tree,'ls-files','--others','--modified','--exclude-standard','-z').toString()
+        .split('\0').filter(f=>/^(Cargo\.(toml|lock)|\.gitignore|(?:src|tests)\/[\w./-]+\.rs)$/.test(f));
+      if(paths.length)snapshot('add','--',...paths);
+      const pending=snapshot('diff','--cached','--no-ext-diff','--no-textconv',head);
+      const pendingHash=retain('tree-'+index+'-uncommitted.patch',pending);
+      manifest.trees.push({base,head,files,deltaHash,pendingHash});
     }
     const metadata=JSON.stringify(manifest,null,2);
     retain('trial.json',metadata);
     console.log('Trial metadata',metadata);
+    verifyDispatch(manifest);
   }
 })().catch(error => { console.error(error); process.exitCode = 1; });

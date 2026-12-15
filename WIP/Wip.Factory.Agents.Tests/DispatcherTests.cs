@@ -907,16 +907,24 @@ public sealed class DispatcherTests : IDisposable
         var builder = new WipBuilder(services);
         var registry = new LocalAgentProfileRegistry(_directory, Catalog, FactoryRolePack.Definitions);
         await registry.PublishAsync(FactoryRolePack.Profiles[0]);
+        var traces = new LocalAgentSessionTraceStore(Path.Combine(_directory, "actual-tools"));
         var dispatcher = new FactoryAgentDispatcher(registry, FactoryRolePack.Definitions, Catalog,
             new AgentProfilePermissionResolver(),
             new WipRuntimeAgentExecutorPort(new WipRuntimeOrchestrator(store, new NoOpEventPublisher())),
-            provider.GetRequiredService<IServiceScopeFactory>(), builder);
+            provider.GetRequiredService<IServiceScopeFactory>(), builder, traces);
 
         var result = await dispatcher.ExecuteWithOutputAsync(Dispatch() with
         {
             Tools = mode == 0 ? [] : [OfferedRead()]
         });
 
+        var recorded = Assert.Single(await traces.QueryAsync(Dispatch().WorkItemId));
+        Assert.Equal(invoker.Names.ToArray(), recorded.ToolNames.ToArray());
+        if (mode != 2)
+        {
+            Assert.Contains("reason=tool-not-offered", recorded.Summary, StringComparison.Ordinal);
+            Assert.Equal("tool-not-offered", result.Result.FailureReason);
+        }
         if (mode == 2)
         {
             Assert.True(result.Result.Completed);
