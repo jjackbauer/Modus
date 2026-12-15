@@ -122,6 +122,35 @@ public sealed class ToolGatewayTests
         Assert.Equal($"{contextLine}\nafter\nend\n", await File.ReadAllTextAsync(file));
     }
 
+    [Theory]
+    [InlineData("unique", "updated", true)]
+    [InlineData("repeat", "updated", false)]
+    [InlineData("missing", "updated", false)]
+    [InlineData("", "updated", false)]
+    [InlineData("unique", "unique", false)]
+    public async Task ToolGateway_GivenUnifiedContext_ExactEditRequiresOneMatchAndAChange(
+        string oldText, string newText, bool accepted)
+    {
+        var (root, context) = Worktree();
+        var file = Path.Combine(root, "sample.rs");
+        const string before = "repeat\r\nunique\r\nrepeat\r\n";
+        await File.WriteAllTextAsync(file, before);
+        var json = System.Text.Json.JsonSerializer.Serialize(new { path = "sample.rs", oldText, newText });
+        var request = System.Text.Json.JsonSerializer.Deserialize<PatchHunkRequest>(json, System.Text.Json.JsonSerializerOptions.Web)!;
+        var tool = new ApplyPatchTool();
+        if (accepted)
+        {
+            var result = await tool.ExecuteAsync(request, context, default);
+            Assert.Equal(1, result.HunkCount);
+            Assert.Equal("repeat\r\nupdated\r\nrepeat\r\n", await File.ReadAllTextAsync(file));
+        }
+        else
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(async () => await tool.ExecuteAsync(request, context, default));
+            Assert.Equal(before, await File.ReadAllTextAsync(file));
+        }
+    }
+
     [Fact]
     public async Task ToolGateway_GivenMatchingPatch_AppliesAllHunks()
     {
