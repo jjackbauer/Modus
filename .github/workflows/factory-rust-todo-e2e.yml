@@ -22,6 +22,18 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Check model credential availability without injecting secrets
+        shell: pwsh
+        env:
+          KEY_CONFIGURED: ${{ secrets.DEEPSEEK_API_KEY != '' }}
+          URL_SECRET_CONFIGURED: ${{ secrets.DEEPSEEK_BASE_URL != '' }}
+          URL_VARIABLE_CONFIGURED: ${{ vars.DEEPSEEK_BASE_URL != '' }}
+        run: |
+          $key = $env:KEY_CONFIGURED -eq 'true' -or -not [string]::IsNullOrWhiteSpace($env:DEEPSEEK_API_KEY)
+          $url = $env:URL_SECRET_CONFIGURED -eq 'true' -or $env:URL_VARIABLE_CONFIGURED -eq 'true' -or -not [string]::IsNullOrWhiteSpace($env:DEEPSEEK_BASE_URL)
+          Write-Host "DEEPSEEK_API_KEY available: $key"
+          Write-Host "DEEPSEEK_BASE_URL available: $url"
+          Write-Host "Model secret values were not injected into the probe."
       - name: Build actual factory host
         run: dotnet build WIP/Wip.Factory.Host/Wip.Factory.Host.csproj
       - name: Install browser driver
