@@ -36,10 +36,30 @@ def window(pid):
     return x, y, x + int(geo["WIDTH"]), y + int(geo["HEIGHT"])
 
 
+def _close_streams(app):
+    for stream in getattr(app, "_factory_streams", ()):
+        if not stream.closed:
+            stream.flush()
+            stream.close()
+
+
+def _record_exit(app):
+    code = app.poll()
+    if code is None:
+        return None
+    _close_streams(app)
+    stderr_path = Path(app._factory_stderr)
+    digest = hashlib.sha256(stderr_path.read_bytes()).hexdigest()
+    record = {"exitCode": code, "stderrSha256": digest}
+    (stderr_path.parent / ("candidate-exit-" + str(app._factory_index) + ".json")).write_text(
+        json.dumps(record, separators=(",", ":")), encoding="utf-8")
+    return "desktop-process-exited:" + str(code) + ":stderr-sha256=" + digest
+
+
 def focused(app):
     for _ in range(100):
         if app.poll() is not None:
-            raise RuntimeError("desktop-process-exited")
+            raise RuntimeError(_record_exit(app))
         try:
             bounds = window(app.pid)
             if bounds and bounds[2] > bounds[0] and bounds[3] > bounds[1]:
@@ -82,11 +102,23 @@ def run(binary, scenarios, evidence):
         env = dict(os.environ, HOME=home, USERPROFILE=home, APPDATA=home,
                    LOCALAPPDATA=home, XDG_DATA_HOME=home, XDG_CONFIG_HOME=home)
 
+        launch_index = 0
+
         def launch():
+            nonlocal launch_index
             if hashlib.sha256(binary.read_bytes()).hexdigest() != digest:
                 raise RuntimeError("binary-changed")
-            return subprocess.Popen([str(binary)], cwd=home, env=env, stdin=subprocess.DEVNULL,
-                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            stdout_path = evidence / ("candidate-stdout-" + str(launch_index) + ".log")
+            stderr_path = evidence / ("candidate-stderr-" + str(launch_index) + ".log")
+            stdout = stdout_path.open("wb")
+            stderr = stderr_path.open("wb")
+            app = subprocess.Popen([str(binary)], cwd=home, env=env, stdin=subprocess.DEVNULL,
+                                   stdout=stdout, stderr=stderr)
+            app._factory_index = launch_index
+            app._factory_stderr = str(stderr_path)
+            app._factory_streams = (stdout, stderr)
+            launch_index += 1
+            return app
 
         app = launch()
         try:
@@ -121,6 +153,7 @@ def run(binary, scenarios, evidence):
             if app.poll() is None:
                 app.kill()
                 app.wait()
+            _close_streams(app)
 
 
 if __name__ == "__main__":
