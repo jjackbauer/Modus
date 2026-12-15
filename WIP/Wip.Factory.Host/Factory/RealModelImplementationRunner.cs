@@ -182,15 +182,15 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
         {
             // Retries of the same event receive the same worktree. Only replay host observations
             // from this work item and exact failed revision, never raw compiler output.
-            var prior = (await traces.QueryAsync(workDispatch.WorkItemId, cancellationToken).ConfigureAwait(false))
-                .LastOrDefault(t => t.FailureCategory == ImplementationOutcome.BuildFailed
-                    && t.Summary.StartsWith("revision=" + baseSha + "; Cargo ", StringComparison.Ordinal));
+            var prior = await RustRetryContextAsync(worktree, baseSha,
+                await traces.QueryAsync(workDispatch.WorkItemId, cancellationToken).ConfigureAwait(false),
+                cancellationToken).ConfigureAwait(false);
             if (prior is not null)
                 workDispatch = workDispatch with
                 {
                     Task = workDispatch.Task + "\nThe host rejected the current revision. "
                         + "Repair the reported compiler errors in place. Read only short ranges around each location, "
-                        + "then apply the fixes. Do not explore target/ or replace existing tests.\n" + prior.Summary
+                        + "then apply the fixes. Do not explore target/ or replace existing tests.\n" + prior
                 };
         }
         var dispatch = await dispatcher.ExecuteAsync(workDispatch, cancellationToken).ConfigureAwait(false);
@@ -319,6 +319,11 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
 
         return ImplementationOutcome.Ok(baseSha, headSha, changed, diffDigest, worktree);
     }
+
+    internal static ValueTask<string?> RustRetryContextAsync(string worktree, string baseSha,
+        IReadOnlyList<AgentSessionTrace> traces, CancellationToken cancellationToken)
+        => ValueTask.FromResult(traces.LastOrDefault(t => t.FailureCategory == ImplementationOutcome.BuildFailed
+            && t.Summary.StartsWith("revision=" + baseSha + "; Cargo ", StringComparison.Ordinal))?.Summary);
 
     internal static async ValueTask<BoundedExecutionResult?> BuildCandidateAsync(
         string worktree, bool rustDesktop, CancellationToken cancellationToken)

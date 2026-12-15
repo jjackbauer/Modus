@@ -119,6 +119,12 @@ public sealed class ImplementationStageTests
             Assert.Equal(101, observed.ExitCode);
             Assert.Contains("E0308", observed.StandardError, StringComparison.Ordinal);
             Assert.DoesNotContain("private-marker", observed.StandardError, StringComparison.Ordinal);
+
+            var retry = await RealModelImplementationRunner.RustRetryContextAsync(directory.FullName, "uncommitted", [], default);
+            Assert.NotNull(retry);
+            Assert.Contains("E0308", retry, StringComparison.Ordinal);
+            Assert.Contains("src/lib.rs:1:", retry, StringComparison.Ordinal);
+            Assert.DoesNotContain("private-marker", retry, StringComparison.Ordinal);
         }
         finally { directory.Delete(recursive: true); }
     }
