@@ -408,7 +408,9 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
             if (!File.Exists(WorkspacePaths.Resolve(worktree, "Cargo.toml"))) return null;
             var build = await RunCargoAsync(worktree, ["build", "--locked", "--jobs", "1", "--message-format", "short"], cancellationToken).ConfigureAwait(false);
             if (!build.Completed) return build;
-            return await RunCargoAsync(worktree, ["test", "--locked", "--jobs", "1", "--message-format", "short"], cancellationToken).ConfigureAwait(false);
+            var tests = await RunCargoAsync(worktree, ["test", "--locked", "--workspace", "--jobs", "1", "--message-format", "short"], cancellationToken).ConfigureAwait(false);
+            // A zero exit code alone does not establish that Cargo discovered any tests.
+            return tests.Completed && !CargoTestsRan(tests) ? tests with { Completed = false } : tests;
         }
 
         var project = Directory.EnumerateFiles(worktree, "*.csproj", SearchOption.AllDirectories)
@@ -444,6 +446,9 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
 
     internal static string CargoFailure(string phase, BoundedExecutionResult result)
     {
+        if (phase == "locked build/test" && result is { Completed: false, ExitCode: 0, IsolationApplied: true,
+                TerminatedByWallTime: false, TerminatedByMemoryLimit: false } && !CargoTestsRan(result))
+            return "Cargo locked build/test failed; exit=0; isolated=True; wall=False; memory=False; no-tests";
         // Keep provider data, arbitrary compiler text and test output out of telemetry.
         var codes = System.Text.RegularExpressions.Regex.Matches(result.StandardError, @"error\[(E[0-9]{4})\]")
             .Select(static match => match.Groups[1].Value).Distinct().Take(8);

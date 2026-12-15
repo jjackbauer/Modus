@@ -247,6 +247,8 @@ function verifyDispatch(manifest) {
         /^revision=[a-f0-9]{40}; Cargo locked build\/test failed; exit=101; isolated=True; wall=False; memory=False; codes=E\d{4}/.test(o.summary));
       console.log('Inspected failure',fault.failureId,fault.category,'remaining',fault.remaining);
       const lastObservation=fault.observations.at(-1);
+      const noTests=lastObservation?.outcome==='Failed' && lastObservation.failureCategory==='validation-failed' &&
+        /^revision=[a-f0-9]{40}; Cargo locked build\/test failed; exit=0; isolated=True; wall=False; memory=False; no-tests$/.test(lastObservation.summary);
       const failedCheck=fault.category==='implementation-agent-failed:verification-not-ready' &&
         lastObservation?.outcome==='Failed' && lastObservation.failureCategory==='Failed' &&
         /; check=101; reason=verification-not-ready$/.test(lastObservation.summary);
@@ -257,7 +259,7 @@ function verifyDispatch(manifest) {
       const patchConflict=compilerFailure && fault.category==='implementation-agent-failed:ToolFailureLimitReached' &&
         lastObservation?.outcome==='Failed' && lastObservation.failureCategory==='ToolFailureLimitReached' &&
         /; toolErrors=3(?:; factory\.tool\.apply-patch=patch-context-not-found){3}(?:; check=[^;]+)*; check=101$/.test(lastObservation.summary);
-      if(!((fault.category==='validation-failed' && compilerFailure) || failedCheck || unresolved || patchConflict) ||
+      if(!((fault.category==='validation-failed' && (compilerFailure || noTests)) || failedCheck || unresolved || patchConflict) ||
           !fault.remaining || Date.now()>=deadline)break;
       await retry.click();
       const receipt=page.locator('#retry-result');
@@ -268,7 +270,7 @@ function verifyDispatch(manifest) {
       assert.equal(accepted.ok,true,response);
       assert.equal(accepted.failureId,fault.failureId);
       await row.getByRole('cell').nth(3).filter({hasText:/^$/}).waitFor();
-      console.log('UI requested compiler repair',fault.failureId);
+      console.log('UI requested implementation repair',fault.failureId);
     }
     if(visible[3] || !['ReadyForDelivery','Delivered'].includes(visible[1]))
       throw new Error('Implementation stopped: '+visible.join(' | ')+' '+output);
