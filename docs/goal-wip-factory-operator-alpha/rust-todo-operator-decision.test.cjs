@@ -42,6 +42,28 @@ const unrelated = structuredClone(fault);
 unrelated.observations[2].summary = unrelated.observations[2].summary.replace('closed-inspections', 'permission-denied');
 assert.equal(accepts(unrelated), false);
 
+const failedNamedRegression = {
+  category: 'validation-failed',
+  remaining: 2,
+  observations: [
+    {
+      outcome: 'Completed',
+      failureCategory: null,
+      summary: 'Execution port returned; model identity is requested; steps=28; toolErrors=0; check=101'
+    },
+    {
+      outcome: 'Failed',
+      failureCategory: 'validation-failed',
+      summary: 'revision=43c8cce0e13f9d72f2e684f2dd8c5b4222554cd9; Cargo locked build/test failed; exit=101; isolated=True; wall=False; memory=False; codes=; sites=; failedTests=rejects_corrupt_file_instead_of_returning_partial_data'
+    }
+  ]
+};
+assert.equal(accepts(failedNamedRegression), true);
+const unnamedRegression = structuredClone(failedNamedRegression);
+unnamedRegression.observations[1].summary = unnamedRegression.observations[1].summary.replace(
+  'rejects_corrupt_file_instead_of_returning_partial_data', '');
+assert.equal(accepts(unnamedRegression), false);
+
 const reviewedRuntimeRepair = {
   category: 'implementation-agent-failed:ToolFailureLimitReached',
   remaining: 1,
