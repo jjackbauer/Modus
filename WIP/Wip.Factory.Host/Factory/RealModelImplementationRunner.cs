@@ -249,7 +249,26 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
             return ImplementationOutcome.Failed(ImplementationOutcome.NoAttributableChange);
         }
 
-        await GitAsync(worktree, cancellationToken, "add", "-A").ConfigureAwait(false);
+        if (rustDesktop && File.Exists(WorkspacePaths.Resolve(worktree, "Cargo.toml")))
+        {
+            // Capture dependency resolution in the candidate revision. Build and test cannot update it.
+            if (!File.Exists(WorkspacePaths.Resolve(worktree, "Cargo.lock")))
+            {
+                var resolution = await RunCargoAsync(worktree, ["generate-lockfile"], cancellationToken).ConfigureAwait(false);
+                if (!resolution.Completed)
+                {
+                    await ObserveHostFailureAsync(ImplementationOutcome.BuildFailed,
+                        CargoFailure("generate-lockfile", resolution)).ConfigureAwait(false);
+                    return ImplementationOutcome.Failed(ImplementationOutcome.BuildFailed, "cargo-lock-failed");
+                }
+            }
+            await GitAsync(worktree, cancellationToken, "add", "-A", "--", ".", ":(exclude)target").ConfigureAwait(false);
+            await GitAsync(worktree, cancellationToken, "add", "-f", "--", "Cargo.lock").ConfigureAwait(false);
+        }
+        else
+        {
+            await GitAsync(worktree, cancellationToken, "add", "-A").ConfigureAwait(false);
+        }
         await GitAsync(worktree, cancellationToken,
             "-c", "user.email=factory@example.test", "-c", "user.name=Factory",
             "commit", "-m", "feat: implement " + request.WorkItemId).ConfigureAwait(false);
@@ -273,7 +292,7 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
         if (!build.Completed)
         {
             await ObserveHostFailureAsync(ImplementationOutcome.BuildFailed,
-                "Host build did not complete successfully; no additional model usage.").ConfigureAwait(false);
+                rustDesktop ? CargoFailure("locked build/test", build) : "Host build did not complete successfully; no additional model usage.").ConfigureAwait(false);
             var detail = (build.StandardOutput + build.StandardError);
             return ImplementationOutcome.Failed(
                 ImplementationOutcome.BuildFailed,
@@ -286,6 +305,14 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
     internal static async ValueTask<BoundedExecutionResult?> BuildCandidateAsync(
         string worktree, bool rustDesktop, CancellationToken cancellationToken)
     {
+        if (rustDesktop)
+        {
+            if (!File.Exists(WorkspacePaths.Resolve(worktree, "Cargo.toml"))) return null;
+            var build = await RunCargoAsync(worktree, ["build", "--locked", "--jobs", "1"], cancellationToken).ConfigureAwait(false);
+            if (!build.Completed) return build;
+            return await RunCargoAsync(worktree, ["test", "--locked", "--jobs", "1"], cancellationToken).ConfigureAwait(false);
+        }
+
         var project = Directory.EnumerateFiles(worktree, "*.csproj", SearchOption.AllDirectories)
             .Where(static path => !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
             .OrderBy(static path => path, StringComparer.Ordinal)
@@ -296,6 +323,24 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
             "dotnet", ["build", project, "-v", "q", "--nologo"],
             worktree, new ProcessBounds(TimeSpan.FromMinutes(10), 2L * 1024 * 1024 * 1024),
             cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async ValueTask<BoundedExecutionResult> RunCargoAsync(
+        string worktree, string[] arguments, CancellationToken cancellationToken)
+    {
+        var result = await new BoundedProcessRunner().RunAsync("cargo", arguments, worktree,
+            new ProcessBounds(TimeSpan.FromMinutes(10), 2L * 1024 * 1024 * 1024), cancellationToken).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+        return result.IsolationApplied ? result : result with { Completed = false };
+    }
+
+    private static string CargoFailure(string phase, BoundedExecutionResult result)
+    {
+        // Keep provider data, arbitrary compiler text and test output out of telemetry.
+        var codes = System.Text.RegularExpressions.Regex.Matches(result.StandardError, @"error\[(E[0-9]{4})\]")
+            .Select(static match => match.Groups[1].Value).Distinct().Take(8);
+        return $"Cargo {phase} failed; exit={result.ExitCode}; isolated={result.IsolationApplied}; "
+            + $"wall={result.TerminatedByWallTime}; memory={result.TerminatedByMemoryLimit}; codes={string.Join(",", codes)}";
     }
 
     private static string BuildPrompt(ImplementationRequest request)
