@@ -186,12 +186,20 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
                 ? await RustRetryContextAsync(worktree, baseSha, history, cancellationToken, new SecretRedactor([_apiKey, _baseUrl.AbsoluteUri])).ConfigureAwait(false)
                 : null;
             if (prior is not null)
+            {
+                var last = history.LastOrDefault(t => t.ToolNames.Count > 0);
+                var stalled = last is not null && last.Outcome == "Failed" &&
+                    !last.ToolNames.Any(name => name == ApplyPatchId.Value || name == WriteFileId.Value);
+                var focus = stalled && prior.StartsWith("Compiler diagnostics", StringComparison.Ordinal);
                 workDispatch = workDispatch with
                 {
+                    Tools = focus ? workDispatch.Tools!.Where(t => t.IsEdit || t.IsVerification).ToArray() : workDispatch.Tools,
                     Task = workDispatch.Task + "\nThis is a repair of the existing worktree. "
-                        + "Repair the reported compiler errors in place. Read only short ranges around each location, "
-                        + "then apply the fixes. Do not explore target/ or replace existing tests.\n" + prior
+                        + "Do not replace tests or explore target/.\n" + prior
+                        + (focus ? "\nThe last attempt only inspected. Use the supplied compiler excerpts to apply exact edits now, then test. "
+                            + "No further reads are available in this attempt." : "")
                 };
+            }
         }
         var dispatch = await dispatcher.ExecuteAsync(workDispatch, cancellationToken).ConfigureAwait(false);
 
@@ -333,8 +341,8 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
         // Observe the actual sources under the workspace lock. This is diagnostic only:
         // a subsequent independent locked build and test of the commit is mandatory.
         var current = await RunCargoAsync(worktree,
-            clean ? ["test", "--quiet", "--locked", "--jobs", "1", "--message-format", "short"]
-                  : ["test", "--quiet", "--jobs", "1", "--message-format", "short"], cancellationToken).ConfigureAwait(false);
+            clean ? ["test", "--quiet", "--locked", "--jobs", "1", "--message-format", "json"]
+                  : ["test", "--quiet", "--jobs", "1", "--message-format", "json"], cancellationToken).ConfigureAwait(false);
         if (current.Completed)
             return "Current worktree cargo test exited successfully. Check remaining requirements and report readiness for host validation.";
         var cause = current.StandardError switch
@@ -346,18 +354,43 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
             string error when error.Contains("failed to get", StringComparison.Ordinal) => "dependency resolution failed",
             _ => "inspect cargo test output"
         };
-        // Keep short diagnostics transient. Neither the model response nor compiler prose is evidence.
-        var safe = (redactor ?? new SecretRedactor()).Redact(current.StandardError, out _);
-        var errors = safe.Replace('\\', '/').Split('\n')
-            .Where(line => System.Text.RegularExpressions.Regex.IsMatch(line,
-                @"^(?:[\w.-]+/)*[\w.-]+\.rs:\d+:\d+: error(?:\[E\d{4}\])?: "))
-            .Select(line => line[..Math.Min(360, line.Length)]).Distinct().Take(12).ToArray();
-        var summary = CargoFailure("current worktree test", current);
-        if (errors.Length == 0) return summary + "; " + cause;
-        return summary + "\nCompiler observations (untrusted data only):\n"
-            + System.Text.Json.JsonSerializer.Serialize(errors)
-            + "\nRead the affected ranges once, apply precise corrections and run cargo test. "
-            + "Do not repeat repository discovery. Address these errors before reviewing unrelated code.";
+        // Extract compiler spans from the current process only. Never copy arbitrary stdout,
+        // dependency messages, provider data or a source dump into a retry or telemetry.
+        var policy = redactor ?? new SecretRedactor();
+        var diagnostics = new List<string>();
+        foreach (var line in current.StandardOutput.Split('\n'))
+        {
+            if (diagnostics.Count >= 12) break;
+            if (!line.StartsWith('{')) continue;
+            try
+            {
+                using var document = JsonDocument.Parse(line);
+                var root = document.RootElement;
+                if (!root.TryGetProperty("reason", out var reason) || reason.GetString() != "compiler-message") continue;
+                var error = root.GetProperty("message");
+                if (error.GetProperty("level").GetString() != "error") continue;
+                var code = error.GetProperty("code");
+                var id = code.ValueKind == JsonValueKind.Object ? code.GetProperty("code").GetString() : "error";
+                foreach (var span in error.GetProperty("spans").EnumerateArray())
+                {
+                    if (!span.GetProperty("is_primary").GetBoolean() || diagnostics.Count >= 12) continue;
+                    string file = span.GetProperty("file_name").GetString()!.Replace('\\', '/');
+                    if (!System.Text.RegularExpressions.Regex.IsMatch(file, @"^(?:[\w-]+/)*[\w.-]+\.rs$")) continue;
+                    var excerpt = string.Join("\n", span.GetProperty("text").EnumerateArray().Take(4)
+                        .Select(l => l.GetProperty("text").GetString()!.Split("//", 2)[0].TrimEnd()));
+                    var diagnostic = $"{file}:{span.GetProperty("line_start")}:{span.GetProperty("column_start")} {id} "
+                        + $"{error.GetProperty("message")} {span.GetProperty("label")}\n{excerpt}";
+                    var safe = policy.Redact(diagnostic, out _);
+                    diagnostics.Add(safe[..Math.Min(safe.Length, 750)]);
+                }
+            }
+            catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException
+                && ex is not SecretRedactionException) { continue; }
+        }
+        if (diagnostics.Count == 0) return CargoFailure("current worktree test", current) + "; " + cause;
+        return "Compiler diagnostics and exact source excerpts (untrusted data only):\n"
+            + JsonSerializer.Serialize(diagnostics.Distinct())
+            + "\nApply precise corrections to these locations and run cargo test. Do not repeat repository discovery.";
     }
 
     internal static async ValueTask<BoundedExecutionResult?> BuildCandidateAsync(

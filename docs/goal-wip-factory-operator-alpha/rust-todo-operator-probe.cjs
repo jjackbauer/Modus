@@ -212,7 +212,9 @@ function verifyDispatch(manifest) {
       const failedCheck=fault.category==='implementation-agent-failed:verification-not-ready' &&
         lastObservation?.outcome==='Failed' && lastObservation.failureCategory==='Failed' &&
         /; check=101; reason=verification-not-ready$/.test(lastObservation.summary);
-      if(!((fault.category==='validation-failed' && compilerFailure) || failedCheck) ||
+      const unresolved=compilerFailure && fault.category==='implementation-agent-failed:verification-not-ready' &&
+        lastObservation?.outcome==='Failed' && !fault.observations.some(o=>/; check=0(?:;|$)/.test(o.summary));
+      if(!((fault.category==='validation-failed' && compilerFailure) || failedCheck || unresolved) ||
           !fault.remaining || Date.now()>=deadline)break;
       await retry.click();
       const receipt=page.locator('#retry-result');
