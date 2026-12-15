@@ -61,10 +61,22 @@ public sealed class AgentExecutor : IAgentExecutor, IStreamingAgentExecutor
                 ChatResponse response;
                 try
                 {
+                    IReadOnlyList<ChatMessage> outbound = messages;
+                    if (options.EnforceToolAllowlist && options.MaxTotalTokens is int limit && limit > 0)
+                    {
+                        outbound = ProjectToolHistory(messages, steps);
+                        long remaining = limit - (long)totalInputTokens - totalOutputTokens;
+                        if (remaining * 3 <= limit && offeredTools.Length > 0)
+                        {
+                            // Transient feedback only. Replaying this on later turns would report stale usage.
+                            outbound = [.. outbound, ChatMessage.User(
+                                $"Runtime budget: {remaining} of {limit} tokens remaining, including repeated input. "
+                                + "Do not repeat inspections. If edits are complete, send your final answer now without tools. "
+                                + "Report unresolved work and unverified checks honestly. Otherwise perform only necessary corrections.")];
+                        }
+                    }
                     response = await _chatModel.CompleteAsync(
-                        new ChatRequest(request.ModelId,
-                            options.EnforceToolAllowlist && options.MaxTotalTokens is > 0
-                                ? ProjectToolHistory(messages, steps) : messages, offeredTools),
+                        new ChatRequest(request.ModelId, outbound, offeredTools),
                         context,
                         loopTimeout.Token);
                 }
@@ -99,6 +111,14 @@ public sealed class AgentExecutor : IAgentExecutor, IStreamingAgentExecutor
                 totalInputTokens += response.Usage?.InputTokens ?? 0;
                 totalOutputTokens += response.Usage?.OutputTokens ?? 0;
                 messages.Add(response.Message);
+
+                if (options.EnforceToolAllowlist && options.MaxTotalTokens is > 0
+                    && (long)totalInputTokens + totalOutputTokens >= options.MaxTotalTokens.Value)
+                {
+                    steps.Add(new AgentStep(stepIndex, response.Message, Array.Empty<ToolResult>()));
+                    return Result(AgentExecutionStatus.TokenBudgetExhausted, null, steps, totalInputTokens, totalOutputTokens,
+                        $"Token budget ({options.MaxTotalTokens.Value}) exhausted.");
+                }
 
                 var toolCalls = response.Message.ToolCalls;
                 if (toolCalls.Count == 0)
