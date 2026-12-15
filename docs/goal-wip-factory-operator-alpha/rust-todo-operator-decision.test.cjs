@@ -6,7 +6,7 @@ const source = readFileSync(path.join(__dirname, 'rust-todo-operator-probe.cjs')
 const start = source.indexOf('      const compilerFailure=');
 const end = source.indexOf('      await retry.click()', start);
 assert.ok(start >= 0 && end > start, 'retry decision fragment not found');
-const decide = new Function('fault', 'deadline',
+const decide = new Function('fault', 'deadline', 'reviewedRepairDigest',
   'do{' + source.slice(start, end) + ' return true;}while(false);return false;');
 
 const fault = {
@@ -30,7 +30,8 @@ const fault = {
     }
   ]
 };
-const accepts = value => decide(value, Date.now() + 10000);
+const accepts = (value, reviewedRepairDigest = null) =>
+  decide(value, Date.now() + 10000, reviewedRepairDigest);
 assert.equal(accepts(fault), true);
 assert.equal(accepts({ ...fault, remaining: 0 }), false);
 assert.equal(accepts({ ...fault, observations: fault.observations.filter((_, index) => index !== 1) }), false);
@@ -40,6 +41,35 @@ assert.equal(accepts(green), false);
 const unrelated = structuredClone(fault);
 unrelated.observations[2].summary = unrelated.observations[2].summary.replace('closed-inspections', 'permission-denied');
 assert.equal(accepts(unrelated), false);
+
+const reviewedRuntimeRepair = {
+  category: 'implementation-agent-failed:ToolFailureLimitReached',
+  remaining: 1,
+  observations: [
+    {
+      outcome: 'Failed',
+      failureCategory: 'ToolFailureLimitReached',
+      summary: 'Execution port returned; model identity is requested; steps=6; toolErrors=0; reason=closed-inspections'
+    },
+    {
+      outcome: 'Failed',
+      failureCategory: 'ToolFailureLimitReached',
+      summary: 'Execution port returned; model identity is requested; steps=7; toolErrors=0; reason=closed-inspections'
+    },
+    {
+      outcome: 'Failed',
+      failureCategory: 'ToolFailureLimitReached',
+      summary: 'Execution port returned; model identity is requested; steps=10; toolErrors=0; reason=closed-inspections'
+    }
+  ]
+};
+const reviewedDigest = 'sha256:febd65959d9d2e7498fbb4d38a5107273e9138693ed5c2d6d6ded7b7751df23e';
+assert.equal(accepts(reviewedRuntimeRepair, reviewedDigest), true);
+assert.equal(accepts(reviewedRuntimeRepair), false);
+const mixedRuntimeRepair = structuredClone(reviewedRuntimeRepair);
+mixedRuntimeRepair.observations[2].summary = mixedRuntimeRepair.observations[2].summary.replace(
+  'closed-inspections', 'permission-denied');
+assert.equal(accepts(mixedRuntimeRepair, reviewedDigest), false);
 
 const reviewStart = source.indexOf('function repairMissingCargoRequirements(');
 const reviewEnd = source.indexOf('function verifyDispatch(', reviewStart);
