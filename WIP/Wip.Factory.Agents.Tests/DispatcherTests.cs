@@ -1036,6 +1036,35 @@ public sealed class DispatcherTests : IDisposable
         Assert.Equal(edit || distinctRange, offered.Contains("tool_repo-read"));
     }
 
+    [Fact]
+    public async Task Executor_GivenDistinctInspectionRanges_RequiresEditOrVerificationAfterBoundedEvidence()
+    {
+        var read = OfferedRead();
+        var change = new ToolDefinition("tool.edit", "edit", JsonSerializer.SerializeToElement(new { })) { IsEdit = true };
+        var history = new List<ChatMessage>();
+        for (var index = 0; index < 12; index++)
+        {
+            var id = "read-" + index;
+            var call = new ToolCall(id, read.Name,
+                JsonSerializer.SerializeToElement(new { path = "src/app.rs", startLine = 1 + index * 20 }));
+            history.Add(ChatMessage.Assistant("", [call]));
+            history.Add(ChatMessage.Tool(id, "source-" + index));
+        }
+        var request = new AgentExecutionRequest(Session, "repair compiler diagnostics", "deepseek-chat",
+            tools: [read, change], initialMessages: history, options: new AgentLoopOptions
+            {
+                EnforceToolAllowlist = true, ReserveVerificationTurn = true, MaxSteps = 1,
+                MaxTotalTokens = 120000, MaxConsecutiveToolFailures = 2
+            });
+        var invoker = new CountingToolInvoker();
+        var result = await new AgentExecutor(new ToolTurnModel([ReadCall()]), invoker).ExecuteAsync(request,
+            new CapabilityContext(Session, WorktreePath: string.Empty), CancellationToken.None);
+
+        Assert.Empty(invoker.Names);
+        Assert.False(result.Succeeded);
+        Assert.Equal("tool-not-offered", result.FailureReason);
+    }
+
     [Theory]
     [InlineData(false, AgentExecutionStatus.MaxStepsReached)]
     [InlineData(true, AgentExecutionStatus.Failed)]
