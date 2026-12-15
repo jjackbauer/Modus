@@ -17,6 +17,10 @@ public sealed record AgentLoopOptions
     /// <summary>Refuse a model turn requesting a tool not explicitly offered by this execution.
     /// Opt-in preserves legacy callers that rely on the registered tool catalog.</summary>
     public bool EnforceToolAllowlist { get; init; }
+
+    /// <summary>Reserve a tool-free decision on readiness for independent verification
+    /// in a metered, allowlisted, non-streaming execution.</summary>
+    public bool ReserveVerificationTurn { get; init; }
 }
 
 public sealed record AgentExecutionRequest

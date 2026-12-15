@@ -928,6 +928,34 @@ public sealed class DispatcherTests : IDisposable
             Assert.DoesNotContain("tokens remaining", wire.LastRequest, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Executor_GivenLargeToolHistory_ReservesToolFreeVerificationTurnOnlyWhenRequested(bool reserve)
+    {
+        using var wire = new MalformedBatch();
+        using var client = new HttpClient(wire);
+        var model = new DeepSeekChatModel(client,
+            new DeepSeekModelProviderOptions(new Uri("https://example.invalid/"), "unused", TimeSpan.FromSeconds(5)));
+        var invoker = new CountingToolInvoker();
+        var request = new AgentExecutionRequest(Session, "verification decision", "deepseek-chat",
+            tools: [OfferedRead()], options: new AgentLoopOptions
+            {
+                EnforceToolAllowlist = true, MaxSteps = 4, MaxTotalTokens = 24, MaxConsecutiveToolFailures = 2,
+                ReserveVerificationTurn = reserve
+            });
+        var result = await new AgentExecutor(model, invoker).ExecuteAsync(request,
+            new CapabilityContext(Session, WorktreePath: string.Empty), CancellationToken.None);
+
+        Assert.Empty(invoker.Names);
+        Assert.Equal(AgentExecutionStatus.TokenBudgetExhausted, result.Status);
+        Assert.Equal(2, wire.Calls);
+        Assert.Equal(22, result.Usage?.InputTokens);
+        using var body = JsonDocument.Parse(wire.LastRequest);
+        Assert.Equal(!reserve, body.RootElement.TryGetProperty("tools", out _));
+        Assert.Equal(reserve, wire.LastRequest.Contains("READY_FOR_VERIFICATION", StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task Executor_GivenLargeToolHistory_BoundsReplayWithoutLosingTaskOrLatestObservation()
     {
