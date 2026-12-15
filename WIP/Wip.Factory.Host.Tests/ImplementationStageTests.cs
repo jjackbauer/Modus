@@ -22,6 +22,16 @@ namespace Wip.Factory.Host.Tests;
 public sealed class ImplementationStageTests
 {
     [Fact]
+    public void BuildCandidate_GivenRootCargoManifest_StalledRepairCanRefreshPatchContextWithoutReplacingFiles()
+    {
+        var tools = RealModelImplementationRunner.FocusedRustRepairTools();
+        Assert.Contains(tools, t => t.Name == RealModelImplementationRunner.ReadFileId.Value);
+        Assert.DoesNotContain(tools, t => t.Name == RealModelImplementationRunner.WriteFileId.Value);
+        Assert.Contains(tools, t => t.IsEdit && t.Name == RealModelImplementationRunner.ApplyPatchId.Value);
+        Assert.Contains(tools, t => t.IsVerification && t.Name == RealModelImplementationRunner.RunCommandId.Value);
+    }
+
+    [Fact]
     public async Task BuildCandidate_GivenRootCargoManifest_BuildsAndRunsLockedTestsOnlyForRust()
     {
         var directory = Directory.CreateTempSubdirectory("factory-cargo-");

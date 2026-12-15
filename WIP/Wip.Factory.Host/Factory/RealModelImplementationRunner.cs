@@ -193,7 +193,7 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
                 var focus = stalled && prior.StartsWith("Compiler diagnostics", StringComparison.Ordinal);
                 workDispatch = workDispatch with
                 {
-                    Tools = focus ? workDispatch.Tools!.Where(t => t.IsEdit || t.IsVerification).ToArray() : workDispatch.Tools,
+                    Tools = focus ? FocusedRustRepairTools() : workDispatch.Tools,
                     Task = workDispatch.Task + "\nThis is a repair of the existing worktree. "
                         + "Do not replace tests or explore target/.\n" + prior
                         + (focus ? "\nThe last attempt only inspected. Use the supplied compiler excerpts to apply exact edits now, then test. "
@@ -480,6 +480,9 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
         return prompt;
     }
     internal static RunCommandTool CreateCommandTool(bool rustDesktop) => rustDesktop ? RunCommandTool.ForCargo() : new();
+
+    internal static ToolDefinition[] FocusedRustRepairTools() =>
+        ToolDefinitions(true).Where(t => t.IsEdit || t.IsVerification).ToArray();
 
     private static ToolDefinition[] ToolDefinitions(bool rustDesktop)
     {
