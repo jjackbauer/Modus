@@ -119,6 +119,26 @@ public sealed class ImplementationStageTests
     }
 
     [Fact]
+    public async Task DesktopContract_GivenWgpuAdapterIsMissing_ClassifiesRevisionBoundFailureEvidence()
+    {
+        var directory = Directory.CreateTempSubdirectory("factory-desktop-wgpu-exit-");
+        try
+        {
+            const string stderr = "Error: Wgpu(NoSuitableAdapterFound)\r\n";
+            await File.WriteAllTextAsync(Path.Combine(directory.FullName, "candidate-stderr-0.log"), stderr);
+            var digest = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(stderr))).ToLowerInvariant();
+            await File.WriteAllTextAsync(Path.Combine(directory.FullName, "candidate-exit-0.json"),
+                JsonSerializer.Serialize(new { exitCode = 1, stderrSha256 = digest }));
+            var detail = DesktopContractRunner.DriverFailure(directory.FullName);
+            Assert.Equal($"desktop-driver-failed:candidate-exit=1;stderr=sha256:{digest};cause=wgpu-adapter-unavailable;evidence={directory.FullName}", detail);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public void BuildCandidate_GivenRootCargoManifest_StalledRepairCanRefreshPatchContextWithoutReplacingFiles()
     {
         var tools = RealModelImplementationRunner.FocusedRustRepairTools();
