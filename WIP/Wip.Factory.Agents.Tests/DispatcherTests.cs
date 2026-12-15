@@ -1062,7 +1062,8 @@ public sealed class DispatcherTests : IDisposable
 
         Assert.Empty(invoker.Names);
         Assert.False(result.Succeeded);
-        Assert.Equal("tool-not-offered", result.Error);
+        Assert.Equal(AgentExecutionStatus.MaxStepsReached, result.Status);
+        Assert.StartsWith("Max steps", result.Error, StringComparison.Ordinal);
     }
 
     [Theory]
