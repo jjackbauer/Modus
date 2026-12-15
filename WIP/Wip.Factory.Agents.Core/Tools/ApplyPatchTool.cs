@@ -3,7 +3,11 @@ using Wip.Abstractions.Capabilities;
 
 namespace Wip.Factory.Agents.Core.Tools;
 
-public sealed record PatchHunkRequest(string Path, string UnifiedDiff);
+public sealed record PatchHunkRequest(string Path, string? UnifiedDiff)
+{
+    public string? OldText { get; init; }
+    public string? NewText { get; init; }
+}
 
 public sealed record PatchHunkResult(string Path, int HunkCount, int AddedLines, int RemovedLines);
 
@@ -31,7 +35,12 @@ public sealed class ApplyPatchTool : ITool<PatchHunkRequest, PatchHunkResult>
         }
 
         var original = await File.ReadAllTextAsync(absolute, cancellationToken).ConfigureAwait(false);
-        var (updated, hunks, added, removed) = Apply(original, request.UnifiedDiff);
+        var (updated, hunks, added, removed) = request switch
+        {
+            { UnifiedDiff: { } diff, OldText: null, NewText: null } => Apply(original, diff),
+            { UnifiedDiff: null, OldText: { Length: > 0 } before, NewText: { } after } => ReplaceUnique(original, before, after),
+            _ => throw new InvalidOperationException($"{UnsupportedFormCategory}: supply one complete patch format.")
+        };
 
         await File.WriteAllTextAsync(absolute, updated, cancellationToken).ConfigureAwait(false);
 
@@ -40,6 +49,16 @@ public sealed class ApplyPatchTool : ITool<PatchHunkRequest, PatchHunkResult>
             hunks,
             added,
             removed);
+    }
+
+    private static (string, int, int, int) ReplaceUnique(string original, string before, string after)
+    {
+        var index = original.IndexOf(before, StringComparison.Ordinal);
+        if (index < 0 || before == after || original.IndexOf(before, index + 1, StringComparison.Ordinal) >= 0)
+            throw new InvalidOperationException($"{ContextNotFoundCategory}: oldText must match exactly once and change. Include unique surrounding text.");
+
+        static int Lines(string text) => text.Count(ch => ch == '\n') + (text.Length == 0 || text.EndsWith('\n') ? 0 : 1);
+        return (original.Remove(index, before.Length).Insert(index, after), 1, Lines(after), Lines(before));
     }
 
     /// <summary>Pure patch application; separated so it can be tested without a filesystem.</summary>

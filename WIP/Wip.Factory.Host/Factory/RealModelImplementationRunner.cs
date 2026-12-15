@@ -377,7 +377,7 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
             ? "- Use a root Cargo.toml, Rust source and meaningful automated tests. Ignore target/ in Git.\n"
               + "- Use run-command with subcommand test and arguments [] immediately after writing code and tests. It runs cargo test. Fix any compiler or test failures and rerun. Do not use a .NET project.\n"
               + "- Keep files small. Every prior file read and write consumes context again on each turn. Search for specific symbols and read only short ranges with startLine and maxCharacters. Do not re-read unchanged files.\n"
-              + "- For patches use @@ -line,count +line,count @@ with exact line counts and a space before each context line.\n"
+              + "- For repairs use apply-patch with path, oldText and newText. Copy an exact unique substring from the file, including whitespace. Do not send a diff. If ambiguous add surrounding context.\n"
               + "- Write automated tests before reviewing files. Reserve the last quarter of the budget for a tool-free readiness decision. Stop when cargo test succeeds and the implementation is complete. Report any unverified checks honestly.\n"
             : "- The repository may be empty. Create the project (.csproj) and source as needed.\n"
               + "- run_command accepts only: new, restore, build, test, run, publish. Use it to check your work.\n"
@@ -417,7 +417,9 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
                 """{"type":"object","properties":{"path":{"type":"string"},"startLine":{"type":"integer","minimum":1},"maxCharacters":{"type":"integer"}},"required":["path"]}"""),
             Make(SearchTextId.Value, "Search source lines by pattern. Defaults to *.rs for Cargo, *.cs otherwise. Returns path and 1-based line.",
                 """{"type":"object","properties":{"pattern":{"type":"string"},"glob":{"type":"string"},"maxMatches":{"type":"integer"},"regex":{"type":"boolean"}},"required":["pattern"]}"""),
-            Make(ApplyPatchId.Value, "Apply a unified diff to an existing file atomically.",
+            rustDesktop ? Make(ApplyPatchId.Value, "Replace one exact unique substring of an existing file. Preserve all other text. No diff syntax.",
+                """{"type":"object","properties":{"path":{"type":"string"},"oldText":{"type":"string","minLength":1},"newText":{"type":"string"}},"required":["path","oldText","newText"],"additionalProperties":false}""")
+            : Make(ApplyPatchId.Value, "Apply a unified diff to an existing file atomically.",
                 """{"type":"object","properties":{"path":{"type":"string"},"unifiedDiff":{"type":"string"}},"required":["path","unifiedDiff"]}"""),
             Make(WriteFileId.Value, "Write a new file or replace a file's contents.",
                 """{"type":"object","properties":{"path":{"type":"string"},"content":{"type":"string"}},"required":["path","content"]}"""),
