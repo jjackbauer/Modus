@@ -291,16 +291,22 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
     {
         var expectations = string.Join('\n', request.Expectations.Select(static (e, i) => "- AC-" + (i + 1) + ": " + e));
 
+        var (document, _) = RequirementDocument.Parse(request.RequirementText);
+        var instructions = document?.SupportedClassId == SupportedAppClass.RustDesktop
+            ? "- Use a root Cargo.toml, Rust source and meaningful automated tests. Ignore target/ in Git.\n"
+              + "- The available run_command tool is dotnet-only. Do not invoke it for Rust or substitute a .NET project.\n"
+              + "- Finish writing the native desktop implementation and tests using the workspace tools. Report any unverified builds honestly.\n"
+            : "- The repository may be empty. Create the project (.csproj) and source as needed.\n"
+              + "- run_command accepts only: new, restore, build, test, run, publish. Use it to check your work.\n"
+              + "- Before you finish, dotnet build must succeed on the project you created.\n"
+              + "- Reply DONE when the build is green.\n";
         var prompt = "Implement this requirement in the current repository, which is already checked out in your worktree.\n\n"
             + "REQUIREMENT\n" + request.RequirementText + "\n\n"
             + "ACCEPTANCE EXPECTATIONS\n" + expectations + "\n\n"
             + "RULES\n"
             + "- Use the tools. Write real files; do not describe them.\n"
-            + "- The repository may be empty. Create the project (.csproj) and source as needed.\n"
-            + "- run_command accepts only: new, restore, build, test, run, publish. Use it to check your work.\n"
-            + "- Before you finish, dotnet build must succeed on the project you created.\n"
-            + "- Paths are relative to the repository root.\n"
-            + "- Reply DONE when the build is green.";
+            + instructions
+            + "- Paths are relative to the repository root.\n";
 
         if (!string.IsNullOrWhiteSpace(request.ReworkContext))
         {

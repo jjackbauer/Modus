@@ -31,6 +31,10 @@ public static class FactoryOperatorUi
 
         string origin = $"http://127.0.0.1:{port}";
         string token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+        // Capture once in this UI process before web configuration, Git or generated builds inherit the environment.
+        var credentials = DeepSeekCredentials.Load();
+        Environment.SetEnvironmentVariable("DEEPSEEK_API_KEY", null);
+        Environment.SetEnvironmentVariable("DEEPSEEK_BASE_URL", null);
         var builder = WebApplication.CreateBuilder(Array.Empty<string>());
         builder.WebHost.ConfigureKestrel(options => options.Listen(IPAddress.Loopback, port));
         await using var app = builder.Build();
@@ -108,9 +112,9 @@ public static class FactoryOperatorUi
         {
             using var output = new StringWriter();
             using var diagnostics = new StringWriter();
-            var code = await FactoryCli.ExecuteAsync(
-                ["factory", "run", "--until-idle", "--json", "--repo", root.TargetRepository, "--control-root", root.Root],
-                output, diagnostics);
+            var code = await FactoryCli.RunAsync(
+                ["--until-idle", "--json", "--repo", root.TargetRepository, "--control-root", root.Root],
+                output, diagnostics, true, credentials);
             return Results.Json(new { exitCode = code, output = output.ToString(), diagnostics = diagnostics.ToString() },
                 statusCode: code == FactoryCli.Ok ? 200 : 422);
         });

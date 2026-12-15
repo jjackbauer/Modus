@@ -33,7 +33,7 @@ jobs:
           $url = $env:URL_SECRET_CONFIGURED -eq 'true' -or $env:URL_VARIABLE_CONFIGURED -eq 'true' -or -not [string]::IsNullOrWhiteSpace($env:DEEPSEEK_BASE_URL)
           Write-Host "DEEPSEEK_API_KEY available: $key"
           Write-Host "DEEPSEEK_BASE_URL available: $url"
-          Write-Host "Model secret values were not injected into the probe."
+          Write-Host "Preflight completed without reading secret values."
       - name: Build actual factory host
         run: dotnet build WIP/Wip.Factory.Host/Wip.Factory.Host.csproj
       - name: Install browser driver
@@ -41,6 +41,9 @@ jobs:
           npm install --no-save --no-package-lock playwright@1.51.1
           npx playwright install chromium
       - name: Probe actual operator UI
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          DEEPSEEK_BASE_URL: ${{ secrets.DEEPSEEK_BASE_URL || vars.DEEPSEEK_BASE_URL }}
         run: node docs/goal-wip-factory-operator-alpha/rust-todo-operator-probe.cjs
       - name: Preserve probe evidence
         if: always()

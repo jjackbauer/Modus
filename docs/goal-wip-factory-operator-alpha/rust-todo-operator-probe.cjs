@@ -4,11 +4,18 @@ const { spawn, execFileSync } = require('node:child_process');
 const { mkdirSync, mkdtempSync, writeFileSync, appendFileSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const path = require('node:path');
-const { chromium } = require('playwright');
+const {existsSync,readFileSync}=require('node:fs');
+const {createHash}=require('node:crypto');
+// Clear provider variables before loading any browser dependencies or starting Git.
+const provider={DEEPSEEK_API_KEY:process.env.DEEPSEEK_API_KEY,DEEPSEEK_BASE_URL:process.env.DEEPSEEK_BASE_URL};
+delete process.env.DEEPSEEK_API_KEY;
+delete process.env.DEEPSEEK_BASE_URL;
 
 (async () => {
   const dir = path.resolve('artifacts/factory-rust-todo-e2e');
   mkdirSync(dir, { recursive: true });
+  if(!provider.DEEPSEEK_API_KEY || new URL(provider.DEEPSEEK_BASE_URL).href!=='https://api.deepseek.com/')
+    throw new Error('Expected an authorized DeepSeek platform configuration');
   const workspace = mkdtempSync(path.join(tmpdir(), 'factory-operator-'));
   const repo = path.join(workspace, 'candidate');
   mkdirSync(repo);
@@ -20,7 +27,8 @@ const { chromium } = require('playwright');
   const port = 18147;
   const url = 'http://127.0.0.1:' + port;
   const child = spawn('dotnet', [host, 'factory', 'ui', '--repo', repo,
-    '--control-root', path.join(workspace,'control'), '--port', String(port)], { windowsHide: true });
+    '--control-root', path.join(workspace,'control'), '--port', String(port)], { windowsHide: true, env:{...process.env,...provider} });
+  const { chromium } = require('playwright');
   const record = (stream, data) => appendFileSync(path.join(dir, 'host-' + stream + '.log'), data);
   child.stdout.on('data', data => record('stdout', data));
   child.stderr.on('data', data => record('stderr', data));
@@ -139,6 +147,8 @@ const { chromium } = require('playwright');
     assert.equal(JSON.parse(inspected).ok,true,inspected);
     console.log('Desktop contract approved through UI',submission.workItemId,proposal.proposalDigest);
     stage='implementation';
+    const baseline=git('rev-parse','HEAD').toString().trim();
+    assert.equal(git('ls-tree','-r',baseline).length,0);
     await page.getByRole('button',{name:'Run until idle',exact:true}).click();
     const row=page.getByRole('row').filter({hasText:submission.workItemId});
     let last='',finished=false;
@@ -161,6 +171,7 @@ const { chromium } = require('playwright');
     writeFileSync(path.join(dir,'implementation.json'),output);
     await page.getByRole('button',{name:'Refresh status'}).click();
     await page.screenshot({path:path.join(dir,'implementation.png'),fullPage:true});
+    assert.doesNotMatch(output,/implementation-runner-unavailable/);
     const visible=await row.getByRole('cell').allTextContents();
     if(visible[3] || !['ReadyForDelivery','Delivered'].includes(visible[1]))
       throw new Error('Implementation stopped: '+visible.join(' | ')+' '+output);
@@ -180,5 +191,34 @@ const { chromium } = require('playwright');
     if (context) await context.tracing.stop({ path: path.join(dir, 'browser-trace.zip') });
     if (browser) await browser.close();
     if (child.exitCode === null && child.signalCode === null) child.kill();
+    const control=path.join(workspace,'control');
+    const manifest={factory:process.env.GITHUB_SHA,attempt:process.env.GITHUB_RUN_ATTEMPT,
+      run:process.env.GITHUB_RUN_ID,platform:process.platform,stage,dispatch:[],trees:[]};
+    const ledger=path.join(control,'telemetry','session-traces.jsonl');
+    if(existsSync(ledger)){
+      for(const line of readFileSync(ledger,'utf8').split(/\r?\n/).filter(Boolean)){
+        const {SessionId,WorkItemId,ModelId,InputTokens,OutputTokens,Outcome,FailureCategory,ToolNames,RecordedAtUtc}=JSON.parse(line);
+        manifest.dispatch.push({SessionId,WorkItemId,ModelId,InputTokens,OutputTokens,Outcome,FailureCategory,ToolNames,RecordedAtUtc});
+      }
+    }
+    const digest=buf=>createHash('sha256').update(buf).digest('hex');
+    function retain(name,bytes){
+      if([provider.DEEPSEEK_API_KEY,provider.DEEPSEEK_BASE_URL].some(v=>v && bytes.includes(v)))throw new Error('Refused sensitive evidence');
+      writeFileSync(path.join(dir,name),bytes);
+      return digest(bytes);
+    }
+    const base=git('rev-list','--max-parents=0','HEAD').toString().trim();
+    const worktrees=git('worktree','list','--porcelain','-z').toString().split('\0').filter(s=>s.startsWith('worktree '));
+    for(const entry of worktrees){
+      const tree=entry.slice(9),index=manifest.trees.length;
+      const head=git('-C',tree,'rev-parse','HEAD').toString().trim();
+      const files=git('-C',tree,'status','--porcelain').toString();
+      const delta=git('-C',tree,'diff','--no-ext-diff','--no-textconv',base,head);
+      const deltaHash=retain('tree-'+index+'.patch',delta);
+      manifest.trees.push({base,head,files,deltaHash});
+    }
+    const metadata=JSON.stringify(manifest,null,2);
+    retain('trial.json',metadata);
+    console.log('Trial metadata',metadata);
   }
 })().catch(error => { console.error(error); process.exitCode = 1; });

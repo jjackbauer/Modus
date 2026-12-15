@@ -343,7 +343,8 @@ public static class FactoryCli
         return Ok;
     }
 
-    private static async Task<int> RunAsync(string[] rest, TextWriter output, TextWriter error, bool json)
+    internal static async Task<int> RunAsync(string[] rest, TextWriter output, TextWriter error, bool json,
+        (Uri? BaseUrl, string? ApiKey)? credentials = null)
     {
         var repo = Value(rest, "--repo") ?? Directory.GetCurrentDirectory();
         var controlRootValue = Value(rest, "--control-root");
@@ -354,7 +355,7 @@ public static class FactoryCli
             return await FailAsync(error, Refused, rootError!).ConfigureAwait(false);
         }
 
-        var runner = TryCreateImplementationRunner(root, error);
+        var runner = TryCreateImplementationRunner(root, error, credentials ?? DeepSeekCredentials.Load());
         var runtime = new FactoryRuntime(root, runner, new DotnetRunCandidateHost(), new DotnetBuildVerifier(), new GitMergeEngine());
         var (reports, lockError) = await runtime.RunExclusiveAsync().ConfigureAwait(false);
         if (lockError is not null)
@@ -449,9 +450,10 @@ public static class FactoryCli
     /// Builds the real implementation runner from the configured provider. Without credentials the lifecycle
     /// still runs, and the implementation stage fails with a named category rather than pretending.
     /// </summary>
-    private static RealModelImplementationRunner? TryCreateImplementationRunner(FactoryControlRoot root, TextWriter error)
+    private static RealModelImplementationRunner? TryCreateImplementationRunner(FactoryControlRoot root, TextWriter error,
+        (Uri? BaseUrl, string? ApiKey) credentials)
     {
-        var (baseUrl, apiKey) = DeepSeekCredentials.Load();
+        var (baseUrl, apiKey) = credentials;
         if (baseUrl is null || apiKey is null)
         {
             error.WriteLineAsync("note: no model credentials found; implementation stages will fail with implementation-runner-unavailable").GetAwaiter().GetResult();
