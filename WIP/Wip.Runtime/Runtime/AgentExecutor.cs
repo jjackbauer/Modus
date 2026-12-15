@@ -59,6 +59,7 @@ public sealed class AgentExecutor : IAgentExecutor, IStreamingAgentExecutor
             for (var stepIndex = 0; stepIndex < Math.Max(1, options.MaxSteps); stepIndex++)
             {
                 ChatResponse response;
+                bool verificationTurn = false;
                 try
                 {
                     IReadOnlyList<ChatMessage> outbound = messages;
@@ -66,7 +67,15 @@ public sealed class AgentExecutor : IAgentExecutor, IStreamingAgentExecutor
                     {
                         outbound = ProjectToolHistory(messages, steps);
                         long remaining = limit - (long)totalInputTokens - totalOutputTokens;
-                        if (remaining * 3 <= limit && offeredTools.Length > 0)
+                        verificationTurn = options.ReserveVerificationTurn && offeredTools.Length > 0 && remaining * 4 <= limit;
+                        if (verificationTurn)
+                        {
+                            outbound = [.. outbound, ChatMessage.User(
+                                "This is the final answer turn. Tools are closed. If source and automated tests are written "
+                                + "and ready for independent build and verification, reply exactly READY_FOR_VERIFICATION. "
+                                + "This does not claim checks passed. If work is missing, reply INCOMPLETE and describe the gap.")];
+                        }
+                        else if (remaining * 3 <= limit && offeredTools.Length > 0)
                         {
                             // Transient feedback only. Replaying this on later turns would report stale usage.
                             outbound = [.. outbound, ChatMessage.User(
@@ -76,7 +85,7 @@ public sealed class AgentExecutor : IAgentExecutor, IStreamingAgentExecutor
                         }
                     }
                     response = await _chatModel.CompleteAsync(
-                        new ChatRequest(request.ModelId, outbound, offeredTools),
+                        new ChatRequest(request.ModelId, outbound, verificationTurn ? [] : offeredTools),
                         context,
                         loopTimeout.Token);
                 }
@@ -121,6 +130,13 @@ public sealed class AgentExecutor : IAgentExecutor, IStreamingAgentExecutor
                 }
 
                 var toolCalls = response.Message.ToolCalls;
+                if (verificationTurn && (toolCalls.Count != 0 ||
+                    !string.Equals(response.Message.Content.Trim(), "READY_FOR_VERIFICATION", StringComparison.Ordinal)))
+                {
+                    steps.Add(new AgentStep(stepIndex, response.Message, Array.Empty<ToolResult>()));
+                    return Result(AgentExecutionStatus.Failed, null, steps, totalInputTokens, totalOutputTokens,
+                        toolCalls.Count == 0 ? "verification-not-ready" : "tool-not-offered");
+                }
                 if (toolCalls.Count == 0)
                 {
                     steps.Add(new AgentStep(stepIndex, response.Message, Array.Empty<ToolResult>()));

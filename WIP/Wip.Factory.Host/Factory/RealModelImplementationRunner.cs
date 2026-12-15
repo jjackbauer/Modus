@@ -162,6 +162,7 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
             registry, FactoryRolePack.Definitions, catalog, new AgentProfilePermissionResolver(),
             port, scopeFactory, builder, traces);
 
+        var (requirement, _) = RequirementDocument.Parse(request.RequirementText);
         var workDispatch = new FactoryWorkDispatch(
             sessionId,
             new WorkItemId(request.WorkItemId),
@@ -169,7 +170,10 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
             profile.DefinitionId,
             new AgentProfileVersion(1),
             BuildPrompt(request),
-            Tools: ToolDefinitions());
+            Tools: ToolDefinitions())
+        {
+            ReserveVerificationTurn = requirement?.SupportedClassId == SupportedAppClass.RustDesktop
+        };
         var dispatch = await dispatcher.ExecuteAsync(workDispatch, cancellationToken).ConfigureAwait(false);
 
         async ValueTask ReflectObservedFailureAsync(string category)
@@ -297,7 +301,7 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
               + "- The available run_command tool is dotnet-only. Do not invoke it for Rust or substitute a .NET project.\n"
               + "- Keep files small. Every prior file read and write consumes context again on each turn. Search for specific symbols and read only short ranges with startLine and maxCharacters. Do not re-read unchanged files.\n"
               + "- For patches use @@ -line,count +line,count @@ with exact line counts and a space before each context line.\n"
-              + "- Stop once source and tests are written. Report any unverified builds honestly.\n"
+              + "- Write automated tests before reviewing files. Reserve the last quarter of the budget for a tool-free readiness decision. Stop once source and tests are written. Report any unverified builds honestly.\n"
             : "- The repository may be empty. Create the project (.csproj) and source as needed.\n"
               + "- run_command accepts only: new, restore, build, test, run, publish. Use it to check your work.\n"
               + "- Before you finish, dotnet build must succeed on the project you created.\n"

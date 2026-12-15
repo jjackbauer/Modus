@@ -20,7 +20,10 @@ public sealed record FactoryWorkDispatch(
     AgentProfileVersion AgentProfileVersion,
     string Task,
     string? SystemPrompt = null,
-    IReadOnlyList<ToolDefinition>? Tools = null);
+    IReadOnlyList<ToolDefinition>? Tools = null)
+{
+    public bool ReserveVerificationTurn { get; init; }
+}
 
 /// <summary>What one dispatch produced. Tokens are separated so cost is derivable (F-E.7).</summary>
 public sealed record FactoryAgentResult(
@@ -187,6 +190,7 @@ public sealed class FactoryAgentDispatcher
                 MaxTotalTokens = executionPolicy.MaxTotalTokens,
                 Timeout = TimeSpan.FromSeconds(executionPolicy.TimeoutSeconds),
                 MaxConsecutiveToolFailures = executionPolicy.MaxConsecutiveToolFailures,
+                ReserveVerificationTurn = dispatch.ReserveVerificationTurn,
                 EnforceToolAllowlist = true
             });
 
@@ -248,6 +252,7 @@ public sealed class FactoryAgentDispatcher
     // Only fixed categories may cross this boundary. Exception text can contain provider data.
     private static string SafeFailure(string? error)
     {
+        if (error == "verification-not-ready") return "verification-not-ready";
         if (error == "tool-not-offered") return "tool-not-offered";
         if (error is null || !error.StartsWith("model-error:", StringComparison.Ordinal)) return "execution-failed";
         if (error.Contains("malformed tool-call arguments", StringComparison.Ordinal)) return "model-malformed-tool-arguments";
