@@ -36,6 +36,19 @@ jobs:
           Write-Host "Preflight completed without reading secret values."
       - name: Build actual factory host
         run: dotnet build WIP/Wip.Factory.Host/Wip.Factory.Host.csproj
+      - name: Check installed desktop driver on the interactive Windows session
+        shell: pwsh
+        run: |
+          @'
+          import importlib.util, runpy, shutil, subprocess
+          print("Desktop prerequisites", {p: importlib.util.find_spec(p) is not None for p in ("PIL", "pyautogui")}, "tesseract", bool(shutil.which("tesseract")), flush=True)
+          driver = runpy.run_path("WIP/Wip.Factory.Host/bin/Debug/net10.0/Factory/desktop_gui.py")
+          subprocess.run(["tesseract", "--version"], check=True)
+          screen = driver["ImageGrab"].grab()
+          print("Desktop capture dimensions", screen.size)
+          if min(screen.size) < 1: raise RuntimeError("no interactive display")
+          '@ | python -I -
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Verify tool boundaries and cancellation before live model execution
         run: dotnet test WIP/Wip.Factory.Agents.Tests/Wip.Factory.Agents.Tests.csproj --filter "FullyQualifiedName~Executor_GivenLargeToolHistory|FullyQualifiedName~ToolGateway_GivenRecursiveRustGlob|FullyQualifiedName~ToolGateway_GivenLongRustFile|FullyQualifiedName~ToolGateway_GivenCargoWorkspace|FullyQualifiedName~Executor_GivenMalformedToolBatch|FullyQualifiedName~ToolGateway_GivenUnifiedContext|FullyQualifiedName~ToolGateway_GivenApplyPatchConflict|FullyQualifiedName~DeliveryEnvironment_GivenCancelledStartup" --logger "console;verbosity=normal"
       - name: Check actual locked Cargo build and test boundary
