@@ -21,6 +21,69 @@ namespace Wip.Factory.Host.Tests;
 /// </summary>
 public sealed class ImplementationStageTests
 {
+    [Theory]
+    [InlineData("architecture")]
+    [InlineData("payload")]
+    public async Task BuildCandidate_GivenRootCargoManifest_ReviewsBinaryTargetAndRejectsTrackedPayloads(string check)
+    {
+        var directory = Directory.CreateTempSubdirectory("factory-review-");
+        var root = directory.FullName;
+        async Task<string> Run(string tool, params string[] args)
+        {
+            var info = new ProcessStartInfo(tool) { WorkingDirectory = root, UseShellExecute = false, RedirectStandardOutput = true };
+            foreach (var arg in args) info.ArgumentList.Add(arg);
+            using var proc = Process.Start(info)!;
+            var result = await proc.StandardOutput.ReadToEndAsync();
+            await proc.WaitForExitAsync();
+            Assert.Equal(0, proc.ExitCode);
+            return result.Trim();
+        }
+        async Task<string> Commit()
+        {
+            await Run("git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "review");
+            return await Run("git", "rev-parse", "HEAD");
+        }
+        try
+        {
+            await Run("cargo", "init", "--bin", "--vcs", "git", "--name", "review_probe");
+            await Run("cargo", "generate-lockfile");
+            await Run("git", "add", "Cargo.toml", "Cargo.lock", "src");
+            var contract = new AcceptanceContract(1, SupportedAppClass.RustDesktop, [])
+            {
+                Desktop = [new DesktopScenario("AC-1", ["see:Example"])]
+            };
+            var context = new ReviewCheckContext("review-probe", root, await Commit(), "base", contract);
+            if (check == "architecture")
+            {
+                var architecture = new ArchitectureConformanceReviewCheck();
+                var positive = await architecture.ExecuteAsync(context);
+                Assert.True(positive.Passed, positive.Detail);
+                await Run("git", "mv", "src/main.rs", "src/lib.rs");
+                var library = await architecture.ExecuteAsync(context with { HeadSha = await Commit() });
+                Assert.False(library.Passed);
+                Assert.Contains("cargo-binary-count=fail:0", library.Detail, StringComparison.Ordinal);
+                return;
+            }
+
+            await Run("cargo", "build", "--locked", "--release");
+            var security = new SecurityPolicyReviewCheck();
+            var clean = await security.ExecuteAsync(context);
+            Assert.True(clean.Passed, clean.Detail);
+            var payload = Path.Combine(root, "target", "release", "hidden.exe");
+            await File.WriteAllTextAsync(payload, "forbidden");
+            await Run("git", "add", "-f", "target/release/hidden.exe");
+            var tainted = await security.ExecuteAsync(context with { HeadSha = await Commit() });
+            Assert.False(tainted.Passed);
+            Assert.Contains("hidden.exe", tainted.Detail, StringComparison.Ordinal);
+        }
+        finally
+        {
+            foreach (var file in directory.EnumerateFiles("*", SearchOption.AllDirectories))
+                file.IsReadOnly = false;
+            directory.Delete(recursive: true);
+        }
+    }
+
     [Fact]
     public void BuildCandidate_GivenRootCargoManifest_StalledRepairCanRefreshPatchContextWithoutReplacingFiles()
     {
