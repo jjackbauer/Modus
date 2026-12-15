@@ -42,6 +42,36 @@ const unrelated = structuredClone(fault);
 unrelated.observations[2].summary = unrelated.observations[2].summary.replace('closed-inspections', 'permission-denied');
 assert.equal(accepts(unrelated), false);
 
+const patchContextAfterFailedVerification = {
+  category: 'implementation-agent-failed:ToolFailureLimitReached',
+  remaining: 2,
+  observations: [
+    {
+      outcome: 'Failed',
+      failureCategory: 'Failed',
+      summary: 'Execution port returned; model identity is requested; steps=25; toolErrors=0; check=wall-limit; check=101; reason=verification-not-ready'
+    },
+    {
+      outcome: 'Failed',
+      failureCategory: 'ToolFailureLimitReached',
+      summary: 'Execution port returned; model identity is requested; steps=5; toolErrors=3; factory.tool.apply-patch=patch-context-not-found; factory.tool.apply-patch=patch-context-not-found; factory.tool.apply-patch=patch-context-not-found'
+    },
+    {
+      outcome: 'Failed',
+      failureCategory: 'ToolFailureLimitReached',
+      summary: 'Execution port returned; model identity is requested; steps=11; toolErrors=1; factory.tool.apply-patch=patch-context-not-found'
+    }
+  ]
+};
+assert.equal(accepts(patchContextAfterFailedVerification), true);
+const patchAfterGreen = structuredClone(patchContextAfterFailedVerification);
+patchAfterGreen.observations[0].summary = patchAfterGreen.observations[0].summary.replace('check=101', 'check=0');
+assert.equal(accepts(patchAfterGreen), false);
+const unrelatedToolFailure = structuredClone(patchContextAfterFailedVerification);
+unrelatedToolFailure.observations[2].summary = unrelatedToolFailure.observations[2].summary.replace(
+  'patch-context-not-found', 'permission-denied');
+assert.equal(accepts(unrelatedToolFailure), false);
+
 const failedNamedRegression = {
   category: 'validation-failed',
   remaining: 2,
