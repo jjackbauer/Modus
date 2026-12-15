@@ -124,6 +124,7 @@ public sealed class ImplementationStageTests
             Assert.NotNull(retry);
             Assert.Contains("E0308", retry, StringComparison.Ordinal);
             Assert.Contains("mismatched types", retry, StringComparison.Ordinal);
+            Assert.Contains("pub const INVALID: bool = 123;", retry, StringComparison.Ordinal);
             Assert.DoesNotContain("mismatched types", summary, StringComparison.Ordinal);
             Assert.Contains("src/lib.rs:1:", retry, StringComparison.Ordinal);
             Assert.DoesNotContain("private-marker", retry, StringComparison.Ordinal);
