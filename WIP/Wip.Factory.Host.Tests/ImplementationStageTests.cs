@@ -2,6 +2,8 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using System.Text.Json;
+using Wip.Factory.Adaptation.Improvement;
 using Wip.Factory.Contracts.Identifiers;
 using Wip.Factory.Core.Io;
 using Wip.Factory.Host.Factory;
@@ -236,8 +238,116 @@ public sealed class ImplementationStageTests
         Assert.False(File.Exists(Path.Combine(root.Root, "telemetry", "session-traces.jsonl")));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RealRunner_GivenObservedFailureCohort_ReflectsOnceWithoutChangingProductiveOutcome(bool forged)
+    {
+        var root = Root(out var repository);
+        var init = new ProcessStartInfo("git") { WorkingDirectory = repository, UseShellExecute = false };
+        init.ArgumentList.Add("init");
+        init.ArgumentList.Add("-b");
+        init.ArgumentList.Add("main");
+        using (var git = Process.Start(init)!)
+        {
+            await git.WaitForExitAsync();
+            Assert.Equal(0, git.ExitCode);
+        }
+
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        try
+        {
+            var endpoint = new Uri($"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}/");
+            var request = new ImplementationRequest("work-reflect", repository, Requirement, ["test expectation"]);
+            string[]? admittedRefs = null;
+            var replies = ReplyToModelAsync(listener, 5, deadline.Token, (index, payload) =>
+            {
+                if (index != 3) return ModelReply(" ");
+                using var document = JsonDocument.Parse(payload);
+                var body = document.RootElement;
+                Assert.True(!body.TryGetProperty("tools", out var tools) ||
+                    tools.ValueKind == JsonValueKind.Null ||
+                    (tools.ValueKind == JsonValueKind.Array && tools.GetArrayLength() == 0));
+                var prompt = Assert.Single(body.GetProperty("messages").EnumerateArray()
+                    .Select(message => message.GetProperty("content").GetString() ?? "")
+                    .Where(content => content.Contains("first matching observations", StringComparison.Ordinal)));
+                const string startMarker = "established causes): ";
+                const string endMarker = "\nReturn only a JSON object";
+                var start = prompt.IndexOf(startMarker, StringComparison.Ordinal) + startMarker.Length;
+                var end = prompt.IndexOf(endMarker, start, StringComparison.Ordinal);
+                using var evidence = JsonDocument.Parse(prompt[start..end]);
+                admittedRefs = evidence.RootElement.GetProperty("EvidenceRefs").EnumerateArray()
+                    .Select(reference => reference.GetString()!).ToArray();
+                Assert.Equal(3, admittedRefs.Length);
+                return ModelReply(JsonSerializer.Serialize(new
+                {
+                    statement = "Test whether a revised prompt reduces empty responses.",
+                    evidenceRefs = forged ? new[] { "trace:unobserved" } : admittedRefs
+                }));
+            });
+
+            string? failure = null;
+            for (var i = 0; i < 4; i++)
+            {
+                var result = await new RealModelImplementationRunner(root, endpoint, "fixture-key")
+                    .RunAsync(request, deadline.Token);
+                Assert.False(result.Succeeded);
+                Assert.StartsWith("implementation-agent-failed:", result.FailureCategory);
+                failure ??= result.FailureCategory;
+                Assert.Equal(failure, result.FailureCategory);
+                if (i < 2)
+                    Assert.Empty(Directory.GetFiles(Path.Combine(root.Root, "reflection", "attempts"), "*.json"));
+            }
+            await replies;
+
+            var traces = await new LocalAgentSessionTraceStore(Path.Combine(root.Root, "telemetry"))
+                .QueryAsync(new WorkItemId(request.WorkItemId), deadline.Token);
+            Assert.Equal(4, traces.Count);
+            Assert.All(traces, trace => Assert.StartsWith("session-impl-attempt-", trace.SessionId.Value));
+            Assert.NotNull(admittedRefs);
+            Assert.All(admittedRefs!, reference =>
+                Assert.Contains(traces, trace => "trace:" + trace.SessionId.Value == reference));
+
+            var attemptsPath = Path.Combine(root.Root, "reflection", "attempts");
+            var recordPath = Assert.Single(Directory.GetFiles(attemptsPath, "*.json"));
+            using var envelope = JsonDocument.Parse(await File.ReadAllTextAsync(recordPath, deadline.Token));
+            var id = envelope.RootElement.GetProperty("Record").GetProperty("AttemptId").GetString()!;
+            var attempt = await new DurableReflectionAttemptJournal(attemptsPath).GetAsync(id, deadline.Token);
+            Assert.NotNull(attempt);
+            Assert.NotNull(attempt!.CompletedAtUtc);
+            var hypothesis = await new DurableHypothesisLedger(Path.Combine(root.Root, "reflection", "hypotheses"))
+                .GetAsync(id, deadline.Token);
+            if (forged)
+            {
+                Assert.Equal("invalid-reflection-output", attempt.FailureCategory);
+                Assert.Null(hypothesis);
+            }
+            else
+            {
+                Assert.NotNull(hypothesis);
+                Assert.Equal(hypothesis!.ContentDigest, attempt.HypothesisDigest);
+                Assert.Equal(admittedRefs!, hypothesis.EvidenceRefs.ToArray());
+            }
+        }
+        finally
+        {
+            deadline.Cancel();
+            listener.Stop();
+        }
+    }
+
+    private static string ModelReply(string content) => JsonSerializer.Serialize(new
+    {
+        model = "deepseek-chat",
+        choices = new[] { new { message = new { role = "assistant", content }, finish_reason = "stop" } },
+        usage = new { prompt_tokens = 7, completion_tokens = 3 }
+    });
+
     // An HTTP fixture exercises the actual model adapter and runtime, not a live model or PA evidence.
-    private static async Task ReplyToModelAsync(TcpListener listener, int count, CancellationToken token)
+    private static async Task ReplyToModelAsync(TcpListener listener, int count, CancellationToken token,
+        Func<int, string, string>? respond = null)
     {
         for (var i = 0; i < count; i++)
         {
@@ -257,9 +367,10 @@ public sealed class ImplementationStageTests
                 .Split("\r\n", StringSplitOptions.RemoveEmptyEntries)
                 .Where(line => line.StartsWith("Content-Length:", StringComparison.OrdinalIgnoreCase)));
             var length = int.Parse(lengthHeader.Split(':')[1], System.Globalization.CultureInfo.InvariantCulture);
-            await stream.ReadExactlyAsync(new byte[length], token);
+            var payload = new byte[length];
+            await stream.ReadExactlyAsync(payload, token);
 
-            const string body = """{"model":"deepseek-chat","choices":[{"message":{"role":"assistant","content":"DONE"},"finish_reason":"stop"}],"usage":{"prompt_tokens":7,"completion_tokens":3}}""";
+            var body = respond?.Invoke(i, Encoding.UTF8.GetString(payload)) ?? ModelReply("DONE");
             var reply = $"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {Encoding.UTF8.GetByteCount(body)}\r\nConnection: close\r\n\r\n{body}";
             await stream.WriteAsync(Encoding.UTF8.GetBytes(reply), token);
         }

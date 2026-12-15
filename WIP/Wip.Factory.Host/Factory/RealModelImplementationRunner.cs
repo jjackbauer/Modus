@@ -8,6 +8,7 @@ using Wip.Abstractions.Permissions;
 using Wip.Abstractions.Sessions;
 using Wip.Builder;
 using Wip.Factory.Adaptation;
+using Wip.Factory.Adaptation.Improvement;
 using Wip.Factory.Agents.Core.Tools;
 using Wip.Factory.Contracts.Identifiers;
 using Wip.Factory.Contracts.Profiles;
@@ -153,25 +154,59 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
             cancellationToken).ConfigureAwait(false);
 
         var orchestrator = new WipRuntimeOrchestrator(sessions, new NoOpPublisher());
+        var port = new WipRuntimeAgentExecutorPort(orchestrator);
+        var scopeFactory = provider.GetRequiredService<IServiceScopeFactory>();
+        var traces = new LocalAgentSessionTraceStore(Path.Combine(_root.Root, "telemetry"));
         var dispatcher = new FactoryAgentDispatcher(
             registry, FactoryRolePack.Definitions, catalog, new AgentProfilePermissionResolver(),
-            new WipRuntimeAgentExecutorPort(orchestrator),
-            provider.GetRequiredService<IServiceScopeFactory>(), builder,
-            new LocalAgentSessionTraceStore(Path.Combine(_root.Root, "telemetry")));
+            port, scopeFactory, builder, traces);
 
-        var dispatch = await dispatcher.ExecuteAsync(
-            new FactoryWorkDispatch(
-                sessionId,
-                new WorkItemId(request.WorkItemId),
-                new StageName("implementation"),
-                profile.DefinitionId,
-                new AgentProfileVersion(1),
-                BuildPrompt(request),
-                Tools: ToolDefinitions()),
-            cancellationToken).ConfigureAwait(false);
+        var workDispatch = new FactoryWorkDispatch(
+            sessionId,
+            new WorkItemId(request.WorkItemId),
+            new StageName("implementation"),
+            profile.DefinitionId,
+            new AgentProfileVersion(1),
+            BuildPrompt(request),
+            Tools: ToolDefinitions());
+        var dispatch = await dispatcher.ExecuteAsync(workDispatch, cancellationToken).ConfigureAwait(false);
 
         if (!dispatch.Completed)
         {
+            // Only a returned, durably observed failure can trigger analysis. Refusals before
+            // execution, unknown outcomes and successful model turns without a diff are not samples.
+            if (dispatch.FailureCategory is { } category &&
+                (await traces.QueryAsync(workDispatch.WorkItemId, cancellationToken).ConfigureAwait(false))
+                .Any(trace => trace.SessionId.Equals(sessionId) &&
+                    string.Equals(trace.FailureCategory, category, StringComparison.Ordinal)))
+            {
+                var reflectionId = new SessionId("session-reflection-" + Guid.NewGuid().ToString("N"));
+                await sessions.SaveAsync(new SessionSnapshot(reflectionId, new WorkflowId("workflow.linear"),
+                    SessionState.Editing, RepositoryPath: request.RepositoryPath, WorktreePath: string.Empty,
+                    UpdatedAtUtc: DateTimeOffset.UtcNow), cancellationToken).ConfigureAwait(false);
+
+                // Analysis uses the same authorized profile/runtime but has no offered tools and
+                // does not feed its own results back into the productive failure cohort.
+                var analyticalDispatcher = new FactoryAgentDispatcher(
+                    registry, FactoryRolePack.Definitions, catalog, new AgentProfilePermissionResolver(),
+                    port, scopeFactory, builder);
+                var reflectionRoot = Path.Combine(_root.Root, "reflection");
+                var cycle = new EvidenceBoundReflectionCycle(
+                    new EvidenceBoundReflectionAdmission(traces,
+                        new DurableAgentReflectionPolicy(Path.Combine(reflectionRoot, "budget"))),
+                    analyticalDispatcher,
+                    new DurableHypothesisLedger(Path.Combine(reflectionRoot, "hypotheses")),
+                    new DurableReflectionAttemptJournal(Path.Combine(reflectionRoot, "attempts")));
+                await cycle.RunAsync(workDispatch with
+                {
+                    SessionId = reflectionId,
+                    Stage = new StageName("reflection"),
+                    Task = "Analyze the observed execution failures and propose a bounded methodological experiment.",
+                    Tools = []
+                }, category, TimeSpan.FromDays(1), DateTimeOffset.UtcNow, cancellationToken).ConfigureAwait(false);
+            }
+
+            // A hypothesis is not an implementation, repair, or acceptance decision.
             return ImplementationOutcome.Failed("implementation-agent-failed:" + dispatch.FailureCategory);
         }
 
