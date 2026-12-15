@@ -112,7 +112,7 @@ public sealed class ImplementationStageTests
             Assert.Contains("src/lib.rs:1:", summary, StringComparison.Ordinal);
             Assert.DoesNotContain("private-marker", summary, StringComparison.Ordinal);
 
-            var context = new CapabilityContext(new Wip.Abstractions.Identifiers.SessionId("session-diagnostic"), directory.FullName);
+            var context = new CapabilityContext(new global::Wip.Abstractions.Identifiers.SessionId("session-diagnostic"), directory.FullName);
             var tool = RealModelImplementationRunner.CreateCommandTool(true);
             var observed = await tool.ExecuteAsync(new RunCommandRequest("build", []), context, default);
             Assert.True(observed.IsolationApplied);
@@ -130,7 +130,7 @@ public sealed class ImplementationStageTests
     public async Task BuildCandidate_GivenRootCargoManifest_RefusesOtherCommandsAndInjectedArguments(
         string subcommand, params string[] arguments)
     {
-        var context = new CapabilityContext(new Wip.Abstractions.Identifiers.SessionId("session-policy"), Path.GetTempPath());
+        var context = new CapabilityContext(new global::Wip.Abstractions.Identifiers.SessionId("session-policy"), Path.GetTempPath());
         var tool = RealModelImplementationRunner.CreateCommandTool(true);
         var error = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
             await tool.ExecuteAsync(new RunCommandRequest(subcommand, arguments), context, default));

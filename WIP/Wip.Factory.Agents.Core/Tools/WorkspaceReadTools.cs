@@ -84,10 +84,12 @@ public sealed class ListFilesTool : ITool<ListFilesRequest, ListFilesResult>
             return ValueTask.FromResult(new ListFilesResult([], false));
         }
 
+        var cargo = File.Exists(Path.Combine(root, "Cargo.toml"));
         var entries = Directory.EnumerateFiles(target, "*", SearchOption.AllDirectories)
             .Where(static path => !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
                                   && !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
             .Select(path => WorkspacePaths.Relative(root, path))
+            .Where(path => !cargo || !path.StartsWith("target/", StringComparison.OrdinalIgnoreCase))
             .OrderBy(static path => path, StringComparer.Ordinal)
             .ToArray();
 
