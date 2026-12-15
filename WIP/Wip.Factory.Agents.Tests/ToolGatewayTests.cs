@@ -17,6 +17,35 @@ public sealed class ToolGatewayTests
     }
 
     [Fact]
+    public async Task ToolGateway_GivenLongRustFile_CanReadBeyondFirstObservation()
+    {
+        var (root, context) = Worktree();
+        await File.WriteAllTextAsync(Path.Combine(root, "sample.rs"), new string('x', 22000) + "\r\nneedle\nend");
+        var request = System.Text.Json.JsonSerializer.Deserialize<ReadFileRequest>(
+            """{"path":"sample.rs","startLine":2,"maxCharacters":6}""", System.Text.Json.JsonSerializerOptions.Web);
+        var result = await new ReadFileTool().ExecuteAsync(request!, context, CancellationToken.None);
+        Assert.Equal("needle", result.Content);
+        Assert.True(result.Truncated);
+        Assert.Equal(22012, result.TotalCharacters);
+    }
+
+    [Fact]
+    public async Task ToolGateway_GivenCargoWorkspace_SearchesRustByDefaultAndRespectsExplicitGlob()
+    {
+        var (root, context) = Worktree();
+        await File.WriteAllTextAsync(Path.Combine(root, "Cargo.toml"), "[package]");
+        await File.WriteAllTextAsync(Path.Combine(root, "sample.rs"), "one\nneedle");
+        await File.WriteAllTextAsync(Path.Combine(root, "sample.cs"), "needle");
+        Directory.CreateDirectory(Path.Combine(root, "target"));
+        await File.WriteAllTextAsync(Path.Combine(root, "target", "generated.rs"), "needle");
+        var search = new SearchTextTool();
+        var hits = await search.ExecuteAsync(new SearchTextRequest("needle"), context, CancellationToken.None);
+        Assert.Equal("sample.rs:2: needle", Assert.Single(hits.Matches));
+        var other = await search.ExecuteAsync(new SearchTextRequest("needle", "*.cs"), context, CancellationToken.None);
+        Assert.Equal("sample.cs:1: needle", Assert.Single(other.Matches));
+    }
+
+    [Fact]
     public async Task ToolGateway_GivenAbsolutePath_IsRefused()
     {
         var (_, context) = Worktree();
