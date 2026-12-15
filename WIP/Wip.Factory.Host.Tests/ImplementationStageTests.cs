@@ -56,6 +56,11 @@ public sealed class ImplementationStageTests
             var context = new ReviewCheckContext("review-probe", root, await Commit(), "base", contract);
             if (check == "zero-tests")
             {
+                var result = await RealModelImplementationRunner.BuildCandidateAsync(root, true, default);
+                Assert.NotNull(result);
+                Assert.Equal(0, result.ExitCode);
+                Assert.False(result.Completed, "A successful Cargo invocation without tests must stop before review.");
+                Assert.Contains("no-tests", RealModelImplementationRunner.CargoFailure("locked build/test", result), StringComparison.Ordinal);
                 var feedback = await RealModelImplementationRunner.RustRetryContextAsync(root, context.HeadSha, [], default);
                 Assert.Contains("no-tests", feedback!, StringComparison.Ordinal);
                 Assert.DoesNotContain("report readiness", feedback!, StringComparison.Ordinal);
