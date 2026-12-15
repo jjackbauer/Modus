@@ -220,6 +220,20 @@ public sealed class FactoryAgentDispatcher
             var calls = result.Steps.SelectMany(step => step.AssistantMessage.ToolCalls.Zip(step.ToolResults))
                 .Where(pair => pair.First.Id == pair.Second.ToolCallId && names.Contains(pair.First.Name)).ToArray();
             var summary = $"Execution port returned; model identity is requested; steps={result.Steps.Count}; toolErrors={calls.Count(p => p.Second.IsError)}";
+            foreach (var pair in calls.Where(static p => p.Second.IsError).Take(3))
+            {
+                // Preserve the failing operation without copying paths, hunks, or provider arguments.
+                var category = pair.Second.Content switch
+                {
+                    string s when s.StartsWith("tool-error: InvalidOperationException: patch-context-not-found:", StringComparison.Ordinal) => "patch-context-not-found",
+                    string s when s.StartsWith("tool-error: InvalidOperationException: patch-unsupported-form:", StringComparison.Ordinal) => "patch-unsupported-form",
+                    string s when s.StartsWith("tool-error: InvalidOperationException: patch-target-missing:", StringComparison.Ordinal) => "patch-target-missing",
+                    string s when s.StartsWith("invalid-arguments:", StringComparison.Ordinal) => "invalid-arguments",
+                    string s when s.StartsWith("permission-denied:", StringComparison.Ordinal) => "permission-denied",
+                    _ => "tool-error"
+                };
+                summary += $"; {pair.First.Name}={category}";
+            }
             if (observed.FailureReason is { } reason) summary += "; reason=" + reason;
             await _traces.AppendAsync(new AgentSessionTrace(dispatch.SessionId, dispatch.WorkItemId,
                 dispatch.AgentDefinitionId, profile.Version, new ModelId(request.ModelId),

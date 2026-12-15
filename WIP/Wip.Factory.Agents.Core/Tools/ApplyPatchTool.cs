@@ -108,7 +108,8 @@ public sealed class ApplyPatchTool : ITool<PatchHunkRequest, PatchHunkResult>
                 switch (marker)
                 {
                     case ' ':
-                        body.Add(text);
+                        // Retain the context marker until comparison and emission strip it exactly once.
+                        body.Add(bodyLine);
                         consumed++;
                         break;
                     case '-':
