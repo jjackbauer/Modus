@@ -992,9 +992,10 @@ public sealed class DispatcherTests : IDisposable
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Executor_GivenLargeToolHistory_RetainsLatestCompilerFeedbackUntilEdit(bool edit)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task Executor_GivenLargeToolHistory_RetainsLatestCompilerFeedbackUntilEdit(bool edit, bool distinctRange)
     {
         using var wire = new MalformedBatch();
         using var client = new HttpClient(wire);
@@ -1006,7 +1007,8 @@ public sealed class DispatcherTests : IDisposable
         var history = new List<ChatMessage>();
         void Pair(ToolDefinition tool, string id, string text)
         {
-            history.Add(ChatMessage.Assistant("", [new ToolCall(id, tool.Name, JsonSerializer.SerializeToElement(new { }))]));
+            var arguments = JsonSerializer.SerializeToElement(new { startLine = distinctRange && id == "recent" ? 200 : 1 });
+            history.Add(ChatMessage.Assistant("", [new ToolCall(id, tool.Name, arguments)]));
             history.Add(ChatMessage.Tool(id, text));
         }
         Pair(verify, "earlier", "obsolete-diagnostic");
@@ -1030,8 +1032,8 @@ public sealed class DispatcherTests : IDisposable
         var offered = body.RootElement.GetProperty("tools").EnumerateArray()
             .Select(t => t.GetProperty("function").GetProperty("name").GetString()).ToArray();
         Assert.Contains("tool_edit", offered);
-        Assert.Equal(edit, offered.Contains("tool_verify"));
-        Assert.Equal(edit, offered.Contains("tool_repo-read"));
+        Assert.Equal(edit || distinctRange, offered.Contains("tool_verify"));
+        Assert.Equal(edit || distinctRange, offered.Contains("tool_repo-read"));
     }
 
     [Theory]
