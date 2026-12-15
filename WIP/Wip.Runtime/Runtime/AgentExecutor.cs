@@ -231,8 +231,10 @@ public sealed class AgentExecutor : IAgentExecutor, IStreamingAgentExecutor
     {
         repeatedInspection = false;
         var inspected = new HashSet<(string Tool, string Arguments)>();
+        var inspectionCount = 0;
         verified = false;
         const int replayCharacters = 6000;
+        const int maxInspectionsWithoutAction = 12;
         var batches = new List<(int Start, int Count, long Size)>();
         int lastVerification = -1;
         for (int i = 0; i < messages.Count; i++)
@@ -250,17 +252,22 @@ public sealed class AgentExecutor : IAgentExecutor, IStreamingAgentExecutor
                 size += (long)reply.Content.Length + calls[index].Arguments.GetRawText().Length;
             }
             if (index != calls.Count) continue;
-            repeatedInspection = inspected.Count > 0;
             foreach (var call in calls)
             {
                 var tool = Array.Find(tools, t => t.Name == call.Name);
                 if (tool is { IsEdit: true } or { IsVerification: true })
                 {
                     inspected.Clear();
+                    inspectionCount = 0;
                     repeatedInspection = false;
                 }
-                else if (inspected.Add((call.Name, call.Arguments.GetRawText())))
-                    repeatedInspection = false;
+                else
+                {
+                    inspectionCount++;
+                    if (!inspected.Add((call.Name, call.Arguments.GetRawText()))
+                        || inspectionCount >= maxInspectionsWithoutAction)
+                        repeatedInspection = true;
+                }
                 if (tool?.IsEdit == true) lastVerification = -1;
                 if (tool?.IsVerification == true) lastVerification = i;
             }
