@@ -69,6 +69,11 @@ function verifyDispatch(manifest) {
     await page.getByRole('textbox', { name: 'Requirement', exact: true }).waitFor();
     await page.getByRole('button', { name: 'Submit task', exact: true }).waitFor();
     await page.screenshot({ path: path.join(dir, 'operator.png'), fullPage: true });
+    stage = 'operator-ui-repair-controls';
+    await page.getByRole('button',{name:'Show implementation failure',exact:true}).waitFor();
+    const retry=page.getByRole('button',{name:'Retry implementation',exact:true});
+    await retry.waitFor();
+    if(!await retry.isDisabled())throw new Error('Retry enabled without an inspected failure');
     console.log('Operator UI startup and browser controls verified');
     stage = 'rust-requirement-intake';
     const original = "---\ntitle: Local Rust desktop task manager\nsupportedClass: rust-desktop\n---\n\nBuild a small visually distinct desktop task manager written in Rust for Windows and Linux. Local-only, no cloud sync.\n\n## Acceptance expectations\n- The app launches into a usable graphical desktop interface on Windows and Linux.\n- Users create, edit, complete, reopen and delete tasks from that interface.\n- Users group tasks into projects or lists, assign due dates and priorities, and filter active/completed tasks and by project.\n- Task data persists locally across application restarts.\n- Invalid input produces clear feedback without corrupting data.\n- Both native platform artifacts build and run, and the GUI behavior is independently verified on each OS.";
