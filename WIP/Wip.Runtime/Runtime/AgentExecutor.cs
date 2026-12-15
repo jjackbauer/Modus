@@ -71,6 +71,23 @@ public sealed class AgentExecutor : IAgentExecutor, IStreamingAgentExecutor
                     return Result(AgentExecutionStatus.TimedOut, null, steps, totalInputTokens, totalOutputTokens,
                         $"Agent loop exceeded {options.Timeout.TotalSeconds:0.###}s.");
                 }
+                catch (MalformedToolBatchException ex) when (allowedTools is { Count: > 0 })
+                {
+                    // Parsing rejected the entire turn before invocation. Never repair or replay
+                    // partial arguments. A replacement consumes the normal loop and usage budgets.
+                    totalInputTokens += ex.Usage.InputTokens;
+                    totalOutputTokens += ex.Usage.OutputTokens;
+                    if (options.MaxTotalTokens is > 0 && (long)totalInputTokens + totalOutputTokens >= options.MaxTotalTokens.Value)
+                        return Result(AgentExecutionStatus.TokenBudgetExhausted, null, steps, totalInputTokens, totalOutputTokens,
+                            "Token budget exhausted on malformed tool batch.");
+                    if (++consecutiveFailures >= Math.Max(1, options.MaxConsecutiveToolFailures))
+                        return Result(AgentExecutionStatus.ToolFailureLimitReached, null, steps, totalInputTokens, totalOutputTokens,
+                            "Tool failure limit reached on malformed tool batch.");
+
+                    messages.Add(ChatMessage.User("The last tool batch had invalid JSON arguments. No calls in that batch ran. "
+                        + "Resend smaller calls, one at a time, with complete JSON and escaped strings. Do not repeat prior successful operations."));
+                    continue;
+                }
                 catch (Exception ex) when (ex is not OperationCanceledException)
                 {
                     return Result(AgentExecutionStatus.Failed, null, steps, totalInputTokens, totalOutputTokens,
@@ -366,4 +383,9 @@ public sealed class AgentExecutor : IAgentExecutor, IStreamingAgentExecutor
         await Task.CompletedTask;
         yield break;
     }
+}
+internal sealed class MalformedToolBatchException(ModelProviderUsage usage)
+    : InvalidOperationException("Model response included malformed tool-call arguments.")
+{
+    public ModelProviderUsage Usage { get; } = usage;
 }

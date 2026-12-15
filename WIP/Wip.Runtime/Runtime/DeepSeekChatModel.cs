@@ -376,15 +376,15 @@ public sealed class DeepSeekChatModel : IChatModel
             ? contentElement.GetString() ?? string.Empty
             : string.Empty;
 
-        var toolCalls = messageElement.TryGetProperty("tool_calls", out var toolCallsElement)
-            && toolCallsElement.ValueKind == JsonValueKind.Array
-            ? toolCallsElement.EnumerateArray().Select(element => MapToolCall(element, toolNames)).ToArray()
-            : Array.Empty<ToolCall>();
-
         var usage = root.TryGetProperty("usage", out var usageElement)
             && usageElement.ValueKind == JsonValueKind.Object
             ? ReadUsage(usageElement)
             : null;
+
+        var toolCalls = messageElement.TryGetProperty("tool_calls", out var toolCallsElement)
+            && toolCallsElement.ValueKind == JsonValueKind.Array
+            ? toolCallsElement.EnumerateArray().Select(element => MapToolCall(element, toolNames, usage)).ToArray()
+            : Array.Empty<ToolCall>();
 
         return new ChatResponse(
             message: ChatMessage.Assistant(content, toolCalls.Length == 0 ? null : toolCalls),
@@ -394,7 +394,7 @@ public sealed class DeepSeekChatModel : IChatModel
             correlationId: request.CorrelationId);
     }
 
-    private static ToolCall MapToolCall(JsonElement element, ToolNameMap toolNames)
+    private static ToolCall MapToolCall(JsonElement element, ToolNameMap toolNames, ModelProviderUsage? usage)
     {
         if (!element.TryGetProperty("id", out var idElement)
             || idElement.ValueKind != JsonValueKind.String
@@ -419,10 +419,10 @@ public sealed class DeepSeekChatModel : IChatModel
         return new ToolCall(
             idElement.GetString()!,
             toolNames.FromProvider(nameElement.GetString()!),
-            ParseToolArguments(argumentsJson));
+            ParseToolArguments(argumentsJson, usage));
     }
 
-    private static JsonElement ParseToolArguments(string argumentsJson)
+    private static JsonElement ParseToolArguments(string argumentsJson, ModelProviderUsage? usage = null)
     {
         if (string.IsNullOrWhiteSpace(argumentsJson))
         {
@@ -437,9 +437,8 @@ public sealed class DeepSeekChatModel : IChatModel
         }
         catch (JsonException ex)
         {
-            throw new InvalidOperationException(
-                "DeepSeek chat response included malformed tool-call arguments.",
-                ex);
+            if (usage is not null) throw new MalformedToolBatchException(usage);
+            throw new InvalidOperationException("DeepSeek chat response included malformed tool-call arguments.", ex);
         }
     }
 
