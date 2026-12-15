@@ -11,11 +11,15 @@ const provider={DEEPSEEK_API_KEY:process.env.DEEPSEEK_API_KEY,DEEPSEEK_BASE_URL:
 delete process.env.DEEPSEEK_API_KEY;
 delete process.env.DEEPSEEK_BASE_URL;
 
-function repairMissingBinary({headSha,evidenceDigest,evidence}){
+function repairMissingCargoRequirements({headSha,evidenceDigest,evidence}){
   if(!/^[0-9a-f]{40}$/.test(headSha) || !/^sha256:[0-9a-f]{64}$/.test(evidenceDigest) ||
      evidence.length!==4 || evidence.some(e=>e.reviewedSha!==headSha))return false;
   const [build,coverage,architecture,security]=evidence;
-  return evidence.every((e,i)=>e.kind===i+1) && build.outcome==='passed' && security.outcome==='passed' &&
+  if(!evidence.every((e,i)=>e.kind===i+1) || security.outcome!=='passed')return false;
+  if(build.outcome==='failed')return architecture.outcome==='passed' && coverage.outcome==='failed' &&
+    coverage.detail==='validation-failed-before-coverage' &&
+    /^cargo --release --locked --workspace;build=passed;regressions=no-tests;repository=(?:passed|not-applicable)$/.test(build.detail);
+  return build.outcome==='passed' &&
     coverage.outcome==='failed' && coverage.detail.endsWith(';failures=desktop:expected-one-native-binary') &&
     architecture.outcome==='failed' &&
     architecture.detail.split(';').filter(rule=>!rule.endsWith('=pass')).join(';')==='cargo-binary-count=fail:0';
@@ -215,10 +219,10 @@ function verifyDispatch(manifest) {
         assert.ok(rejected.reason && rejected.evidence.length);
         assert.ok(rejected.evidence.every(check=>check.reviewedSha===rejected.headSha));
         for(const check of rejected.evidence)console.log('Review result',check.kind,check.outcome,check.detail?.slice(0,320));
-        if(visible[1]==='NeedsRework' && repairMissingBinary(rejected) && Date.now()<deadline){
+        if(visible[1]==='NeedsRework' && repairMissingCargoRequirements(rejected) && Date.now()<deadline){
           assert.ok(!seenFailures.has(rejected.evidenceDigest));
           seenFailures.add(rejected.evidenceDigest);
-          console.log('UI resuming required executable repair',rejected.headSha,rejected.evidenceDigest);
+          console.log('UI resuming reviewed Cargo repair',rejected.headSha,rejected.evidenceDigest);
           stage='rust-implementation';
           continue;
         }

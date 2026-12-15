@@ -328,6 +328,9 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
         return ImplementationOutcome.Ok(baseSha, headSha, changed, diffDigest, worktree);
     }
 
+    internal static bool CargoTestsRan(BoundedExecutionResult tests) =>
+        System.Text.RegularExpressions.Regex.IsMatch(tests.StandardOutput, @"(?m)^test result: ok\. [1-9]\d* passed;");
+
     internal static async ValueTask<string?> RustRetryContextAsync(string worktree, string baseSha,
         IReadOnlyList<AgentSessionTrace> traces, CancellationToken cancellationToken, ISecretRedactor? redactor = null)
     {
@@ -343,6 +346,10 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
         var current = await RunCargoAsync(worktree,
             clean ? ["test", "--quiet", "--locked", "--jobs", "1", "--message-format", "json"]
                   : ["test", "--quiet", "--jobs", "1", "--message-format", "json"], cancellationToken).ConfigureAwait(false);
+        if (current.Completed && !CargoTestsRan(current))
+            return "no-tests: cargo test exited zero but ran no passing tests. Check that the executable uses the "
+                + "application modules and Cargo actually discovers and runs meaningful tests. Repair disconnected "
+                + "sources and verify the GUI entry point before declaring readiness.";
         if (current.Completed)
             return "Current worktree cargo test exited successfully. Check remaining requirements and report readiness for host validation.";
         var cause = current.StandardError switch
@@ -462,7 +469,7 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
               + "- Only after writing Cargo.toml, code and tests, use run-command with subcommand test and arguments [] as a standalone tool call. It runs cargo test. If terminatedByWallTime is true, no result is available. Retry the incremental build immediately. Fix compiler or test failures before rerunning. Do not use a .NET project.\n"
               + "- Keep files small. Every prior file read and write consumes context again on each turn. Search for specific symbols and read only short ranges with startLine and maxCharacters. Do not re-read unchanged files.\n"
               + "- For repairs use apply-patch with path, oldText and newText. Copy an exact unique substring from the file, including whitespace. Do not send a diff. If ambiguous add surrounding context.\n"
-              + "- Write automated tests before reviewing files. Reserve the last quarter of the budget for a tool-free readiness decision. Stop when cargo test succeeds and the implementation is complete. Report any unverified checks honestly.\n"
+              + "- Write automated tests before reviewing files. Reserve the last quarter of the budget for a tool-free readiness decision. An exit code of zero with zero tests is incomplete. Ensure Cargo runs the tests and the executable starts the actual GUI, with no placeholder entry point. Stop when cargo test succeeds and the implementation is complete. Report any unverified checks honestly.\n"
             : "- The repository may be empty. Create the project (.csproj) and source as needed.\n"
               + "- run_command accepts only: new, restore, build, test, run, publish. Use it to check your work.\n"
               + "- Before you finish, dotnet build must succeed on the project you created.\n"

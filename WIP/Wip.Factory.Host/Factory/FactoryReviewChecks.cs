@@ -204,8 +204,7 @@ public sealed class ValidationReviewCheck : IReviewCheck
         var tests = build.Completed ? await RealModelImplementationRunner.RunCargoAsync(context.Worktree,
             ["test", "--release", "--locked", "--workspace", "--jobs", "1", "--message-format", "short"],
             cancellationToken).ConfigureAwait(false) : null;
-        bool ran = tests is not null && System.Text.RegularExpressions.Regex.IsMatch(tests.StandardOutput,
-            @"(?m)^test result: ok\. [1-9]\d* passed;");
+        bool ran = tests is not null && RealModelImplementationRunner.CargoTestsRan(tests);
         var passed = build.Completed && tests is { Completed: true } && ran && existing.Passed;
         var detail = "cargo --release --locked --workspace;build=" + (build.Completed ? "passed" : "failed")
             + ";regressions=" + (tests is null ? "not-run" : !tests.Completed ? "failed" : ran ? "passed" : "no-tests")
