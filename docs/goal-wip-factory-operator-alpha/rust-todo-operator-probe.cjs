@@ -260,14 +260,21 @@ function verifyDispatch(manifest) {
         /; check=101; reason=verification-not-ready$/.test(lastObservation.summary);
       const unresolved=compilerFailure && fault.category==='implementation-agent-failed:verification-not-ready' &&
         lastObservation?.outcome==='Failed' && !fault.observations.some(o=>/; check=0(?:;|$)/.test(o.summary));
-      // A patch conflict is recoverable only with compiler evidence for this dispatch.
-      // Leave all other tool failures (including policy refusals) stopped for inspection.
-      const patchConflict=compilerFailure && fault.category==='implementation-agent-failed:ToolFailureLimitReached' &&
-        lastObservation?.outcome==='Failed' && lastObservation.failureCategory==='ToolFailureLimitReached' &&
-        /; toolErrors=3(?:; factory\.tool\.apply-patch=patch-context-not-found){3}(?:; check=[^;]+)*; check=101$/.test(lastObservation.summary);
-      const closedAfterCompilerFailure=fault.observations.some(o=>o.outcome==='Failed' && o.failureCategory==='Failed' &&
+      const failedVerification=fault.observations.some(o=>o.outcome==='Failed' && o.failureCategory==='Failed' &&
         /; check=101(?:;|$)/.test(o.summary) && /; reason=verification-not-ready$/.test(o.summary)) &&
         !fault.observations.some(o=>/; check=0(?:;|$)/.test(o.summary));
+      // A patch conflict is recoverable only after a failed Cargo verification, and only when
+      // every later tool-limit observation consists exclusively of counted patch-context misses.
+      // Permission refusals and mixed tool failures remain stopped for inspection.
+      const patchFailures=fault.observations.filter(o=>o.failureCategory==='ToolFailureLimitReached');
+      const patchContextOnly=o=>{
+        if(o.outcome!=='Failed')return false;
+        const match=o.summary.match(/; toolErrors=([1-3])((?:; factory\.tool\.apply-patch=patch-context-not-found){1,3})(?:; check=101)?$/);
+        return !!match && (match[2].match(/factory\.tool\.apply-patch=patch-context-not-found/g)||[]).length===Number(match[1]);
+      };
+      const patchConflict=fault.category==='implementation-agent-failed:ToolFailureLimitReached' &&
+        (compilerFailure || failedVerification) && patchFailures.length>0 && patchFailures.every(patchContextOnly);
+      const closedAfterCompilerFailure=failedVerification;
       const closedAfterReviewedRuntimeFailure=reviewedRepairDigest &&
         fault.observations.length>0 && fault.observations.every(o=>o.outcome==='Failed' &&
           o.failureCategory==='ToolFailureLimitReached' && /; reason=closed-inspections$/.test(o.summary));
