@@ -103,4 +103,18 @@ public sealed class ContractAndStatusTests
         Assert.NotNull(status.LastFailure);
         Assert.Contains("implementation-runner-unavailable", status.LastFailure, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void OperatorUi_GivenPreviousReviewEvidence_ClearsPaneBeforeFetchingLatestReview()
+    {
+        var html = (string)typeof(FactoryOperatorUi)
+            .GetField("Html", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!
+            .GetRawConstantValue()!;
+        var handler = html[html.IndexOf("for(const kind of ['contract','review'])", StringComparison.Ordinal)..];
+        var clear = handler.IndexOf("show('evidence',{loading:true,kind});", StringComparison.Ordinal);
+        var request = handler.IndexOf("await api('/api/'+kind+'/'", StringComparison.Ordinal);
+
+        Assert.True(clear >= 0 && clear < request,
+            "The operator UI must replace prior review JSON before awaiting a newer review response.");
+    }
 }
