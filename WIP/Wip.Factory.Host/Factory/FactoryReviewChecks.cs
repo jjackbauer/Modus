@@ -322,13 +322,15 @@ public sealed class ArchitectureConformanceReviewCheck : IReviewCheck
 {
     public ReviewCheckKind Kind => ReviewCheckKind.ArchitecturalConformance;
 
-    public ValueTask<ReviewCheckExecution> ExecuteAsync(ReviewCheckContext context, CancellationToken cancellationToken = default)
+    public async ValueTask<ReviewCheckExecution> ExecuteAsync(ReviewCheckContext context, CancellationToken cancellationToken = default)
     {
-        var inspection = ArchitectureInspection.Inspect(context.Worktree);
+        var inspection = context.Contract is { Desktop: not null, SupportedClass: SupportedAppClass.RustDesktop }
+            ? await ArchitectureInspection.InspectCargoAsync(context.Worktree, cancellationToken).ConfigureAwait(false)
+            : ArchitectureInspection.Inspect(context.Worktree);
         var detail = string.Join(";", inspection.Checks.Select(static check => check.Name + "=" + (check.Passed ? "pass" : "fail:" + check.Detail)));
         var artifact = ReviewEvidence.Digest("architecture|" + context.HeadSha + "|" + detail);
 
-        return ValueTask.FromResult(new ReviewCheckExecution(
+        return new ReviewCheckExecution(
             Kind,
             "architecture.supported-class",
             "factory-architecture-inspector",
@@ -339,7 +341,7 @@ public sealed class ArchitectureConformanceReviewCheck : IReviewCheck
             inspection.SubjectDigest,
             artifact,
             DateTimeOffset.UtcNow,
-            detail));
+            detail);
     }
 }
 
@@ -356,6 +358,41 @@ public sealed record ArchitectureInspectionResult(
 /// </summary>
 public static class ArchitectureInspection
 {
+    internal static async Task<ArchitectureInspectionResult> InspectCargoAsync(string worktree, CancellationToken cancellationToken)
+    {
+        var root = Path.GetFullPath(worktree);
+        var checks = new List<ArchitectureCheck>();
+        var escaped = EnumerateReparsePoints(root, cargo: true).Any();
+        checks.Add(new("no-reparse-escape", !escaped, "linked path in worktree"));
+        var metadata = await RealModelImplementationRunner.RunCargoAsync(root,
+            ["metadata", "--locked", "--no-deps", "--format-version", "1"], cancellationToken).ConfigureAwait(false);
+        checks.Add(new("cargo-metadata", metadata.Completed, "locked metadata unavailable"));
+        if (metadata.Completed && !escaped)
+        {
+            using var document = JsonDocument.Parse(metadata.StandardOutput);
+            var workspace = document.RootElement;
+            var packages = workspace.GetProperty("packages").EnumerateArray().ToArray();
+            var targets = packages.SelectMany(p => p.GetProperty("targets").EnumerateArray()).ToArray();
+            bool Inside(string? path)
+            {
+                if (path is null || !File.Exists(path)) return false;
+                var relative = Path.GetRelativePath(root, path);
+                return !Path.IsPathRooted(relative) && !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal);
+            }
+            checks.Add(new("single-repository",
+                Path.GetRelativePath(root, workspace.GetProperty("workspace_root").GetString()!) == "."
+                && !Directory.EnumerateFileSystemEntries(root, ".git", SearchOption.AllDirectories)
+                    .Any(path => Path.GetRelativePath(root, path) != ".git"), "nested or external repository"));
+            checks.Add(new("project-inside-worktree", packages.Length > 0 &&
+                packages.All(p => Inside(p.GetProperty("manifest_path").GetString())) &&
+                targets.All(t => Inside(t.GetProperty("src_path").GetString())), "missing or external Cargo source"));
+            var binaries = targets.Count(t => t.GetProperty("kind").EnumerateArray().Any(k => k.GetString() == "bin"));
+            checks.Add(new("cargo-binary-count", binaries == 1, binaries.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        }
+        return new ArchitectureInspectionResult(checks.All(c => c.Passed),
+            ReviewEvidence.Digest("cargo-metadata|" + metadata.StandardOutput), checks);
+    }
+
     public static ArchitectureInspectionResult Inspect(string worktreePath)
     {
         var checks = new List<ArchitectureCheck>();
@@ -538,7 +575,7 @@ public static class ArchitectureInspection
                || string.Equals(full, root, StringComparison.OrdinalIgnoreCase);
     }
 
-    internal static IEnumerable<string> EnumerateReparsePoints(string root)
+    internal static IEnumerable<string> EnumerateReparsePoints(string root, bool cargo = false)
     {
         var pending = new Stack<string>();
         pending.Push(root);
@@ -558,7 +595,7 @@ public static class ArchitectureInspection
 
             foreach (var entry in entries)
             {
-                if (IsBuildOutput(entry) || string.Equals(Path.GetFileName(entry), ".git", StringComparison.Ordinal))
+                if ((!cargo && IsBuildOutput(entry)) || string.Equals(Path.GetFileName(entry), ".git", StringComparison.Ordinal))
                 {
                     continue;
                 }
@@ -607,17 +644,30 @@ public sealed class SecurityPolicyReviewCheck : IReviewCheck
 
     public ReviewCheckKind Kind => ReviewCheckKind.Security;
 
-    public ValueTask<ReviewCheckExecution> ExecuteAsync(ReviewCheckContext context, CancellationToken cancellationToken = default)
+    public async ValueTask<ReviewCheckExecution> ExecuteAsync(ReviewCheckContext context, CancellationToken cancellationToken = default)
     {
         var checks = new List<ArchitectureCheck>();
 
-        var escapes = ArchitectureInspection.EnumerateReparsePoints(context.Worktree).ToArray();
+        var cargoDesktop = context.Contract is { Desktop: not null, SupportedClass: SupportedAppClass.RustDesktop };
+        var escapes = ArchitectureInspection.EnumerateReparsePoints(context.Worktree, cargoDesktop).ToArray();
         checks.Add(new ArchitectureCheck("no-reparse-escape", escapes.Length == 0, escapes.Length == 0 ? "none" : string.Join(",", escapes)));
 
-        var payloads = EnumeratePayloads(context.Worktree).ToArray();
+        // Only unshipped Cargo compiler output is exempt. Inspect the actual revision,
+        // including force-added files under target/ and binaries under src/bin/.
+        HashSet<string>? tracked = null;
+        if (cargoDesktop)
+        {
+            var names = await RealModelImplementationRunner.RevisionFilesAsync(context.Worktree, context.HeadSha,
+                cancellationToken).ConfigureAwait(false);
+            tracked = new HashSet<string>(names.Split('\0', StringSplitOptions.RemoveEmptyEntries), StringComparer.Ordinal);
+        }
+        var payloads = EnumeratePayloads(context.Worktree, tracked)
+            .Concat(tracked?.Where(path => path.StartsWith("target/", StringComparison.OrdinalIgnoreCase)
+                || ExecutableExtensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase))
+                ?? Enumerable.Empty<string>()).Distinct(StringComparer.Ordinal).ToArray();
         checks.Add(new ArchitectureCheck("no-executable-payload", payloads.Length == 0, payloads.Length == 0 ? "none" : string.Join(",", payloads)));
 
-        var secrets = EnumerateSecretMaterial(context.Worktree).ToArray();
+        var secrets = EnumerateSecretMaterial(context.Worktree, cargoDesktop).ToArray();
         checks.Add(new ArchitectureCheck("no-secret-material", secrets.Length == 0, secrets.Length == 0 ? "none" : string.Join(",", secrets)));
 
         var toolIds = RealModelImplementationRunner.PinnedToolIds.Select(static id => id.Value).OrderBy(static id => id, StringComparer.Ordinal).ToArray();
@@ -648,7 +698,7 @@ public sealed class SecurityPolicyReviewCheck : IReviewCheck
         var detail = string.Join(";", checks.Select(static check => check.Name + "=" + (check.Passed ? "pass" : "fail:" + check.Detail)));
         var subject = ReviewEvidence.Digest(ReviewPolicy.SecurityPolicyVersion + "|" + string.Join("|", toolIds));
 
-        return ValueTask.FromResult(new ReviewCheckExecution(
+        return new ReviewCheckExecution(
             Kind,
             "security.alpha-policy",
             "factory-security-policy",
@@ -659,14 +709,18 @@ public sealed class SecurityPolicyReviewCheck : IReviewCheck
             subject,
             ReviewEvidence.Digest(subject + "|" + detail),
             DateTimeOffset.UtcNow,
-            detail));
+            detail);
     }
 
-    private static IEnumerable<string> EnumeratePayloads(string root)
+    private static IEnumerable<string> EnumeratePayloads(string root, HashSet<string>? tracked)
     {
         foreach (var file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
         {
-            if (IsBuildOutput(file) || file.Contains($"{Path.DirectorySeparatorChar}.git{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+            var relative = Path.GetRelativePath(root, file).Replace(Path.DirectorySeparatorChar, '/');
+            bool output = tracked is null ? IsBuildOutput(file) : !tracked.Contains(relative) &&
+                (relative.StartsWith("target/debug/", StringComparison.Ordinal) ||
+                 relative.StartsWith("target/release/", StringComparison.Ordinal));
+            if (output || file.Contains($"{Path.DirectorySeparatorChar}.git{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
             {
                 continue;
             }
@@ -679,11 +733,11 @@ public sealed class SecurityPolicyReviewCheck : IReviewCheck
         }
     }
 
-    private static IEnumerable<string> EnumerateSecretMaterial(string root)
+    private static IEnumerable<string> EnumerateSecretMaterial(string root, bool cargo)
     {
         foreach (var file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
         {
-            if (IsBuildOutput(file) || file.Contains($"{Path.DirectorySeparatorChar}.git{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+            if ((!cargo && IsBuildOutput(file)) || file.Contains($"{Path.DirectorySeparatorChar}.git{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
             {
                 continue;
             }

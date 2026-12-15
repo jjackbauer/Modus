@@ -425,6 +425,13 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
         return result.IsolationApplied ? result : result with { Completed = false };
     }
 
+    internal static Task<string> RevisionFilesAsync(string worktree, string revision, CancellationToken cancellationToken)
+    {
+        if (!System.Text.RegularExpressions.Regex.IsMatch(revision, @"\A[0-9a-f]{40}\z"))
+            throw new InvalidDataException("Invalid review revision.");
+        return GitAsync(worktree, cancellationToken, "ls-tree", "-rz", "--name-only", revision);
+    }
+
     internal static Task<string> StageRustAsync(string worktree, CancellationToken cancellationToken)
         => GitAsync(worktree, cancellationToken, "add", "-A", "--", ".", ":(exclude,glob)**/target/**");
 
@@ -451,7 +458,7 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
 
         var (document, _) = RequirementDocument.Parse(request.RequirementText);
         var instructions = document?.SupportedClassId == SupportedAppClass.RustDesktop
-            ? "- Use a root Cargo.toml, Rust source and meaningful automated tests. Ignore target/ in Git.\n"
+            ? "- Use a root Cargo.toml with exactly one runnable desktop binary target, Rust source and meaningful automated tests. A library alone cannot launch. Ignore target/ in Git.\n"
               + "- Only after writing Cargo.toml, code and tests, use run-command with subcommand test and arguments [] as a standalone tool call. It runs cargo test. If terminatedByWallTime is true, no result is available. Retry the incremental build immediately. Fix compiler or test failures before rerunning. Do not use a .NET project.\n"
               + "- Keep files small. Every prior file read and write consumes context again on each turn. Search for specific symbols and read only short ranges with startLine and maxCharacters. Do not re-read unchanged files.\n"
               + "- For repairs use apply-patch with path, oldText and newText. Copy an exact unique substring from the file, including whitespace. Do not send a diff. If ambiguous add surrounding context.\n"
@@ -472,9 +479,10 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
         {
             prompt += "\n\nYOUR PREVIOUS ATTEMPT WAS REJECTED\n" + request.ReworkContext
                 + "\n\nA working tree already contains your earlier implementation and it FAILED those scenarios."
-                + "\nDo not start over. First inspect what is there: list_files, then read_file or search_text"
-                + "\non the endpoint named in the failure, and fix the defect in place. The acceptance contract is not"
-                + " negotiable.";
+                + (document?.SupportedClassId == SupportedAppClass.RustDesktop
+                    ? "\nInspect the existing Cargo targets and repair the reported desktop failure in place. Preserve tests and the frozen contract."
+                    : "\nDo not start over. First inspect what is there: list_files, then read_file or search_text"
+                      + "\non the endpoint named in the failure, and fix the defect in place. The acceptance contract is not negotiable.");
         }
 
         return prompt;

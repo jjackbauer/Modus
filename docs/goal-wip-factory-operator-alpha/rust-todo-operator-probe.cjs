@@ -11,6 +11,16 @@ const provider={DEEPSEEK_API_KEY:process.env.DEEPSEEK_API_KEY,DEEPSEEK_BASE_URL:
 delete process.env.DEEPSEEK_API_KEY;
 delete process.env.DEEPSEEK_BASE_URL;
 
+function repairMissingBinary({headSha,evidenceDigest,evidence}){
+  if(!/^[0-9a-f]{40}$/.test(headSha) || !/^sha256:[0-9a-f]{64}$/.test(evidenceDigest) ||
+     evidence.length!==4 || evidence.some(e=>e.reviewedSha!==headSha))return false;
+  const [build,coverage,architecture,security]=evidence;
+  return evidence.every((e,i)=>e.kind===i+1) && build.outcome==='passed' && security.outcome==='passed' &&
+    coverage.outcome==='failed' && coverage.detail.endsWith(';failures=desktop:expected-one-native-binary') &&
+    architecture.outcome==='failed' &&
+    architecture.detail.split(';').filter(rule=>!rule.endsWith('=pass')).join(';')==='cargo-binary-count=fail:0';
+}
+
 function verifyDispatch(manifest) {
   const assert = require('node:assert/strict');
   for (const trace of manifest.dispatch) {
@@ -192,6 +202,28 @@ function verifyDispatch(manifest) {
       await page.screenshot({path:path.join(dir,label+'.png'),fullPage:true});
       assert.doesNotMatch(output,/implementation-runner-unavailable/);
       visible=await row.getByRole('cell').allTextContents();
+      if(visible[1]==='NeedsRework' || visible[1]==='Failed'){
+        stage='rejected-review';
+        await page.getByRole('button',{name:'Show review',exact:true}).click();
+        const pane=page.locator('#evidence');
+        await pane.filter({hasText: /"rejected"|"error"/}).waitFor();
+        const body=await pane.innerText();
+        writeFileSync(path.join(dir,label+'-review-rejected.json'),body);
+        await page.screenshot({path:path.join(dir,label+'-review-rejected.png'),fullPage:true});
+        const rejected=JSON.parse(body);
+        assert.equal(rejected.rejected,true);
+        assert.ok(rejected.reason && rejected.evidence.length);
+        assert.ok(rejected.evidence.every(check=>check.reviewedSha===rejected.headSha));
+        for(const check of rejected.evidence)console.log('Review result',check.kind,check.outcome,check.detail?.slice(0,320));
+        if(visible[1]==='NeedsRework' && repairMissingBinary(rejected) && Date.now()<deadline){
+          assert.ok(!seenFailures.has(rejected.evidenceDigest));
+          seenFailures.add(rejected.evidenceDigest);
+          console.log('UI resuming required executable repair',rejected.headSha,rejected.evidenceDigest);
+          stage='rust-implementation';
+          continue;
+        }
+        throw new Error('Review rejected '+rejected.headSha+' '+rejected.reason.slice(0,500));
+      }
       if(visible[1]!=='InImplementation' || !visible[3])break;
       await page.getByRole('button',{name:'Show implementation failure',exact:true}).click();
       const pane=page.locator('#failure');
@@ -231,21 +263,6 @@ function verifyDispatch(manifest) {
       assert.equal(accepted.failureId,fault.failureId);
       await row.getByRole('cell').nth(3).filter({hasText:/^$/}).waitFor();
       console.log('UI requested compiler repair',fault.failureId);
-    }
-    if(visible[1]==='NeedsRework' || visible[1]==='Failed'){
-      stage='rejected-review';
-      await page.getByRole('button',{name:'Show review',exact:true}).click();
-      const pane=page.locator('#evidence');
-      await pane.filter({hasText: /"rejected"|"error"/}).waitFor();
-      const body=await pane.innerText();
-      writeFileSync(path.join(dir,'review-rejected.json'),body);
-      await page.screenshot({path:path.join(dir,'review-rejected.png'),fullPage:true});
-      const rejected=JSON.parse(body);
-      assert.equal(rejected.rejected,true);
-      assert.ok(rejected.reason && rejected.evidence.length);
-      assert.ok(rejected.evidence.every(check=>check.reviewedSha===rejected.headSha));
-      for(const check of rejected.evidence)console.log('Review result',check.kind,check.outcome,check.detail?.slice(0,320));
-      throw new Error('Review rejected '+rejected.headSha+' '+rejected.reason.slice(0,500));
     }
     if(visible[3] || !['ReadyForDelivery','Delivered'].includes(visible[1]))
       throw new Error('Implementation stopped: '+visible.join(' | ')+' '+output);
