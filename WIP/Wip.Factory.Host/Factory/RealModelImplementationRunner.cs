@@ -210,6 +210,17 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
             }, category, TimeSpan.FromDays(1), DateTimeOffset.UtcNow, cancellationToken).ConfigureAwait(false);
         }
 
+        async ValueTask ObserveHostFailureAsync(string category, string summary)
+        {
+            // A host postcondition is a second observation of this session, not another model
+            // execution. Keep returned usage in the original dispatch and never persist raw build output.
+            await traces.AppendAsync(new AgentSessionTrace(
+                sessionId, workDispatch.WorkItemId, workDispatch.AgentDefinitionId, dispatch.AgentProfileVersion,
+                new ModelId(dispatch.ModelId), 0, 0, "Failed", category,
+                [], summary, DateTimeOffset.UtcNow), cancellationToken).ConfigureAwait(false);
+            await ReflectObservedFailureAsync(category).ConfigureAwait(false);
+        }
+
         if (!dispatch.Completed)
         {
             if (dispatch.FailureCategory is { } category)
@@ -228,15 +239,8 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
 
         if (changed == 0)
         {
-            // The model turn completed, but the host independently observed a failed postcondition.
-            // Append a separate observation of the SAME session, with zero additional model usage.
-            // Retain the original dispatch row and do not count its tokens twice.
-            await traces.AppendAsync(new AgentSessionTrace(
-                sessionId, workDispatch.WorkItemId, workDispatch.AgentDefinitionId, dispatch.AgentProfileVersion,
-                new ModelId(dispatch.ModelId), 0, 0, "Failed", ImplementationOutcome.NoAttributableChange,
-                [], "Host observed no attributable change; no additional model usage.",
-                DateTimeOffset.UtcNow), cancellationToken).ConfigureAwait(false);
-            await ReflectObservedFailureAsync(ImplementationOutcome.NoAttributableChange).ConfigureAwait(false);
+            await ObserveHostFailureAsync(ImplementationOutcome.NoAttributableChange,
+                "Host observed no attributable change; no additional model usage.").ConfigureAwait(false);
             return ImplementationOutcome.Failed(ImplementationOutcome.NoAttributableChange);
         }
 
@@ -257,6 +261,8 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
 
         if (project is null)
         {
+            await ObserveHostFailureAsync(ImplementationOutcome.BuildFailed,
+                "Host found no project file; no additional model usage.").ConfigureAwait(false);
             return ImplementationOutcome.Failed(ImplementationOutcome.BuildFailed, "no-project-file");
         }
 
@@ -265,8 +271,13 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
             worktree, new ProcessBounds(TimeSpan.FromMinutes(10), 2L * 1024 * 1024 * 1024),
             cancellationToken).ConfigureAwait(false);
 
+        // The bounded runner also returns an unsuccessful result when caller cancellation
+        // interrupts its wait. Do not turn that interruption into a productive failure sample.
+        cancellationToken.ThrowIfCancellationRequested();
         if (!build.Completed)
         {
+            await ObserveHostFailureAsync(ImplementationOutcome.BuildFailed,
+                "Host build did not complete successfully; no additional model usage.").ConfigureAwait(false);
             var detail = (build.StandardOutput + build.StandardError);
             return ImplementationOutcome.Failed(
                 ImplementationOutcome.BuildFailed,

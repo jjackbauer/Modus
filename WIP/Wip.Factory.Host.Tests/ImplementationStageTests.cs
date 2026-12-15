@@ -249,13 +249,19 @@ public sealed class ImplementationStageTests
     }
 
     [Theory]
-    [InlineData("valid", false)]
-    [InlineData("forged", false)]
-    [InlineData("empty", false)]
-    [InlineData("valid", true)]
+    [InlineData("valid", "dispatch")]
+    [InlineData("forged", "dispatch")]
+    [InlineData("empty", "dispatch")]
+    [InlineData("valid", "no-diff")]
+    [InlineData("valid", "no-project")]
+    [InlineData("valid", "invalid-project")]
     public async Task RealRunner_GivenObservedFailureCohort_ReflectsOnceWithoutChangingProductiveOutcome(
-        string analyticalOutcome, bool noDiff)
+        string analyticalOutcome, string scenario)
     {
+        var noDiff = scenario == "no-diff";
+        var buildFailure = scenario is "no-project" or "invalid-project";
+        var hostFailure = noDiff || buildFailure;
+        var hostCategory = noDiff ? ImplementationOutcome.NoAttributableChange : ImplementationOutcome.BuildFailed;
         var root = Root(out var repository);
         var init = new ProcessStartInfo("git") { WorkingDirectory = repository, UseShellExecute = false };
         init.ArgumentList.Add("init");
@@ -275,11 +281,27 @@ public sealed class ImplementationStageTests
             var endpoint = new Uri($"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}/");
             var request = new ImplementationRequest("work-reflect", repository, Requirement, ["test expectation"]);
             string[]? admittedRefs = null;
-            var replies = ReplyToModelAsync(listener, 5, deadline.Token, (index, payload) =>
+            // Build scenarios use the real workspace write tool followed by DONE for each attempt.
+            // Its controlled tool-call response reports zero usage; the final turn reports 7/3.
+            var analyticalIndex = buildFailure ? 6 : 3;
+            var replies = ReplyToModelAsync(listener, buildFailure ? 9 : 5, deadline.Token, (index, payload) =>
             {
-                if (index != 3) return ModelReply(noDiff ? "DONE" : " ");
                 using var document = JsonDocument.Parse(payload);
                 var body = document.RootElement;
+                if (index != analyticalIndex)
+                {
+                    if (!buildFailure) return ModelReply(noDiff ? "DONE" : " ");
+                    var productiveIndex = index > analyticalIndex ? index - 1 : index;
+                    if (productiveIndex % 2 != 0) return ModelReply("DONE");
+                    var writeName = Assert.Single(body.GetProperty("tools").EnumerateArray()
+                        .Select(tool => tool.GetProperty("function").GetProperty("name").GetString()!)
+                        .Where(name => name.Contains("write", StringComparison.Ordinal) &&
+                            name.Contains("file", StringComparison.Ordinal)));
+                    var path = scenario == "no-project" ? "note.txt" : "Broken.csproj";
+                    var content = scenario == "no-project" ? "attempt-" + productiveIndex
+                        : "<Project><fixture-invalid-" + productiveIndex;
+                    return WriteToolReply(writeName, path, content);
+                }
                 Assert.True(!body.TryGetProperty("tools", out var tools) ||
                     tools.ValueKind == JsonValueKind.Null ||
                     (tools.ValueKind == JsonValueKind.Array && tools.GetArrayLength() == 0));
@@ -294,9 +316,9 @@ public sealed class ImplementationStageTests
                 admittedRefs = evidence.RootElement.GetProperty("EvidenceRefs").EnumerateArray()
                     .Select(reference => reference.GetString()!).ToArray();
                 Assert.Equal(3, admittedRefs.Length);
-                if (noDiff)
+                if (hostFailure)
                 {
-                    Assert.Equal(ImplementationOutcome.NoAttributableChange,
+                    Assert.Equal(hostCategory,
                         evidence.RootElement.GetProperty("FailureCategory").GetString());
                     Assert.All(evidence.RootElement.GetProperty("Observations").EnumerateArray(), observation =>
                     {
@@ -307,7 +329,8 @@ public sealed class ImplementationStageTests
                 if (analyticalOutcome == "empty") return ModelReply(" ");
                 return ModelReply(JsonSerializer.Serialize(new
                 {
-                    statement = noDiff ? "Test whether a revised prompt produces attributable changes."
+                    statement = buildFailure ? "Test whether a revised prompt produces buildable projects."
+                        : noDiff ? "Test whether a revised prompt produces attributable changes."
                         : "Test whether a revised prompt reduces empty responses.",
                     evidenceRefs = analyticalOutcome == "forged" ? new[] { "trace:unobserved" } : admittedRefs
                 }));
@@ -319,8 +342,8 @@ public sealed class ImplementationStageTests
                 var result = await new RealModelImplementationRunner(root, endpoint, "fixture-key")
                     .RunAsync(request, deadline.Token);
                 Assert.False(result.Succeeded);
-                if (noDiff)
-                    Assert.Equal(ImplementationOutcome.NoAttributableChange, result.FailureCategory);
+                if (hostFailure)
+                    Assert.Equal(hostCategory, result.FailureCategory);
                 else
                     Assert.StartsWith("implementation-agent-failed:", result.FailureCategory);
                 failure ??= result.FailureCategory;
@@ -337,19 +360,32 @@ public sealed class ImplementationStageTests
 
             var traces = await new LocalAgentSessionTraceStore(Path.Combine(root.Root, "telemetry"))
                 .QueryAsync(new WorkItemId(request.WorkItemId), deadline.Token);
-            Assert.Equal(noDiff ? 8 : 4, traces.Count);
+            Assert.Equal(hostFailure ? 8 : 4, traces.Count);
             Assert.Equal(4, traces.Select(trace => trace.SessionId).Distinct().Count());
             Assert.Equal(28, traces.Sum(trace => trace.InputTokens));
             Assert.Equal(12, traces.Sum(trace => trace.OutputTokens));
             Assert.All(traces, trace => Assert.StartsWith("session-impl-attempt-", trace.SessionId.Value));
-            if (noDiff)
+            if (hostFailure)
             {
                 Assert.All(traces.GroupBy(trace => trace.SessionId), session =>
                 {
                     Assert.Single(session.Where(trace => trace.Outcome == "Completed" && trace.FailureCategory is null));
-                    Assert.Single(session.Where(trace => trace.Outcome == "Failed" &&
-                        trace.FailureCategory == ImplementationOutcome.NoAttributableChange));
+                    var observed = Assert.Single(session.Where(trace => trace.Outcome == "Failed" &&
+                        trace.FailureCategory == hostCategory));
+                    Assert.Equal(0, observed.InputTokens);
+                    Assert.Equal(0, observed.OutputTokens);
                 });
+            }
+            if (buildFailure)
+            {
+                var worktree = Assert.Single(Directory.GetDirectories(Path.Combine(root.Root, "worktrees")));
+                var expectedPath = scenario == "no-project" ? "note.txt" : "Broken.csproj";
+                Assert.True(File.Exists(Path.Combine(worktree, expectedPath)));
+                var content = await File.ReadAllTextAsync(Path.Combine(worktree, expectedPath), deadline.Token);
+                Assert.EndsWith("6", content);
+                var productiveLog = await File.ReadAllTextAsync(
+                    Path.Combine(root.Root, "telemetry", "session-traces.jsonl"), deadline.Token);
+                Assert.DoesNotContain("fixture-invalid-", productiveLog, StringComparison.Ordinal);
             }
             Assert.NotNull(admittedRefs);
             Assert.All(admittedRefs!, reference =>
@@ -409,6 +445,31 @@ public sealed class ImplementationStageTests
             listener.Stop();
         }
     }
+
+    private static string WriteToolReply(string name, string path, string content) => JsonSerializer.Serialize(new
+    {
+        model = "deepseek-chat",
+        choices = new[]
+        {
+            new
+            {
+                message = new
+                {
+                    role = "assistant", content = (string?)null,
+                    tool_calls = new[]
+                    {
+                        new
+                        {
+                            id = "call-write", type = "function",
+                            function = new { name, arguments = JsonSerializer.Serialize(new { path, content }) }
+                        }
+                    }
+                },
+                finish_reason = "tool_calls"
+            }
+        },
+        usage = new { prompt_tokens = 0, completion_tokens = 0 }
+    });
 
     private static string ModelReply(string content) => JsonSerializer.Serialize(new
     {
