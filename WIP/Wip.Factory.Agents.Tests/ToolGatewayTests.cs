@@ -60,6 +60,23 @@ public sealed class ToolGatewayTests
         Assert.Equal("class A\n{\n    int X = 1;\n}\n", await File.ReadAllTextAsync(file));
     }
 
+    [Theory]
+    [InlineData("header")]
+    [InlineData("")]
+    [InlineData("+literal")]
+    [InlineData("-literal")]
+    public async Task ToolGateway_GivenUnifiedContext_PreservesEveryCharacter(string contextLine)
+    {
+        var (root, context) = Worktree();
+        var file = Path.Combine(root, "sample.txt");
+        await File.WriteAllTextAsync(file, $"{contextLine}\nbefore\nend\n");
+        var diff = $"@@ -1,3 +1,3 @@\n {contextLine}\n-before\n+after\n end\n";
+        var result = await new ApplyPatchTool().ExecuteAsync(
+            new PatchHunkRequest("sample.txt", diff), context, CancellationToken.None);
+        Assert.Equal(1, result.HunkCount);
+        Assert.Equal($"{contextLine}\nafter\nend\n", await File.ReadAllTextAsync(file));
+    }
+
     [Fact]
     public async Task ToolGateway_GivenMatchingPatch_AppliesAllHunks()
     {

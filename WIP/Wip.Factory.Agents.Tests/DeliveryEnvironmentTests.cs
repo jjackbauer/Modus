@@ -137,7 +137,7 @@ public sealed class DeliveryEnvironmentTests : IDisposable
         using var cancel = new CancellationTokenSource();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         var candidate = new DeliveryCandidate(1, "python",
-            ["-c", "import os,pathlib,sys,time; pathlib.Path(sys.argv[1]).write_text(str(os.getpid())); time.sleep(60)", marker],
+            ["-c", "import os,pathlib,sys,time; p=pathlib.Path(sys.argv[1]); tmp=p.with_suffix('.tmp'); tmp.write_text(str(os.getpid())); tmp.replace(p); time.sleep(60)", marker],
             $"http://127.0.0.1:{port}/", TimeSpan.FromSeconds(25));
         var release = environment.ReleaseAsync(candidate, cancel.Token).AsTask();
         Process? child = null;
