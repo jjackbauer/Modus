@@ -156,12 +156,26 @@ public sealed class AgentExecutor : IAgentExecutor, IStreamingAgentExecutor
                 }
 
                 // Validate the entire turn before any tool side effect, including mixed batches.
-                if (allowedTools is not null && toolCalls.Any(call => !allowedTools.Contains(call.Name)
-                    || !Array.Exists(turnTools, t => t.Name == call.Name)))
+                if (allowedTools is not null && toolCalls.Any(call => !allowedTools.Contains(call.Name)))
                 {
                     steps.Add(new AgentStep(stepIndex, response.Message, Array.Empty<ToolResult>()));
                     return Result(AgentExecutionStatus.Failed, null, steps, totalInputTokens, totalOutputTokens,
                         "tool-not-offered");
+                }
+
+                if (turnTools != offeredTools && toolCalls.Any(call => !Array.Exists(turnTools, t => t.Name == call.Name)))
+                {
+                    // All calls were in the original profile, but this turn is restricted.
+                    // Reject the whole batch without side effects. Keep usage and attempted calls
+                    // as evidence, never replay unmatched tool calls in the provider transcript.
+                    steps.Add(new AgentStep(stepIndex, response.Message, Array.Empty<ToolResult>()));
+                    if (++consecutiveFailures >= Math.Max(1, options.MaxConsecutiveToolFailures))
+                        return Result(AgentExecutionStatus.ToolFailureLimitReached, null, steps, totalInputTokens, totalOutputTokens,
+                            "Tool failure limit reached on closed inspections.");
+                    messages.RemoveAt(messages.Count - 1);
+                    messages.Add(ChatMessage.User("Rejected the entire batch: no calls ran. Inspection is closed. "
+                        + "Only the currently listed tools are available. Send a correction using those tools alone."));
+                    continue;
                 }
 
                 var toolResults = new List<ToolResult>(toolCalls.Count);
