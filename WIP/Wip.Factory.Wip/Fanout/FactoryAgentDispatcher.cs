@@ -238,6 +238,28 @@ public sealed class FactoryAgentDispatcher
                 };
                 summary += $"; {pair.First.Name}={category}";
             }
+            foreach (var pair in calls.Where(p => offeredTools.Any(t => t.IsVerification && t.Name == p.First.Name)).Take(12))
+            {
+                string status = "unknown";
+                if (pair.Second.IsError) status = "rejected";
+                else
+                {
+                    try
+                    {
+                        using var json = System.Text.Json.JsonDocument.Parse(pair.Second.Content);
+                        var root = json.RootElement;
+                        if (root.ValueKind == System.Text.Json.JsonValueKind.Object)
+                        {
+                            if (root.TryGetProperty("terminatedByWallTime", out var wall) && wall.ValueKind == System.Text.Json.JsonValueKind.True)
+                                status = "wall-limit";
+                            else if (root.TryGetProperty("exitCode", out var code) && code.ValueKind == System.Text.Json.JsonValueKind.Number && code.TryGetInt32(out var value))
+                                status = value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                        }
+                    }
+                    catch (System.Text.Json.JsonException) { status = "unparseable"; }
+                }
+                summary += "; check=" + status;
+            }
             if (observed.FailureReason is { } reason) summary += "; reason=" + reason;
             await _traces.AppendAsync(new AgentSessionTrace(dispatch.SessionId, dispatch.WorkItemId,
                 dispatch.AgentDefinitionId, profile.Version, new ModelId(request.ModelId),
