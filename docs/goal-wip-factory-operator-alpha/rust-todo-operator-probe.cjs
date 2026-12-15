@@ -68,9 +68,26 @@ const { chromium } = require('playwright');
     try { submission=JSON.parse(response); } catch { throw new Error('UI did not return a structured intake result: '+response); }
     if(!submission.accepted || !submission.workItemId)throw new Error('Rust requirement refused through actual operator UI: '+response);
     await page.getByRole('cell',{name:submission.workItemId,exact:true}).waitFor();
-    writeFileSync(path.join(dir, 'result.json'), JSON.stringify({
-      stage, status:'passed', workItemId:submission.workItemId, scope:'Real intake only; no completion or Rust product proven'
-    }, null, 2));
+    console.log('Durable Rust work item visible: '+submission.workItemId);
+    stage='desktop-contract-proposal';
+    await page.getByRole('button',{name:'Run until idle',exact:true}).click();
+    await page.locator('#run-result').filter({hasText: /"exitCode"/}).waitFor({timeout:120000});
+    await page.locator('#run:enabled').waitFor();
+    const runResult=await page.locator('#run-result').innerText();
+    writeFileSync(path.join(dir,'proposal-run-result.txt'),runResult);
+    const run=JSON.parse(runResult);
+    if(run.exitCode!==0)throw new Error('Factory run refused: '+runResult);
+    await page.getByRole('button',{name:'Show contract',exact:true}).click();
+    await page.locator('#evidence').filter({hasText: /"proposalDigest"|"error"/}).waitFor();
+    const proposalText=await page.locator('#evidence').innerText();
+    writeFileSync(path.join(dir,'proposal.json'),proposalText);
+    await page.screenshot({path:path.join(dir,'desktop-contract.png'),fullPage:true});
+    console.log('Inspected desktop contract: '+proposalText);
+    const proposal=JSON.parse(proposalText);
+    if(!proposal.executable) throw new Error('Executable desktop contract absent; stopped before approval: '+proposalText);
+    writeFileSync(path.join(dir,'result.json'),JSON.stringify({
+      stage,status:'passed',workItemId:submission.workItemId,scope:'Executable proposal observed; no task completion or Rust product proven'
+    },null,2));
   } catch(error) {
     writeFileSync(path.join(dir, 'result.json'), JSON.stringify({stage, status:'failed', error:String(error)}, null, 2));
     console.error(error);

@@ -270,7 +270,11 @@ public sealed class FactoryStageDispatchHandler : IStageDispatchHandler
         if (trigger.Data.TryGetValue("acceptanceContract", out var contractJson))
         {
             var (contract, _) = AcceptanceContract.Parse(contractJson);
-            contractDigest = contract?.Digest;
+            if (contract is null || !string.Equals(contract.SupportedClass, document.SupportedClassId, StringComparison.Ordinal))
+            {
+                return StageDispatchOutcome.Failed("acceptance-contract-class-mismatch-or-invalid");
+            }
+            contractDigest = contract.Digest;
         }
 
         var proposal = ContractProposal.From(document, contractDigest);

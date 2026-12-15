@@ -90,6 +90,56 @@ public sealed class OperatorLifecycleTests
     }
 
     [Fact]
+    public async Task Intake_GivenRustDesktopRequirement_RecordsNonExecutableProposalAndRefusesApproval()
+    {
+        var root = Root(out _);
+        var runtime = new FactoryRuntime(root);
+        const string requirement = """
+            ---
+            title: Desktop task manager
+            supportedClass: rust-desktop
+            ---
+            - Create and delete tasks through the graphical interface.
+            - Preserve data on restart.
+            """;
+        var submit = await runtime.SubmitAsync(requirement);
+        Assert.True(submit.Accepted, string.Join(";", submit.Errors));
+        Assert.Equal("Proposed", submit.State);
+        await runtime.RunAsync();
+        var (proposal, error) = await runtime.ContractShowAsync(submit.WorkItemId!);
+        Assert.Null(error);
+        Assert.NotNull(proposal);
+        Assert.Equal(SupportedAppClass.RustDesktop, proposal!.SupportedClassId);
+        Assert.False(proposal.Executable);
+        Assert.Equal(2, proposal.UnresolvedQuestions!.Count);
+        Assert.All(proposal.Scenarios, scenario => Assert.Equal("pending-desktop-form", scenario.Kind));
+        var refusal = await runtime.ContractApproveAsync(submit.WorkItemId!, proposal.ProposalDigest);
+        Assert.False(refusal.Ok);
+        Assert.Equal("executable-desktop-contract-required", refusal.Error);
+        Assert.Equal("Proposed", Assert.Single(await new FactoryRuntime(root).StatusAsync()).State);
+    }
+
+    [Fact]
+    public async Task Intake_GivenHttpContractForRustDesktop_RefusesBeforeCreatingWorkItem()
+    {
+        var runtime = new FactoryRuntime(Root(out _));
+        const string requirement = """
+            ---
+            title: Desktop task manager
+            supportedClass: rust-desktop
+            ---
+            - Create a task in the GUI.
+            """;
+        const string httpContract = """
+            {"schemaVersion":1,"supportedClass":"aspnetcore-http-net10","scenarios":[{"id":"AC-1","method":"GET","path":"/","expect":{"status":200}}]}
+            """;
+        var submit = await runtime.SubmitAsync(requirement, acceptanceContractJson: httpContract);
+        Assert.False(submit.Accepted);
+        Assert.Contains("acceptance-contract-class-mismatch", submit.Errors);
+        Assert.Empty(await runtime.StatusAsync());
+    }
+
+    [Fact]
     public async Task Lifecycle_GivenContractProposal_RecordsWithoutStateTransition()
     {
         var root = Root(out _);

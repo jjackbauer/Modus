@@ -79,6 +79,9 @@ public sealed record FactoryControlRoot(string Root, string TargetRepository)
 public static class SupportedAppClass
 {
     public const string AspNetCoreHttpNet10 = "aspnetcore-http-net10";
+    public const string RustDesktop = "rust-desktop";
+
+    public static bool AcceptsRequirement(string id) => id is AspNetCoreHttpNet10 or RustDesktop;
 }
 
 /// <summary>A parsed requirement revision: immutable text plus the observable expectations it states.</summary>
@@ -156,7 +159,7 @@ public sealed record RequirementDocument(
         }
 
         var supportedClass = metadata.TryGetValue("supportedClass", out var sc) ? sc : string.Empty;
-        if (!string.Equals(supportedClass, SupportedAppClass.AspNetCoreHttpNet10, StringComparison.Ordinal))
+        if (!SupportedAppClass.AcceptsRequirement(supportedClass))
         {
             errors.Add($"{UnsupportedClassCategory}:{supportedClass}");
         }
@@ -232,11 +235,14 @@ public sealed record ContractProposal(
     {
         ArgumentNullException.ThrowIfNull(requirement);
 
+        var desktop = requirement.SupportedClassId == SupportedAppClass.RustDesktop;
+        // Rust intake is permitted; an HTTP contract/digest is not executable desktop acceptance.
+        if (desktop) executableContractDigest = null;
         var scenarios = requirement.Expectations
             .Select((expectation, index) => new ContractScenario(
                 $"AC-{index + 1}",
-                "pending-http-form",
-                "/",
+                desktop ? "pending-desktop-form" : "pending-http-form",
+                desktop ? string.Empty : "/",
                 expectation))
             .ToArray();
 
@@ -244,7 +250,7 @@ public sealed record ContractProposal(
         // silently converted into a scenario nobody can execute.
         var unresolved = requirement.Expectations
             .Select((expectation, index) => (Expectation: expectation, Id: "AC-" + (index + 1)))
-            .Where(static pair => !ObservableCue.IsMatch(pair.Expectation))
+            .Where(pair => desktop || !ObservableCue.IsMatch(pair.Expectation))
             .Select(static pair => pair.Id + ":" + pair.Expectation)
             .ToArray();
 

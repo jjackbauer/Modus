@@ -143,6 +143,11 @@ public sealed class FactoryRuntime
                 return SubmitResult.Refused([.. contractErrors]);
             }
 
+            if (!string.Equals(parsed.SupportedClass, document.SupportedClassId, StringComparison.Ordinal))
+            {
+                return SubmitResult.Refused("acceptance-contract-class-mismatch");
+            }
+
             contract = parsed;
         }
 
@@ -371,6 +376,11 @@ public sealed class FactoryRuntime
         if (RejectedAfterProposal(history, workItemId, expectedDigest))
         {
             return (false, "contract-rejected");
+        }
+
+        if (proposal.SupportedClassId == SupportedAppClass.RustDesktop && !proposal.Executable)
+        {
+            return (false, "executable-desktop-contract-required");
         }
 
         if (!proposal.Executable && proposal.HasUnresolvedQuestions)
