@@ -1034,6 +1034,35 @@ public sealed class DispatcherTests : IDisposable
         Assert.Equal(edit, offered.Contains("tool_repo-read"));
     }
 
+    [Theory]
+    [InlineData(false, AgentExecutionStatus.MaxStepsReached)]
+    [InlineData(true, AgentExecutionStatus.Failed)]
+    public async Task Executor_GivenLargeToolHistory_RejectsMixedInspectionWithoutRunningEdits(
+        bool unauthorized, AgentExecutionStatus expected)
+    {
+        var change = new ToolDefinition("tool.edit", "edit", JsonSerializer.SerializeToElement(new { })) { IsEdit = true };
+        var edit = new ToolCall("edit", change.Name, JsonSerializer.SerializeToElement(new { }));
+        var archived = new ToolCall("prev", OfferedRead().Name, JsonSerializer.SerializeToElement(new { }));
+        var request = new AgentExecutionRequest(Session, "resolve diagnostics", "deepseek-chat",
+            tools: [OfferedRead(), change], initialMessages: [
+                ChatMessage.Assistant("", [archived]), ChatMessage.Tool("prev", "first"),
+                ChatMessage.Assistant("", [ReadCall()]), ChatMessage.Tool("read", "second")
+            ], options: new AgentLoopOptions
+            {
+                EnforceToolAllowlist = true, ReserveVerificationTurn = true, MaxSteps = 1,
+                MaxTotalTokens = 120000, MaxConsecutiveToolFailures = 2
+            });
+        // One invalid batch only. No successful answer or tool execution can occur.
+        var invoker = new CountingToolInvoker();
+        var model = new ToolTurnModel([edit, unauthorized ? UnofferedCall() : ReadCall()]);
+        var result = await new AgentExecutor(model, invoker).ExecuteAsync(request,
+            new CapabilityContext(Session, WorktreePath: string.Empty), CancellationToken.None);
+        Assert.Empty(invoker.Names);
+        Assert.False(result.Succeeded);
+        Assert.Equal(expected, result.Status);
+        Assert.Empty(Assert.Single(result.Steps).ToolResults);
+    }
+
     private sealed class CountingToolInvoker : IToolInvoker
     {
         public List<string> Names { get; } = [];
