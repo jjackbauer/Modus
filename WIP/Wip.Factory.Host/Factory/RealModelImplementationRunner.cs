@@ -17,6 +17,7 @@ using Wip.Factory.Core.Io;
 using Wip.Factory.Telemetry;
 using Wip.Factory.Wip.Fanout;
 using Wip.Factory.Wip.Isolation;
+using SecretRedactor = Wip.Factory.Wip.Isolation.SecretRedactor;
 using Wip.Factory.Wip.Workspaces;
 using Wip.Runtime;
 using Wip.Runtime.Runtime;
