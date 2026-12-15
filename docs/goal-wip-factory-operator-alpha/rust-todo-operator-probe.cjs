@@ -50,8 +50,10 @@ function verifyDispatch(manifest) {
   const host = path.resolve('WIP/Wip.Factory.Host/bin/Debug/net10.0/Wip.Factory.Host.dll');
   const port = 18147;
   const url = 'http://127.0.0.1:' + port;
+  const scratch=path.join(workspace,'runner-temp');
+  mkdirSync(scratch);
   const child = spawn('dotnet', [host, 'factory', 'ui', '--repo', repo,
-    '--control-root', path.join(workspace,'control'), '--port', String(port)], { windowsHide: true, env:{...process.env,...provider} });
+    '--control-root', path.join(workspace,'control'), '--port', String(port)], { windowsHide: true, env:{...process.env,TEMP:scratch,TMP:scratch,TMPDIR:scratch,...provider} });
   const { chromium } = require('playwright');
   const record = (stream, data) => appendFileSync(path.join(dir, 'host-' + stream + '.log'), data);
   child.stdout.on('data', data => record('stdout', data));
@@ -301,6 +303,23 @@ function verifyDispatch(manifest) {
       if([provider.DEEPSEEK_API_KEY,provider.DEEPSEEK_BASE_URL].some(v=>v && bytes.includes(v)))throw new Error('Refused sensitive evidence');
       writeFileSync(path.join(dir,name),bytes);
       return digest(bytes);
+    }
+    // Retain the driver's own evidence from this run only, including failed observations.
+    const {readdirSync,lstatSync}=require('node:fs');
+    manifest.desktop=[];
+    for(const entry of readdirSync(scratch,{withFileTypes:true})){
+      if(!entry.isDirectory() || !/^factory-gui-[a-z0-9.]+$/i.test(entry.name))continue;
+      const from=path.join(scratch,entry.name);
+      if(lstatSync(from).isSymbolicLink())throw new Error('Refused linked desktop evidence');
+      const folder=path.join('windows',entry.name);
+      mkdirSync(path.join(dir,folder),{recursive:true});
+      for(const name of readdirSync(from)){
+        if(!/^(?:driver\.log|frames\.log|identity\.json|AC-\d+-\d+\.(?:png|txt))$/.test(name))continue;
+        const file=path.join(from,name);
+        if(!lstatSync(file).isFile())throw new Error('Refused non-file desktop evidence');
+        const hash=retain(path.join(folder,name),readFileSync(file));
+        manifest.desktop.push({folder,name,hash});
+      }
     }
     const base=git('rev-list','--max-parents=0','HEAD').toString().trim();
     const worktrees=git('worktree','list','--porcelain','-z').toString().split('\0').filter(s=>s.startsWith('worktree '));

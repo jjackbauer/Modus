@@ -36,6 +36,17 @@ jobs:
           Write-Host "Preflight completed without reading secret values."
       - name: Build actual factory host
         run: dotnet build WIP/Wip.Factory.Host/Wip.Factory.Host.csproj
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install native desktop input, capture and OCR
+        shell: pwsh
+        run: |
+          python -I -m pip install --disable-pip-version-check PyAutoGUI==0.9.54 Pillow==11.3.0
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          choco install tesseract --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "$env:ProgramFiles\Tesseract-OCR" >> $env:GITHUB_PATH
       - name: Check installed desktop driver on the interactive Windows session
         shell: pwsh
         run: |

@@ -28,6 +28,10 @@ internal static class DesktopContractRunner
         var hash = Convert.ToHexString(SHA256.HashData(await File.ReadAllBytesAsync(binaries[0], cancellationToken)
             .ConfigureAwait(false))).ToLowerInvariant();
         var evidence = Directory.CreateTempSubdirectory("factory-gui-").FullName;
+        await File.WriteAllTextAsync(Path.Combine(evidence, "identity.json"),
+            JsonSerializer.Serialize(new { binary = Path.GetFileName(binaries[0]), sha256 = hash,
+                contractDigest = contract.Digest, platform = Environment.OSVersion.Platform.ToString() }),
+            cancellationToken).ConfigureAwait(false);
         var start = new ProcessStartInfo(OperatingSystem.IsWindows() ? "python" : "python3")
         {
             WorkingDirectory = evidence, UseShellExecute = false,
