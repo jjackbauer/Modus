@@ -54,6 +54,59 @@ public sealed class ImplementationStageTests
         }
     }
 
+    [Fact]
+    public async Task BuildCandidate_GivenRootCargoManifest_StagesRetryWithIgnoredBuildOutput()
+    {
+        var directory = Directory.CreateTempSubdirectory("factory-stage-");
+        try
+        {
+            var info = new ProcessStartInfo("git", "init -q") { WorkingDirectory = directory.FullName, UseShellExecute = false };
+            using var git = Process.Start(info)!;
+            await git.WaitForExitAsync();
+            Assert.Equal(0, git.ExitCode);
+            Directory.CreateDirectory(Path.Combine(directory.FullName, "target"));
+            await File.WriteAllTextAsync(Path.Combine(directory.FullName, "target", "output"), "not source");
+            await File.WriteAllTextAsync(Path.Combine(directory.FullName, ".gitignore"), "/target/\n");
+            await File.WriteAllTextAsync(Path.Combine(directory.FullName, "Cargo.toml"), "[workspace]\n");
+            await RealModelImplementationRunner.StageRustAsync(directory.FullName, default);
+            info.Arguments = "diff --cached --name-only";
+            info.RedirectStandardOutput = true;
+            using var diff = Process.Start(info)!;
+            var paths = await diff.StandardOutput.ReadToEndAsync();
+            await diff.WaitForExitAsync();
+            Assert.Equal(0, diff.ExitCode);
+            Assert.Contains("Cargo.toml", paths, StringComparison.Ordinal);
+            Assert.DoesNotContain("target/", paths, StringComparison.Ordinal);
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
+    [Fact]
+    public async Task BuildCandidate_GivenRootCargoManifest_KeepsRustErrorLocationWithoutRawOutput()
+    {
+        var directory = Directory.CreateTempSubdirectory("factory-diagnostic-");
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(directory.FullName, "src"));
+            await File.WriteAllTextAsync(Path.Combine(directory.FullName, "Cargo.toml"),
+                "[package]\nname = 'diagnostic_probe'\nversion = '0.1.0'\nedition = '2021'\n");
+            await File.WriteAllTextAsync(Path.Combine(directory.FullName, "src", "lib.rs"),
+                "pub const INVALID: bool = 123; // private-marker\n");
+            var info = new ProcessStartInfo("cargo", "generate-lockfile") { WorkingDirectory = directory.FullName, UseShellExecute = false };
+            using var cargo = Process.Start(info)!;
+            await cargo.WaitForExitAsync();
+            Assert.Equal(0, cargo.ExitCode);
+            var failure = await RealModelImplementationRunner.BuildCandidateAsync(directory.FullName, true, default);
+            Assert.NotNull(failure);
+            Assert.False(failure.Completed);
+            var summary = RealModelImplementationRunner.CargoFailure("locked build/test", failure);
+            Assert.Contains("E0308", summary, StringComparison.Ordinal);
+            Assert.Contains("src/lib.rs:1:", summary, StringComparison.Ordinal);
+            Assert.DoesNotContain("private-marker", summary, StringComparison.Ordinal);
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
     private const string Requirement = """
         ---
         title: Book catalog HTTP API

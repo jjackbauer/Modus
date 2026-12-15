@@ -262,7 +262,7 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
                     return ImplementationOutcome.Failed(ImplementationOutcome.BuildFailed, "cargo-lock-failed");
                 }
             }
-            await GitAsync(worktree, cancellationToken, "add", "-A", "--", ".", ":(exclude)target").ConfigureAwait(false);
+            await StageRustAsync(worktree, cancellationToken).ConfigureAwait(false);
             await GitAsync(worktree, cancellationToken, "add", "-f", "--", "Cargo.lock").ConfigureAwait(false);
         }
         else
@@ -334,7 +334,10 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
         return result.IsolationApplied ? result : result with { Completed = false };
     }
 
-    private static string CargoFailure(string phase, BoundedExecutionResult result)
+    internal static Task<string> StageRustAsync(string worktree, CancellationToken cancellationToken)
+        => GitAsync(worktree, cancellationToken, "add", "-A", "--", ".", ":(exclude)target");
+
+    internal static string CargoFailure(string phase, BoundedExecutionResult result)
     {
         // Keep provider data, arbitrary compiler text and test output out of telemetry.
         var codes = System.Text.RegularExpressions.Regex.Matches(result.StandardError, @"error\[(E[0-9]{4})\]")
