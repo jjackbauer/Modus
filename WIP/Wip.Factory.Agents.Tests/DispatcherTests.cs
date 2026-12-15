@@ -1037,7 +1037,7 @@ public sealed class DispatcherTests : IDisposable
     }
 
     [Fact]
-    public async Task Executor_GivenDistinctInspectionRanges_RequiresEditOrVerificationAfterBoundedEvidence()
+    public async Task Executor_GivenLargeToolHistory_WithDistinctInspectionRanges_RequiresEditOrVerification()
     {
         var read = OfferedRead();
         var change = new ToolDefinition("tool.edit", "edit", JsonSerializer.SerializeToElement(new { })) { IsEdit = true };
@@ -1062,7 +1062,7 @@ public sealed class DispatcherTests : IDisposable
 
         Assert.Empty(invoker.Names);
         Assert.False(result.Succeeded);
-        Assert.Equal("tool-not-offered", result.FailureReason);
+        Assert.Equal("tool-not-offered", result.Error);
     }
 
     [Theory]
