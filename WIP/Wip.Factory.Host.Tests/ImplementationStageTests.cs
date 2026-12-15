@@ -123,6 +123,8 @@ public sealed class ImplementationStageTests
             var retry = await RealModelImplementationRunner.RustRetryContextAsync(directory.FullName, "uncommitted", [], default);
             Assert.NotNull(retry);
             Assert.Contains("E0308", retry, StringComparison.Ordinal);
+            Assert.Contains("mismatched types", retry, StringComparison.Ordinal);
+            Assert.DoesNotContain("mismatched types", summary, StringComparison.Ordinal);
             Assert.Contains("src/lib.rs:1:", retry, StringComparison.Ordinal);
             Assert.DoesNotContain("private-marker", retry, StringComparison.Ordinal);
         }
