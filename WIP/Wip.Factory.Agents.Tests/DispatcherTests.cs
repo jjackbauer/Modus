@@ -892,6 +892,7 @@ public sealed class DispatcherTests : IDisposable
 
     [Theory]
     [InlineData(100, 2, AgentExecutionStatus.ToolFailureLimitReached)]
+    [InlineData(24, 2, AgentExecutionStatus.TokenBudgetExhausted)]
     [InlineData(18, 1, AgentExecutionStatus.TokenBudgetExhausted)]
     public async Task Executor_GivenMalformedToolBatch_RejectsWholeTurnWithinExistingBounds(
         int tokens, int expectedRequests, AgentExecutionStatus expectedStatus)
@@ -918,6 +919,13 @@ public sealed class DispatcherTests : IDisposable
         Assert.DoesNotContain("private-broken", wire.LastRequest, StringComparison.Ordinal);
         if (expectedRequests > 1)
             Assert.Contains("invalid JSON", wire.LastRequest, StringComparison.Ordinal);
+        if (tokens == 24)
+        {
+            Assert.Contains("6 of 24 tokens remaining", wire.LastRequest, StringComparison.Ordinal);
+            Assert.Contains("final answer", wire.LastRequest, StringComparison.Ordinal);
+        }
+        else
+            Assert.DoesNotContain("tokens remaining", wire.LastRequest, StringComparison.Ordinal);
     }
 
     [Fact]
