@@ -229,12 +229,15 @@ function verifyDispatch(manifest) {
       const snapshot=(...args)=>execFileSync('git',args,{cwd:tree,stdio:'pipe',
         env:{...process.env,GIT_INDEX_FILE:path.join(workspace,'diagnostics-'+index+'.index')}});
       snapshot('read-tree',head);
-      const paths=git('-C',tree,'ls-files','--others','--modified','--exclude-standard','-z').toString()
+      const staged=git('-C',tree,'diff','--cached','--no-ext-diff','--no-textconv',head);
+      const stagedHash=retain('tree-'+index+'-staged.patch',staged);
+      const paths=Buffer.concat([git('-C',tree,'diff','--name-only','-z',head),
+        git('-C',tree,'ls-files','--others','--exclude-standard','-z')]).toString()
         .split('\0').filter(f=>/^(Cargo\.(toml|lock)|\.gitignore|(?:src|tests)\/[\w./-]+\.rs)$/.test(f));
       if(paths.length)snapshot('add','--',...paths);
       const pending=snapshot('diff','--cached','--no-ext-diff','--no-textconv',head);
       const pendingHash=retain('tree-'+index+'-uncommitted.patch',pending);
-      manifest.trees.push({base,head,files,deltaHash,pendingHash});
+      manifest.trees.push({base,head,files,deltaHash,stagedHash,pendingHash});
     }
     const metadata=JSON.stringify(manifest,null,2);
     retain('trial.json',metadata);

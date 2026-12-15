@@ -175,6 +175,21 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
         {
             ReserveVerificationTurn = rustDesktop
         };
+        if (rustDesktop)
+        {
+            // Retries of the same event receive the same worktree. Only replay host observations
+            // from this work item and exact failed revision, never raw compiler output.
+            var prior = (await traces.QueryAsync(workDispatch.WorkItemId, cancellationToken).ConfigureAwait(false))
+                .LastOrDefault(t => t.FailureCategory == ImplementationOutcome.BuildFailed
+                    && t.Summary.StartsWith("revision=" + baseSha + "; Cargo ", StringComparison.Ordinal));
+            if (prior is not null)
+                workDispatch = workDispatch with
+                {
+                    Task = workDispatch.Task + "\nThe host rejected the current revision. "
+                        + "Repair the reported compiler errors in place. Read only short ranges around each location, "
+                        + "then apply the fixes. Do not explore target/ or replace existing tests.\n" + prior.Summary
+                };
+        }
         var dispatch = await dispatcher.ExecuteAsync(workDispatch, cancellationToken).ConfigureAwait(false);
 
         async ValueTask ReflectObservedFailureAsync(string category)
@@ -292,7 +307,7 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
         if (!build.Completed)
         {
             await ObserveHostFailureAsync(ImplementationOutcome.BuildFailed,
-                rustDesktop ? CargoFailure("locked build/test", build) : "Host build did not complete successfully; no additional model usage.").ConfigureAwait(false);
+                rustDesktop ? "revision=" + headSha + "; " + CargoFailure("locked build/test", build) : "Host build did not complete successfully; no additional model usage.").ConfigureAwait(false);
             var detail = (build.StandardOutput + build.StandardError);
             return ImplementationOutcome.Failed(
                 ImplementationOutcome.BuildFailed,
@@ -308,9 +323,9 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
         if (rustDesktop)
         {
             if (!File.Exists(WorkspacePaths.Resolve(worktree, "Cargo.toml"))) return null;
-            var build = await RunCargoAsync(worktree, ["build", "--locked", "--jobs", "1"], cancellationToken).ConfigureAwait(false);
+            var build = await RunCargoAsync(worktree, ["build", "--locked", "--jobs", "1", "--message-format", "short"], cancellationToken).ConfigureAwait(false);
             if (!build.Completed) return build;
-            return await RunCargoAsync(worktree, ["test", "--locked", "--jobs", "1"], cancellationToken).ConfigureAwait(false);
+            return await RunCargoAsync(worktree, ["test", "--locked", "--jobs", "1", "--message-format", "short"], cancellationToken).ConfigureAwait(false);
         }
 
         var project = Directory.EnumerateFiles(worktree, "*.csproj", SearchOption.AllDirectories)
@@ -335,15 +350,19 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
     }
 
     internal static Task<string> StageRustAsync(string worktree, CancellationToken cancellationToken)
-        => GitAsync(worktree, cancellationToken, "add", "-A", "--", ".", ":(exclude)target");
+        => GitAsync(worktree, cancellationToken, "add", "-A", "--", ".", ":(exclude,glob)**/target/**");
 
     internal static string CargoFailure(string phase, BoundedExecutionResult result)
     {
         // Keep provider data, arbitrary compiler text and test output out of telemetry.
         var codes = System.Text.RegularExpressions.Regex.Matches(result.StandardError, @"error\[(E[0-9]{4})\]")
             .Select(static match => match.Groups[1].Value).Distinct().Take(8);
+        var sites = System.Text.RegularExpressions.Regex.Matches(
+            result.StandardError.Replace('\\', '/'),
+            @"(?m)^((?:src|tests)/[a-zA-Z0-9_./-]{1,160}\.rs:\d+:\d+): error(?:\[(E\d{4})\])?")
+            .Select(static m => m.Groups[1].Value + " " + m.Groups[2].Value).Distinct().Take(12);
         return $"Cargo {phase} failed; exit={result.ExitCode}; isolated={result.IsolationApplied}; "
-            + $"wall={result.TerminatedByWallTime}; memory={result.TerminatedByMemoryLimit}; codes={string.Join(",", codes)}";
+            + $"wall={result.TerminatedByWallTime}; memory={result.TerminatedByMemoryLimit}; codes={string.Join(",", codes)}; sites={string.Join(", ", sites)}";
     }
 
     private static string BuildPrompt(ImplementationRequest request)
