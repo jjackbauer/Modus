@@ -180,15 +180,14 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
         };
         if (rustDesktop)
         {
-            // Retries of the same event receive the same worktree. Only replay host observations
-            // from this work item and exact failed revision, never raw compiler output.
-            var prior = await RustRetryContextAsync(worktree, baseSha,
-                await traces.QueryAsync(workDispatch.WorkItemId, cancellationToken).ConfigureAwait(false),
-                cancellationToken).ConfigureAwait(false);
+            var history = await traces.QueryAsync(workDispatch.WorkItemId, cancellationToken).ConfigureAwait(false);
+            var prior = history.Any(t => t.Outcome == "Failed")
+                ? await RustRetryContextAsync(worktree, baseSha, history, cancellationToken).ConfigureAwait(false)
+                : null;
             if (prior is not null)
                 workDispatch = workDispatch with
                 {
-                    Task = workDispatch.Task + "\nThe host rejected the current revision. "
+                    Task = workDispatch.Task + "\nThis is a repair of the existing worktree. "
                         + "Repair the reported compiler errors in place. Read only short ranges around each location, "
                         + "then apply the fixes. Do not explore target/ or replace existing tests.\n" + prior
                 };
@@ -320,10 +319,34 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
         return ImplementationOutcome.Ok(baseSha, headSha, changed, diffDigest, worktree);
     }
 
-    internal static ValueTask<string?> RustRetryContextAsync(string worktree, string baseSha,
+    internal static async ValueTask<string?> RustRetryContextAsync(string worktree, string baseSha,
         IReadOnlyList<AgentSessionTrace> traces, CancellationToken cancellationToken)
-        => ValueTask.FromResult(traces.LastOrDefault(t => t.FailureCategory == ImplementationOutcome.BuildFailed
-            && t.Summary.StartsWith("revision=" + baseSha + "; Cargo ", StringComparison.Ordinal))?.Summary);
+    {
+        if (!File.Exists(WorkspacePaths.Resolve(worktree, "Cargo.toml"))) return null;
+        var prior = traces.LastOrDefault(t => t.FailureCategory == ImplementationOutcome.BuildFailed
+            && t.Summary.StartsWith("revision=" + baseSha + "; Cargo ", StringComparison.Ordinal));
+        if (prior is not null && string.IsNullOrWhiteSpace(
+                await GitAsync(worktree, cancellationToken, "status", "--porcelain").ConfigureAwait(false)))
+            return prior.Summary;
+
+        // An interrupted attempt may have written files but never reached a Git commit.
+        // Observe the actual sources under the workspace lock. This is diagnostic only:
+        // a subsequent independent locked build and test of the commit is mandatory.
+        var current = await RunCargoAsync(worktree,
+            ["test", "--quiet", "--jobs", "1", "--message-format", "short"], cancellationToken).ConfigureAwait(false);
+        if (current.Completed)
+            return "Current worktree cargo test exited successfully. Check remaining requirements and report readiness for host validation.";
+        var cause = current.StandardError switch
+        {
+            string error when error.Contains("failed to load manifest", StringComparison.Ordinal) => "dependency manifest missing",
+            string error when error.Contains("failed to parse manifest", StringComparison.Ordinal) => "invalid manifest",
+            string error when error.Contains("no matching package", StringComparison.Ordinal) => "unresolved package",
+            string error when error.Contains("failed to select a version", StringComparison.Ordinal) => "dependency version conflict",
+            string error when error.Contains("failed to get", StringComparison.Ordinal) => "dependency resolution failed",
+            _ => "inspect cargo test output"
+        };
+        return CargoFailure("current worktree test", current) + "; " + cause;
+    }
 
     internal static async ValueTask<BoundedExecutionResult?> BuildCandidateAsync(
         string worktree, bool rustDesktop, CancellationToken cancellationToken)

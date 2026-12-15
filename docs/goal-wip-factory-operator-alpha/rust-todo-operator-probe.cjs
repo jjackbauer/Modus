@@ -233,7 +233,7 @@ function verifyDispatch(manifest) {
       const stagedHash=retain('tree-'+index+'-staged.patch',staged);
       const paths=Buffer.concat([git('-C',tree,'diff','--name-only','-z',head),
         git('-C',tree,'ls-files','--others','--exclude-standard','-z')]).toString()
-        .split('\0').filter(f=>/^(Cargo\.(toml|lock)|\.gitignore|(?:src|tests)\/[\w./-]+\.rs)$/.test(f));
+        .split('\0').filter(f=>/^(?!.*(?:^|\/)(?:target|\.git)\/)(?:[\w-]+\/)*(?:Cargo\.(?:toml|lock)|\.gitignore|[\w.-]+\.rs)$/i.test(f));
       if(paths.length)snapshot('add','--',...paths);
       const pending=snapshot('diff','--cached','--no-ext-diff','--no-textconv',head);
       const pendingHash=retain('tree-'+index+'-uncommitted.patch',pending);
