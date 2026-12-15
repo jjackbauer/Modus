@@ -157,7 +157,23 @@ public sealed class SearchTextTool : ITool<SearchTextRequest, SearchTextResult>
         var matches = new List<string>();
         var truncated = false;
 
-        foreach (var file in Directory.EnumerateFiles(root, glob, SearchOption.AllDirectories)
+        // Match against relative names. Directory.EnumerateFiles interprets "src/**" as a
+        // literal directory on Windows, and a supplied directory must never change the search root.
+        var pattern = glob.Replace('\\', '/');
+        var relativeGlob = pattern.Contains('/');
+        var matcher = new Regex(@"\A" + Regex.Escape(pattern)
+            .Replace(@"\*\*/", "(?:.*/)?", StringComparison.Ordinal)
+            .Replace(@"\*", "[^/]*", StringComparison.Ordinal)
+            .Replace(@"\?", "[^/]", StringComparison.Ordinal) + @"\z",
+            RegexOptions.NonBacktracking | RegexOptions.CultureInvariant |
+                (OperatingSystem.IsWindows() ? RegexOptions.IgnoreCase : RegexOptions.None),
+            TimeSpan.FromMilliseconds(250));
+        var options = new EnumerationOptions
+        {
+            RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = false
+        };
+        foreach (var file in Directory.EnumerateFiles(root, "*", options)
+                     .Where(path => matcher.IsMatch(relativeGlob ? WorkspacePaths.Relative(root, path) : Path.GetFileName(path)))
                      .Where(path => !cargo || !WorkspacePaths.Relative(root, path).StartsWith("target/", StringComparison.OrdinalIgnoreCase))
                      .Where(static path => !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
                                            && !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal))

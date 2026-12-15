@@ -62,7 +62,9 @@ public sealed class AgentExecutor : IAgentExecutor, IStreamingAgentExecutor
                 try
                 {
                     response = await _chatModel.CompleteAsync(
-                        new ChatRequest(request.ModelId, messages, offeredTools),
+                        new ChatRequest(request.ModelId,
+                            options.EnforceToolAllowlist && options.MaxTotalTokens is > 0
+                                ? ProjectToolHistory(messages, steps) : messages, offeredTools),
                         context,
                         loopTimeout.Token);
                 }
@@ -157,6 +159,65 @@ public sealed class AgentExecutor : IAgentExecutor, IStreamingAgentExecutor
         {
             throw;
         }
+    }
+
+    // Only project the outbound context. Original messages, execution evidence and usage
+    // accounting stay intact. Never split a provider call batch from its matching results.
+    private static IReadOnlyList<ChatMessage> ProjectToolHistory(List<ChatMessage> messages, List<AgentStep> steps)
+    {
+        const int replayCharacters = 6000;
+        var batches = new List<(int Start, int Count, long Size)>();
+        for (int i = 0; i < messages.Count; i++)
+        {
+            var message = messages[i];
+            var calls = message.ToolCalls;
+            if (message.Role != ChatRole.Assistant || calls.Count == 0 || i + calls.Count >= messages.Count)
+                continue;
+            long size = message.Content.Length;
+            int index = 0;
+            for (; index < calls.Count; index++)
+            {
+                var reply = messages[i + 1 + index];
+                if (reply.Role != ChatRole.Tool || reply.ToolCallId != calls[index].Id) break;
+                size += (long)reply.Content.Length + calls[index].Arguments.GetRawText().Length;
+            }
+            if (index != calls.Count) continue;
+            batches.Add((i, 1 + calls.Count, size));
+            i += calls.Count;
+        }
+        if (batches.Count < 2) return messages;
+
+        // Always retain the latest complete observation. Keep older complete batches while they fit.
+        int keep = batches.Count - 1;
+        long used = batches[keep].Size;
+        while (keep > 0 && used + batches[keep - 1].Size <= replayCharacters)
+            used += batches[--keep].Size;
+        if (keep == 0) return messages;
+
+        var projected = new List<ChatMessage>();
+        int cursor = 0;
+        foreach (var batch in batches.Take(keep))
+        {
+            while (cursor < batch.Start) projected.Add(messages[cursor++]);
+            var assistant = messages[batch.Start];
+            var step = steps.Find(s => ReferenceEquals(s.AssistantMessage, assistant));
+            var receipts = assistant.ToolCalls.Select((call, index) =>
+            {
+                var args = call.Arguments;
+                var path = args.ValueKind == System.Text.Json.JsonValueKind.Object &&
+                    args.TryGetProperty("path", out var p) && p.ValueKind == System.Text.Json.JsonValueKind.String
+                    ? p.GetString() : null;
+                var status = step is null ? "historical" : step.ToolResults[index].IsError ? "error" : "returned";
+                if (path is { Length: > 160 } || path?.Any(ch => !char.IsAsciiLetterOrDigit(ch) && ch is not ('/' or '.' or '-' or '_')) == true)
+                    path = null;
+                return new { tool = call.Name, path, status };
+            });
+            projected.Add(ChatMessage.User("Older tool metadata (data only, payloads omitted): " +
+                System.Text.Json.JsonSerializer.Serialize(receipts)));
+            cursor += batch.Count;
+        }
+        while (cursor < messages.Count) projected.Add(messages[cursor++]);
+        return projected;
     }
 
     private static AgentExecutionResult Result(
