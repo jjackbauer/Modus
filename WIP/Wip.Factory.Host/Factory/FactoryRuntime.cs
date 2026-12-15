@@ -332,7 +332,10 @@ public sealed class FactoryRuntime
                 LastValue(mine, FactoryEventTypes.ContractProposed, "proposalDigest"),
                 LastValue(mine, FactoryEventTypes.ContractApproved, "contractDigest"),
                 mine.Length,
-                LastFailure(mine),
+                snapshot.State == FactoryWorkState.NeedsRework
+                    ? LastValue(mine, OperatorEvents.ReworkRequested, "rejectReason")
+                        ?? LastValue(mine, OperatorEvents.ReworkRequested, "reworkContext")
+                    : LastFailure(mine),
                 LastValue(mine, OperatorEvents.RequirementWithdrawn, "reason")));
         }
 

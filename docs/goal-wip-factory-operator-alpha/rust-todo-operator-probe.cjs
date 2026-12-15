@@ -227,6 +227,21 @@ function verifyDispatch(manifest) {
       await row.getByRole('cell').nth(3).filter({hasText:/^$/}).waitFor();
       console.log('UI requested compiler repair',fault.failureId);
     }
+    if(visible[1]==='NeedsRework' || visible[1]==='Failed'){
+      stage='rejected-review';
+      await page.getByRole('button',{name:'Show review',exact:true}).click();
+      const pane=page.locator('#evidence');
+      await pane.filter({hasText: /"rejected"|"error"/}).waitFor();
+      const body=await pane.innerText();
+      writeFileSync(path.join(dir,'review-rejected.json'),body);
+      await page.screenshot({path:path.join(dir,'review-rejected.png'),fullPage:true});
+      const rejected=JSON.parse(body);
+      assert.equal(rejected.rejected,true);
+      assert.ok(rejected.reason && rejected.evidence.length);
+      assert.ok(rejected.evidence.every(check=>check.reviewedSha===rejected.headSha));
+      for(const check of rejected.evidence)console.log('Review result',check.kind,check.outcome,check.detail?.slice(0,320));
+      throw new Error('Review rejected '+rejected.headSha+' '+rejected.reason.slice(0,500));
+    }
     if(visible[3] || !['ReadyForDelivery','Delivered'].includes(visible[1]))
       throw new Error('Implementation stopped: '+visible.join(' | ')+' '+output);
     stage='review';
@@ -284,7 +299,9 @@ function verifyDispatch(manifest) {
       const revisions=git('-C',tree,'rev-list','--reverse',base+'..'+head).toString().trim().split(/\s+/).filter(Boolean);
       const commits=revisions.map(sha=>({sha,patchHash:retain('tree-'+index+'-'+sha+'.patch',
         git('-C',tree,'show','--no-ext-diff','--no-textconv','--format=',sha))}));
-      manifest.trees.push({base,head,files,deltaHash,stagedHash,pendingHash,commits});
+      const sourceHash=head===base?null:retain('tree-'+index+'-'+head+'.tar',
+        git('-C',tree,'archive','--format=tar',head));
+      manifest.trees.push({base,head,files,deltaHash,stagedHash,pendingHash,commits,sourceHash});
     }
     const metadata=JSON.stringify(manifest,null,2);
     retain('trial.json',metadata);

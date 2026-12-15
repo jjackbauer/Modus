@@ -91,10 +91,14 @@ public static class FactoryOperatorUi
         {
             var runtime = new FactoryRuntime(root);
             var events = await runtime.EventsAsync(id);
-            var review = events.LastOrDefault(e => e.Type == OperatorEvents.ReviewAccepted);
+            var review = events.LastOrDefault(e => e.Type is OperatorEvents.ReviewAccepted or OperatorEvents.ReworkRequested or OperatorEvents.StageFailed);
             if (review is null)
                 return Results.Json(new { error = "no-review-to-approve" }, statusCode: 404);
             var evidence = new ReviewEvidenceStore(Path.Combine(root.Root, "verify", "review-evidence.log")).ReadFor(id);
+            if (review.Type != OperatorEvents.ReviewAccepted)
+                return Results.Json(new { rejected = true, reason = review.Data.GetValueOrDefault("rejectReason"),
+                    headSha = review.Data.GetValueOrDefault("headSha"), evidenceDigest = review.Data.GetValueOrDefault("evidenceDigest"),
+                    evidence });
             return Results.Json(new { review = review.Data, evidence });
         });
 
