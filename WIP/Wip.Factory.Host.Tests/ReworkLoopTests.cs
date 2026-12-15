@@ -138,7 +138,7 @@ public sealed class ReworkLoopTests
         }
     }
 
-    private static async Task<(FactoryRuntime Runtime, CountingRunner Runner, string WorkItem)> RunAsync(int failFirst)
+    private static async Task<(FactoryRuntime Runtime, CountingRunner Runner, string WorkItem)> RunAsync(int failFirst, bool pauseOnRework = false)
     {
         var basePath = Path.Combine(Path.GetTempPath(), "factory-rework-" + Guid.NewGuid().ToString("N"));
         var repository = Path.Combine(basePath, "target");
@@ -158,7 +158,10 @@ public sealed class ReworkLoopTests
             merges: new StubMerge(), verificationRoot: Path.Combine(root!.Root, "verify"),
             targetHead: _ => Task.FromResult<string?>("base-1"));
 
-        var runtime = new FactoryRuntime(root!, runner, new StubCandidateHost(server.BaseAddress), new StubBuild(), new StubMerge(), handler);
+        var runtime = new FactoryRuntime(root!, runner, new StubCandidateHost(server.BaseAddress), new StubBuild(), new StubMerge(), handler)
+        {
+            PauseOnRework = pauseOnRework
+        };
 
         var submit = await runtime.SubmitAsync(Requirement, null, ContractJson);
         Assert.True(submit.Accepted, string.Join(";", submit.Errors));
@@ -182,6 +185,21 @@ public sealed class ReworkLoopTests
             FactoryTestWorkspace.Write(destination);
             return ValueTask.FromResult(destination);
         }
+    }
+
+    [Fact]
+    public async Task Status_GivenRejectedReview_OperatorSeesCounterexampleBeforeNextDispatch()
+    {
+        var (runtime, runner, _) = await RunAsync(failFirst: 1, pauseOnRework: true);
+        var rejected = Assert.Single(await runtime.StatusAsync());
+        Assert.Equal("NeedsRework", rejected.State);
+        Assert.Contains("status-mismatch", rejected.LastFailure!, StringComparison.Ordinal);
+        Assert.Equal(1, runner.Calls);
+
+        await runtime.RunExclusiveAsync();
+        Assert.Equal(2, runner.Calls);
+        Assert.Equal(rejected.LastFailure, runner.LastReworkContext);
+        Assert.Equal("ReadyForDelivery", Assert.Single(await runtime.StatusAsync()).State);
     }
 
     [Fact]

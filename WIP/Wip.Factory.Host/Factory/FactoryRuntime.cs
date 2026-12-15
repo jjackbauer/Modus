@@ -282,6 +282,8 @@ public sealed class FactoryRuntime
         }
     }
 
+    internal bool PauseOnRework { get; init; }
+
     /// <summary>Drains eligible events until idle. Returns per-pass reports.</summary>
     public async ValueTask<IReadOnlyList<FactoryDispatchRunReport>> RunAsync(
         int maxPasses = 8,
