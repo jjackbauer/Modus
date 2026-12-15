@@ -155,7 +155,7 @@ public sealed class ReviewEvidenceTests
     private static async Task<(FactoryRuntime Runtime, string WorkItemId)> RunToReviewAsync(
         StubServer server,
         FactoryReviewCheckSet checks,
-        IRegressionTestRunner? regressions = null)
+        IRegressionTestRunner? regressions = null, int passes = 32)
     {
         var basePath = Path.Combine(Path.GetTempPath(), "factory-review-evidence-" + Guid.NewGuid().ToString("N"));
         var repository = Path.Combine(basePath, "target");
@@ -186,7 +186,7 @@ public sealed class ReviewEvidenceTests
         var (proposal, _) = await runtime.ContractShowAsync(submit.WorkItemId!);
         Assert.True((await runtime.ContractApproveAsync(submit.WorkItemId!, proposal!.ProposalDigest)).Ok);
 
-        await runtime.RunAsync(32);
+        await runtime.RunAsync(passes);
         return (runtime, submit.WorkItemId!);
     }
 
@@ -269,6 +269,18 @@ public sealed class ReviewEvidenceTests
 
         Assert.NotEqual("ReadyForDelivery", Assert.Single(await runtime.StatusAsync()).State);
         Assert.Contains("review-evidence-incomplete:security", await RejectReasonAsync(runtime, workItem), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Status_GivenRejectedReview_ExposesCurrentReasonBeforeNextDispatch()
+    {
+        using var server = new StubServer();
+        var regressions = new FailingRegressionTests();
+        var (runtime, id) = await RunToReviewAsync(server, FullChecks(server, regressions), regressions, passes: 6);
+        var status = Assert.Single(await runtime.StatusAsync());
+        Assert.Equal("NeedsRework", status.State);
+        Assert.Equal(await RejectReasonAsync(runtime, id), status.LastFailure);
+        Assert.Contains("review-check-failed:validation", status.LastFailure, StringComparison.Ordinal);
     }
 
     [Fact]
