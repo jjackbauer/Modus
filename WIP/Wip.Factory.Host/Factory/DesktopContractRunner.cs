@@ -7,6 +7,29 @@ namespace Wip.Factory.Host.Factory;
 /// <summary>Run only the installed operator driver, outside the product tree, on a dedicated desktop.</summary>
 internal static class DesktopContractRunner
 {
+    internal static string DriverFailure(string evidence)
+    {
+        try
+        {
+            var record = Directory.EnumerateFiles(evidence, "candidate-exit-*.json")
+                .OrderByDescending(File.GetLastWriteTimeUtc)
+                .FirstOrDefault();
+            if (record is null) return "desktop-driver-failed:evidence=" + evidence;
+            using var document = JsonDocument.Parse(File.ReadAllText(record));
+            var root = document.RootElement;
+            var code = root.GetProperty("exitCode").GetInt32();
+            var digest = root.GetProperty("stderrSha256").GetString();
+            if (digest is null || !System.Text.RegularExpressions.Regex.IsMatch(digest, @"\A[0-9a-f]{64}\z"))
+                return "desktop-driver-failed:evidence=" + evidence;
+            return $"desktop-driver-failed:candidate-exit={code};stderr=sha256:{digest};evidence={evidence}";
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException
+            or JsonException or InvalidOperationException or KeyNotFoundException)
+        {
+            return "desktop-driver-failed:evidence=" + evidence;
+        }
+    }
+
     internal static async Task<ContractRunResult> RunAsync(
         AcceptanceContract contract, string worktree, CancellationToken cancellationToken)
     {
@@ -56,7 +79,7 @@ internal static class DesktopContractRunner
             await File.WriteAllTextAsync(Path.Combine(evidence, "driver.log"), detail, cancellationToken).ConfigureAwait(false);
             var lines = (await stdout.ConfigureAwait(false)).Split('\n', StringSplitOptions.RemoveEmptyEntries);
             if (process.ExitCode != 0 || lines.Length != plan.Count)
-                return Refuse("desktop-driver-failed:" + evidence);
+                return Refuse(DriverFailure(evidence));
 
             var results = new List<ScenarioResult>();
             foreach (var scenario in plan)
