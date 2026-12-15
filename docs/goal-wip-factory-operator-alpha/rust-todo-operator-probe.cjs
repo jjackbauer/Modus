@@ -259,7 +259,13 @@ function verifyDispatch(manifest) {
       const patchConflict=compilerFailure && fault.category==='implementation-agent-failed:ToolFailureLimitReached' &&
         lastObservation?.outcome==='Failed' && lastObservation.failureCategory==='ToolFailureLimitReached' &&
         /; toolErrors=3(?:; factory\.tool\.apply-patch=patch-context-not-found){3}(?:; check=[^;]+)*; check=101$/.test(lastObservation.summary);
-      if(!((fault.category==='validation-failed' && (compilerFailure || noTests)) || failedCheck || unresolved || patchConflict) ||
+      const closedInspection=fault.category==='implementation-agent-failed:ToolFailureLimitReached' &&
+        lastObservation?.outcome==='Failed' && lastObservation.failureCategory==='ToolFailureLimitReached' &&
+        /; reason=closed-inspections$/.test(lastObservation.summary) &&
+        fault.observations.some(o=>o.outcome==='Failed' && o.failureCategory==='Failed' &&
+          /; check=101(?:;|$)/.test(o.summary) && /; reason=verification-not-ready$/.test(o.summary)) &&
+        !fault.observations.some(o=>/; check=0(?:;|$)/.test(o.summary));
+      if(!((fault.category==='validation-failed' && (compilerFailure || noTests)) || failedCheck || unresolved || patchConflict || closedInspection) ||
           !fault.remaining || Date.now()>=deadline)break;
       await retry.click();
       const receipt=page.locator('#retry-result');
