@@ -649,6 +649,34 @@ public sealed class ImplementationStageTests
         }
     }
 
+    [Fact]
+    public void RustDesktopPrompt_GivenObservedOpenGlFailure_UsesMeasuredToolkitCompatibility()
+    {
+        const string requirement = """
+            ---
+            title: Local task manager
+            supportedClass: rust-desktop
+            ---
+
+            Build a local graphical desktop application.
+
+            ## Acceptance expectations
+            - Launch a real persistent desktop window.
+            """;
+        var request = new ImplementationRequest("work-graphics-probe", "repo", requirement, ["Launch"])
+        {
+            ReworkContext = "desktop-driver-failed:candidate-exit=1;cause=opengl-2-unavailable;evidence=probe"
+        };
+        var buildPrompt = typeof(RealModelImplementationRunner).GetMethod("BuildPrompt",
+            System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+        var prompt = Assert.IsType<string>(buildPrompt.Invoke(null, [request]));
+        Assert.Contains("fltk = { version = \"=1.5.24\", features = [\"fltk-bundled\"] }", prompt, StringComparison.Ordinal);
+        Assert.Contains("Windows window launch only", prompt, StringComparison.Ordinal);
+        Assert.Contains("Linux still requires independent verification", prompt, StringComparison.Ordinal);
+        Assert.Contains("do not downgrade to FLTK 0.x", prompt, StringComparison.Ordinal);
+        Assert.Contains("host will independently launch the GUI", prompt, StringComparison.Ordinal);
+    }
+
     private const string Requirement = """
         ---
         title: Book catalog HTTP API
