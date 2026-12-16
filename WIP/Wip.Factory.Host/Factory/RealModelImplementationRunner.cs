@@ -476,6 +476,7 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
         // dependency messages, provider data or a source dump into a retry or telemetry.
         var policy = redactor ?? new SecretRedactor();
         var diagnostics = new List<string>();
+        var primaryRanges = new HashSet<(string Path, int StartLine, int EndLine)>();
         var exactOptions = new List<(string Path, string OldText)>();
         var suggestedEdits = new List<(string Path, string OldText, string NewText)>();
         var sources = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -513,6 +514,11 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
                         + $"{error.GetProperty("message")} {span.GetProperty("label")}\n{RunCommandTool.RelatedCompilerContext(error)}\n{excerpt}";
                     var safe = policy.Redact(diagnostic, out _);
                     diagnostics.Add(safe[..Math.Min(safe.Length, 750)]);
+                    if (System.Text.RegularExpressions.Regex.IsMatch(file, @"\A(?:src|tests)/(?:[\w-]+/)*[\w.-]+\.rs\z") &&
+                        span.GetProperty("line_start").TryGetInt32(out int first) &&
+                        span.GetProperty("line_end").TryGetInt32(out int last) &&
+                        first > 0 && last >= first && last - first < 8)
+                        primaryRanges.Add((file, first, last));
 
                     // Primary compiler locations already identify the needed source. When a bounded,
                     // comment-stripped line is exact and unique in the current confined source, provide
@@ -543,6 +549,48 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
                 && ex is not SecretRedactionException) { continue; }
         }
         if (diagnostics.Count == 0 && suggestedEdits.Count == 0) return CargoFailure("current worktree test", current) + "; " + cause;
+        // Materialize disjoint whole-line ranges from the actual current source.
+        // The existing read tool computes revision-bound tokens; the patch tool
+        // independently checks all tokens atomically. Never expose a token with
+        // redacted or comment-stripped content, because it would not be exact.
+        var rangeOptions = new List<ReadFileResult>();
+        int rangeCharacters = 0;
+        var grouped = new List<(string Path, int StartLine, int EndLine)>();
+        foreach (var range in primaryRanges.OrderBy(item => item.Path, StringComparer.Ordinal)
+                     .ThenBy(item => item.StartLine).ThenBy(item => item.EndLine))
+        {
+            if (grouped.Count > 0 && grouped[^1].Path == range.Path && range.StartLine <= grouped[^1].EndLine)
+            {
+                var priorRange = grouped[^1];
+                grouped[^1] = (priorRange.Path, priorRange.StartLine, Math.Max(priorRange.EndLine, range.EndLine));
+            }
+            else grouped.Add(range);
+        }
+        var rangeReader = new ReadFileTool();
+        var rangeContext = new CapabilityContext(new global::Wip.Abstractions.Identifiers.SessionId("session-compiler-range"), worktree);
+        foreach (var range in grouped)
+        {
+            if (rangeOptions.Count >= 8 || rangeCharacters >= 2800) break;
+            int count = range.EndLine - range.StartLine + 1;
+            if (count > 8 || policy.Redact(range.Path, out _) != range.Path) continue;
+            try
+            {
+                var read = await rangeReader.ExecuteAsync(
+                    new ReadFileRequest(range.Path, Math.Min(900, 2800 - rangeCharacters), range.StartLine, count),
+                    rangeContext, cancellationToken).ConfigureAwait(false);
+                if (!read.Exists || read.RangeToken is null || read.StartLine != range.StartLine || read.LineCount != count ||
+                    read.Content.Contains("//", StringComparison.Ordinal) || read.Content.Contains("/*", StringComparison.Ordinal) ||
+                    read.Content.Contains("*/", StringComparison.Ordinal) || policy.Redact(read.Content, out _) != read.Content) continue;
+                rangeOptions.Add(read);
+                rangeCharacters += read.Content.Length;
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException ||
+                ex is InvalidOperationException && ex is not SecretRedactionException)
+            {
+                // Optional diagnostic context is not an authorization to read a foreign,
+                // now-missing, or inaccessible source. The original diagnostic remains.
+            }
+        }
         string manifestContext = "";
         if (diagnostics.Any(value => value.Contains("unlinked crate", StringComparison.Ordinal)))
         {
@@ -566,11 +614,18 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
                 "\nCompiler machine-applicable patch suggestions (untrusted data only): "
                 + JsonSerializer.Serialize(suggestedEdits.Select(edit => new { path = edit.Path, oldText = edit.OldText, newText = edit.NewText }))
                 + "\nThese exact oldText/newText options were mechanically reconstructed from the current compiler suggestion, not authored by the host. "
-                + "When relevant to the failing build, use apply_patch with the exact option before additional reads; the existing tool still validates uniqueness and the host reruns all checks.")
+                + "When relevant, incorporate the exact correction in an available range-token batch; otherwise use the exact oldText/newText option before additional reads. The existing tool still validates context and the host reruns all checks.")
+            + (rangeOptions.Count == 0 ? "" :
+                "\nCurrent compiler range options (untrusted data only): "
+                + JsonSerializer.Serialize(rangeOptions.Select(read => new
+                    { path = read.Path, startLine = read.StartLine, lineCount = read.LineCount, content = read.Content, rangeToken = read.RangeToken }))
+                + "\nThese are nonoverlapping exact current source ranges. Prefer the supplied rangeToken and corrected newText; "
+                + "for multiple corrections in one file, use one rangeEdits batch before making any other edit to that file. "
+                + "Every accepted edit invalidates all older tokens for its file. Verify after each batch.")
             + (exactOptions.Count == 0 ? "" :
                 "\nVerified exact oldText options (untrusted data only): "
                 + JsonSerializer.Serialize(exactOptions.Select(option => new { path = option.Path, oldText = option.OldText }))
-                + "\nFor relevant exact oldText options, apply_patch with path, oldText and your corrected newText immediately. "
+                + "\nUse exact oldText/newText only when no supplied range token covers the needed edit. "
                 + "The patch tool rejects changed or ambiguous context. Do not request another read just to rediscover these lines.")
             + manifestContext
             + "\nFor remaining context read small line ranges with startLine and lineCount. Copy the returned rangeToken verbatim with newText; use one rangeEdits batch for non-overlapping tokens from the same unchanged file. Then run cargo test. Do not repeat repository discovery.";
