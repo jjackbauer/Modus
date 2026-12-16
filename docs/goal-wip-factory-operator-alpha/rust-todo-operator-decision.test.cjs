@@ -357,3 +357,76 @@ const mixedGreenInspectionStop={
   ]
 };
 assert.equal(accepts(mixedGreenInspectionStop),false);
+
+// Trial 49770563314: a native launch passed AC-1, but the AC-2 step 9 frame
+// and OCR were unchanged after the create-task sequence. Neither is acceptance.
+{
+ const sha=s=>'sha256:'+require('node:crypto').createHash('sha256').update(s).digest('hex');
+ const kinds=['Validation','RequirementCoverage','ArchitecturalConformance','Security'];
+ const aggregate=e=>sha('review-evidence|'+e.map((check,i)=>kinds[i]+':'+check.artifactDigest).join('|'));
+ const observed={
+  "headSha": "53fdde1b71343034a6f973460c8486a7aca97d9c",
+  "evidenceDigest": "sha256:bfd8a8ad31120ddcb4ce2373509307dcdde24897d549284c99acd8fee97a3c8b",
+  "evidence": [
+    {
+      "kind": 1,
+      "outcome": "passed",
+      "reviewedSha": "53fdde1b71343034a6f973460c8486a7aca97d9c",
+      "artifactDigest": "sha256:5f1429b19745c6aa4d7ed0e96ebda555c924b57ba10091acb226f447dd756478",
+      "subjectDigest": "sha256:fbc137f3aa137c0befac35198d04252f28b14b30310aac00b6b12629be6509ff",
+      "detail": "cargo --release --locked --workspace;build=passed;regressions=passed;repository=not-applicable"
+    },
+    {
+      "kind": 2,
+      "outcome": "failed",
+      "reviewedSha": "53fdde1b71343034a6f973460c8486a7aca97d9c",
+      "artifactDigest": "sha256:92f16346c6bc815d1bdb736e6178d524e2475e8d5fd3617161712c1a3c36daf9",
+      "subjectDigest": "sha256:f71d6f6475d85bf1627a4edf157649cf7365ed4f099f76a237fb8b031a576904",
+      "detail": "scenarios=desktop=fail;platform=Win32NT;failures=desktop:desktop-driver-failed:evidence=C:\\Users\\runneradmin\\AppData\\Local\\Temp\\factory-operator-5VTqsH\\runner-temp\\factory-gui-ewvvxjba.4xx"
+    },
+    {
+      "kind": 3,
+      "outcome": "passed",
+      "reviewedSha": "53fdde1b71343034a6f973460c8486a7aca97d9c",
+      "artifactDigest": "sha256:a70cdddbc3f281bca2608d9701f6a5b4a26197a3af03a4860f3ccaf02627971e",
+      "subjectDigest": "sha256:286944bc282fe07ba2054c17fc8fee5ad4c4490f9cda848ede001e55150e8b18",
+      "detail": "no-reparse-escape=pass;cargo-metadata=pass;single-repository=pass;project-inside-worktree=pass;cargo-binary-count=pass"
+    },
+    {
+      "kind": 4,
+      "outcome": "passed",
+      "reviewedSha": "53fdde1b71343034a6f973460c8486a7aca97d9c",
+      "artifactDigest": "sha256:045d5ba002148c8e820b07975db437504778a4dece7688329e11348a1149e1ba",
+      "subjectDigest": "sha256:eb03778db6da68a7dea28deb7ab4cc13d29c731fd612a98313c4c0a37a5e20f3",
+      "detail": "no-reparse-escape=pass;no-executable-payload=pass;no-secret-material=pass;pinned-tool-surface=pass;closed-dotnet-subcommands=pass;closed-cargo-subcommands=pass;child-output-redaction=pass"
+    }
+  ]
+};
+ const contract="{\"schemaVersion\":1,\"supportedClass\":\"rust-desktop\",\"desktop\":[{\"id\":\"AC-1\",\"steps\":[\"see:Tasks\"]},{\"id\":\"AC-2\",\"steps\":[\"key:ctrl\\u002Bn\",\"type:orchard\",\"key:tab\",\"type:garden\",\"key:tab\",\"type:2031-04-22\",\"key:tab\",\"type:high\",\"key:enter\",\"see:orchard\",\"key:ctrl\\u002Be\",\"key:ctrl\\u002Ba\",\"type:harvest\",\"key:enter\",\"absent:orchard\",\"see:harvest\",\"key:space\",\"key:ctrl\\u002B3\",\"see:harvest\",\"key:ctrl\\u002B2\",\"absent:harvest\",\"see:Tasks\",\"key:ctrl\\u002B3\",\"key:space\",\"key:ctrl\\u002B2\",\"see:harvest\",\"key:delete\",\"key:ctrl\\u002B1\",\"absent:harvest\",\"see:Tasks\"]},{\"id\":\"AC-3\",\"steps\":[\"key:ctrl\\u002Bn\",\"type:apples\",\"key:tab\",\"type:garden\",\"key:tab\",\"type:2031-04-22\",\"key:tab\",\"type:high\",\"key:enter\",\"see:apples\",\"see:garden\",\"see:2031-04-22\",\"see:high\",\"key:ctrl\\u002Bn\",\"type:ledger\",\"key:tab\",\"type:office\",\"key:tab\",\"type:2032-05-23\",\"key:tab\",\"type:low\",\"key:enter\",\"see:ledger\",\"see:office\",\"see:2032-05-23\",\"see:low\",\"key:ctrl\\u002Bf\",\"type:garden\",\"key:enter\",\"absent:ledger\",\"see:apples\",\"key:ctrl\\u002Bf\",\"key:ctrl\\u002Ba\",\"type:office\",\"key:enter\",\"absent:apples\",\"see:ledger\",\"key:space\",\"key:ctrl\\u002B2\",\"absent:ledger\",\"see:Tasks\",\"key:ctrl\\u002B3\",\"see:ledger\",\"key:ctrl\\u002Bf\",\"key:ctrl\\u002Ba\",\"key:delete\",\"key:enter\",\"key:ctrl\\u002B1\",\"see:apples\",\"see:ledger\"]},{\"id\":\"AC-4\",\"steps\":[\"restart\",\"key:ctrl\\u002B1\",\"absent:harvest\",\"see:apples\",\"see:ledger\",\"see:2031-04-22\",\"see:high\",\"key:ctrl\\u002B3\",\"absent:apples\",\"see:ledger\",\"see:office\",\"see:2032-05-23\",\"see:low\",\"key:ctrl\\u002B2\",\"absent:ledger\",\"see:apples\",\"see:garden\"]},{\"id\":\"AC-5\",\"steps\":[\"key:ctrl\\u002Bn\",\"key:enter\",\"see:Required\",\"key:esc\",\"key:ctrl\\u002B1\",\"see:apples\",\"see:ledger\"]},{\"id\":\"AC-6\",\"steps\":[\"restart\",\"key:ctrl\\u002B1\",\"absent:harvest\",\"see:apples\",\"see:ledger\",\"see:Tasks\"]}]}";
+ const frozen=sha(contract);
+ assert.equal(observed.evidence[1].subjectDigest,frozen);
+ assert.equal(aggregate(observed.evidence),observed.evidenceDigest);
+ const plan=JSON.parse(contract);
+ assert.equal(repairReview(observed,frozen,plan),false);
+ const classified=structuredClone(observed);
+ const coverage=classified.evidence[1];
+ coverage.detail=coverage.detail.replace(';evidence=',';cause=desktop-observation-mismatch;scenario=AC-2;step=9;binary=sha256:9b1eafdc547dd2b6bfaa3e54292fb8f2558c7eb0ccc09eed93b0c029b8e0076b;frame=sha256:d72b7093a9dd80135c1b9073ee78603002789bb62135e363458df10c8c1d674f;ocr=sha256:16122dcfc2e7d50b11db0e70f328578b970230b1b69acb187688ea3bee5599b7;evidence=');
+ const rehash=x=>{x.evidence[1].artifactDigest=sha(frozen+'|'+x.evidence[1].detail+'|');x.evidenceDigest=aggregate(x.evidence);};
+ rehash(classified);
+ const exactEvidence=m=>m[1]==='AC-2'&&m[2]==='9'&&m[3]==='9b1eafdc547dd2b6bfaa3e54292fb8f2558c7eb0ccc09eed93b0c029b8e0076b'&&m[4]==='d72b7093a9dd80135c1b9073ee78603002789bb62135e363458df10c8c1d674f'&&m[5]==='16122dcfc2e7d50b11db0e70f328578b970230b1b69acb187688ea3bee5599b7';
+ assert.equal(repairReview(classified,frozen,plan,exactEvidence),true,'Observed native mismatch must permit bounded rework, not acceptance');
+ assert.equal(repairReview(classified,frozen,plan),false);
+ assert.equal(repairReview(classified,frozen,plan,()=>false),false);
+ for(const mutate of [
+  x=>x.evidence[1].detail=x.evidence[1].detail.replace('step=9','step=8'),
+  x=>x.evidence[1].detail=x.evidence[1].detail.replace('scenario=AC-2','scenario=AC-99'),
+  x=>x.evidence[1].detail=x.evidence[1].detail.replace('d72b7093','00000000'),
+  x=>x.evidence[1].reviewedSha='f'.repeat(40),
+  x=>x.evidence[1].subjectDigest=sha('other contract'),
+  x=>x.evidence[0].detail=x.evidence[0].detail.replace('regressions=passed','regressions=no-tests'),
+  x=>x.evidence[3].outcome='failed',
+ ]) {const changed=structuredClone(classified);mutate(changed);rehash(changed);assert.equal(repairReview(changed,frozen,plan,exactEvidence),false);}
+ const altered=structuredClone(classified);altered.evidenceDigest=sha('tampered');
+ assert.equal(repairReview(altered,frozen,plan,exactEvidence),false);
+ console.log('Native mismatch rework requires exact revision, contract, step, review digests and retained evidence');
+}
