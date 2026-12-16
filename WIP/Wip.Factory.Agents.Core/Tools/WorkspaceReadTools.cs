@@ -68,33 +68,90 @@ public sealed record ListFilesRequest(string? Path, int MaxEntries = 200);
 
 public sealed record ListFilesResult(IReadOnlyList<string> Entries, bool Truncated);
 
+/// <summary>Non-recursive, confined source discovery. Prune build and Git trees before walking.</summary>
+internal static class WorkspaceDiscovery
+{
+    internal const int WireObservationLimit = 7600;
+    internal static readonly System.Text.Json.JsonSerializerOptions WireJson =
+        new(System.Text.Json.JsonSerializerDefaults.Web);
+
+    internal static int ItemCharacters(string item, int count) =>
+        System.Text.Json.JsonSerializer.Serialize(item, WireJson).Length + (count == 0 ? 0 : 1);
+
+    internal static bool ExcludedDirectory(string root, string directory, bool cargo)
+    {
+        var parts = WorkspacePaths.Relative(root, directory).Split('/');
+        return parts.Any(static part => part is "bin" or "obj" or ".git") ||
+               cargo && parts[0].Equals("target", StringComparison.OrdinalIgnoreCase);
+    }
+
+    internal static IEnumerable<string> Files(string root, string target, bool cargo, CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!Directory.Exists(target)) yield break;
+        if ((File.GetAttributes(target) & FileAttributes.ReparsePoint) != 0)
+            throw new InvalidOperationException($"{WorkspacePaths.ReparseCategory}: directory is a reparse point.");
+        if (ExcludedDirectory(root, target, cargo)) yield break;
+
+        var options = new EnumerationOptions
+        {
+            RecurseSubdirectories = false, AttributesToSkip = FileAttributes.ReparsePoint,
+            IgnoreInaccessible = false, ReturnSpecialDirectories = false
+        };
+        var pending = new Stack<string>();
+        pending.Push(target);
+        while (pending.Count > 0)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var directory = pending.Pop();
+            if ((File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0) continue;
+            foreach (var entry in Directory.EnumerateFileSystemEntries(directory, "*", options))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var attributes = File.GetAttributes(entry);
+                if ((attributes & FileAttributes.ReparsePoint) != 0) continue;
+                if ((attributes & FileAttributes.Directory) != 0)
+                {
+                    if (!ExcludedDirectory(root, entry, cargo)) pending.Push(entry);
+                }
+                else yield return entry;
+            }
+        }
+    }
+}
+
 /// <summary>Lists files under a worktree-relative directory, predictably sorted.</summary>
 public sealed class ListFilesTool : ITool<ListFilesRequest, ListFilesResult>
 {
     public ValueTask<ListFilesResult> ExecuteAsync(ListFilesRequest request, CapabilityContext context, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
+        cancellationToken.ThrowIfCancellationRequested();
 
         var root = Path.GetFullPath(context.WorktreePath ?? throw new InvalidOperationException(WorkspacePaths.NoWorktreeCategory));
         var target = WorkspacePaths.Resolve(context.WorktreePath!, request.Path ?? ".");
         var max = Math.Clamp(request.MaxEntries, 1, 1000);
+        bool cargo = File.Exists(Path.Combine(root, "Cargo.toml"));
 
-        if (!Directory.Exists(target))
+        var entries = new List<string>();
+        bool truncated = false;
+        int remaining = WorkspaceDiscovery.WireObservationLimit -
+            System.Text.Json.JsonSerializer.Serialize(new ListFilesResult([], false), WorkspaceDiscovery.WireJson).Length;
+        foreach (var path in WorkspaceDiscovery.Files(root, target, cargo, cancellationToken)
+                     .Select(path => WorkspacePaths.Relative(root, path))
+                     .OrderBy(static path => path, StringComparer.Ordinal))
         {
-            return ValueTask.FromResult(new ListFilesResult([], false));
+            cancellationToken.ThrowIfCancellationRequested();
+            int characters = WorkspaceDiscovery.ItemCharacters(path, entries.Count);
+            if (entries.Count >= max || characters > remaining)
+            {
+                truncated = true;
+                break;
+            }
+            entries.Add(path);
+            remaining -= characters;
         }
-
-        var cargo = File.Exists(Path.Combine(root, "Cargo.toml"));
-        var entries = Directory.EnumerateFiles(target, "*", SearchOption.AllDirectories)
-            .Where(static path => !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
-                                  && !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
-            .Select(path => WorkspacePaths.Relative(root, path))
-            .Where(path => !cargo || !path.StartsWith("target/", StringComparison.OrdinalIgnoreCase))
-            .OrderBy(static path => path, StringComparer.Ordinal)
-            .ToArray();
-
-        var truncated = entries.Length > max;
-        return ValueTask.FromResult(new ListFilesResult(entries.Take(max).ToArray(), truncated));
+        return ValueTask.FromResult(new ListFilesResult(entries, truncated));
     }
 }
 
@@ -309,6 +366,7 @@ public sealed class SearchTextTool : ITool<SearchTextRequest, SearchTextResult>
     {
         ArgumentNullException.ThrowIfNull(request);
 
+        cancellationToken.ThrowIfCancellationRequested();
         if (string.IsNullOrEmpty(request.Pattern))
         {
             throw new ArgumentException("A search pattern is required.", nameof(request));
@@ -321,6 +379,8 @@ public sealed class SearchTextTool : ITool<SearchTextRequest, SearchTextResult>
 
         var matches = new List<string>();
         var truncated = false;
+        int remaining = WorkspaceDiscovery.WireObservationLimit -
+            System.Text.Json.JsonSerializer.Serialize(new SearchTextResult([], false), WorkspaceDiscovery.WireJson).Length;
 
         // Match against relative names. Directory.EnumerateFiles interprets "src/**" as a
         // literal directory on Windows, and a supplied directory must never change the search root.
@@ -333,15 +393,8 @@ public sealed class SearchTextTool : ITool<SearchTextRequest, SearchTextResult>
             RegexOptions.NonBacktracking | RegexOptions.CultureInvariant |
                 (OperatingSystem.IsWindows() ? RegexOptions.IgnoreCase : RegexOptions.None),
             TimeSpan.FromMilliseconds(250));
-        var options = new EnumerationOptions
-        {
-            RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = false
-        };
-        foreach (var file in Directory.EnumerateFiles(root, "*", options)
+        foreach (var file in WorkspaceDiscovery.Files(root, root, cargo, cancellationToken)
                      .Where(path => matcher.IsMatch(relativeGlob ? WorkspacePaths.Relative(root, path) : Path.GetFileName(path)))
-                     .Where(path => !cargo || !WorkspacePaths.Relative(root, path).StartsWith("target/", StringComparison.OrdinalIgnoreCase))
-                     .Where(static path => !path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.Ordinal)
-                                           && !path.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
                      .OrderBy(static path => path, StringComparer.Ordinal))
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -358,6 +411,7 @@ public sealed class SearchTextTool : ITool<SearchTextRequest, SearchTextResult>
 
             for (var i = 0; i < lines.Length; i++)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 var hit = request.Regex
                     ? Regex.IsMatch(lines[i], request.Pattern, RegexOptions.None, TimeSpan.FromMilliseconds(250))
                     : lines[i].Contains(request.Pattern, StringComparison.Ordinal);
@@ -373,7 +427,32 @@ public sealed class SearchTextTool : ITool<SearchTextRequest, SearchTextResult>
                     break;
                 }
 
-                matches.Add($"{WorkspacePaths.Relative(root, file)}:{i + 1}: {lines[i].Trim()}");
+                string location = $"{WorkspacePaths.Relative(root, file)}:{i + 1}: ";
+                string line = lines[i].Trim();
+                string item = location + line;
+                int characters = WorkspaceDiscovery.ItemCharacters(item, matches.Count);
+                if (characters > remaining)
+                {
+                    // Preserve the source location even if a first matching line alone
+                    // exceeds the serialized tool observation. A later read can recover it.
+                    if (matches.Count == 0 && WorkspaceDiscovery.ItemCharacters(location, 0) <= remaining)
+                    {
+                        int low = 0, high = line.Length;
+                        while (low < high)
+                        {
+                            int middle = low + (high - low + 1) / 2;
+                            if (WorkspaceDiscovery.ItemCharacters(location + line[..middle], 0) <= remaining)
+                                low = middle;
+                            else high = middle - 1;
+                        }
+                        if (low > 0 && low < line.Length && char.IsHighSurrogate(line[low - 1]) && char.IsLowSurrogate(line[low])) low--;
+                        matches.Add(location + line[..low]);
+                    }
+                    truncated = true;
+                    break;
+                }
+                matches.Add(item);
+                remaining -= characters;
             }
 
             if (truncated)
