@@ -260,6 +260,21 @@ public sealed class FactoryAgentDispatcher
                 }
                 summary += "; check=" + status;
             }
+            if (observed.FailureReason == "tool-not-offered")
+            {
+                // Distinguish a known tool attempted after the turn closed from a tool name
+                // outside the dispatch set. Record fixed categories, never raw requested names.
+                var refused = result.Steps.LastOrDefault()?.AssistantMessage.ToolCalls ?? [];
+                var outside = refused.Any(call => !names.Contains(call.Name));
+                summary += outside ? "; refusal=not-in-offered-set" : "; refusal=closed-turn";
+                if (outside && refused.Any(call => call.Name is
+                    "factory_tool_list-files" or "factory_tool_read-file" or "factory_tool_search-text"
+                    or "factory_tool_apply-patch" or "factory_tool_write-file" or "factory_tool_run-command"
+                    or "factory_tool_list_files" or "factory_tool_read_file" or "factory_tool_search_text"
+                    or "factory_tool_apply_patch" or "factory_tool_write_file" or "factory_tool_run_command"
+                    or "list-files" or "read-file" or "search-text" or "apply-patch" or "write-file" or "run-command"))
+                    summary += "; refusalNameClass=legacy-factory-name";
+            }
             if (result.Error == "Tool failure limit reached on closed inspections.")
                 summary += "; reason=closed-inspections";
             if (observed.FailureReason is { } reason) summary += "; reason=" + reason;

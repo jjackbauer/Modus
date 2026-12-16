@@ -624,6 +624,19 @@ public sealed class DeepSeekChatModel : IChatModel
 
         private static string Sanitize(string name)
         {
+            // The Factory's six public tool names are intentionally short and stable.
+            // This is wire presentation only: FromProvider restores the canonical capability
+            // id and the executor still checks the entire batch against the offered set.
+            name = name switch
+            {
+                "factory.tool.list-files" => "list_files",
+                "factory.tool.read-file" => "read_file",
+                "factory.tool.search-text" => "search_text",
+                "factory.tool.apply-patch" => "apply_patch",
+                "factory.tool.write-file" => "write_file",
+                "factory.tool.run-command" => "run_command",
+                _ => name
+            };
             var builder = new StringBuilder(name.Length);
             foreach (var character in name)
             {
