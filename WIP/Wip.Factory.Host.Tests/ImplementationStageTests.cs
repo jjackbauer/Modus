@@ -64,13 +64,23 @@ public sealed class ImplementationStageTests
                 // stalled on a green, incomplete native slice; the candidate lacked UI modules and read errors were recorded.
                 await File.WriteAllTextAsync(Path.Combine(root, "src", "main.rs"),
                     "fn main() { println!(\"partial_slice_marker\"); }\n#[test] fn initial_test() { assert_eq!(2 + 2, 4); }\n");
-                await File.WriteAllTextAsync(Path.Combine(root, "src", "model.rs"), "// existing domain module\n");
+                await File.WriteAllTextAsync(Path.Combine(root, "src", "model.rs"),
+                    "pub fn add_item(name: &str) -> String { name.to_owned() } // private-marker\n");
                 var feedback = await RealModelImplementationRunner.RustRetryContextAsync(root, context.HeadSha, [], default);
                 Assert.NotNull(feedback);
                 Assert.Contains("Current worktree cargo test exited successfully", feedback!, StringComparison.Ordinal);
                 Assert.Contains("src/main.rs", feedback!, StringComparison.Ordinal);
                 Assert.Contains("src/model.rs", feedback!, StringComparison.Ordinal);
                 Assert.Contains("partial_slice_marker", feedback!, StringComparison.Ordinal);
+                Assert.Contains("desktop-entry:console-only", feedback!, StringComparison.Ordinal);
+                Assert.Contains("pub fn add_item(name: &str) -> String", feedback!, StringComparison.Ordinal);
+                Assert.DoesNotContain("private-marker", feedback!, StringComparison.Ordinal);
+                var observation = await RealModelImplementationRunner.CreateCommandTool(true).ExecuteAsync(
+                    new RunCommandRequest("test", []),
+                    new CapabilityContext(new global::Wip.Abstractions.Identifiers.SessionId("session-console-entry"), root), default);
+                Assert.Equal("passed", observation.CargoTestOutcome);
+                using var observed = JsonDocument.Parse(JsonSerializer.Serialize(observation, JsonSerializerOptions.Web));
+                Assert.Equal("console-only", observed.RootElement.GetProperty("desktopEntryPointObservation").GetString());
                 Assert.Contains("not completion", feedback!, StringComparison.Ordinal);
                 return;
             }
