@@ -24,6 +24,7 @@ public sealed class ImplementationStageTests
 {
     [Theory]
     [InlineData("zero-tests")]
+    [InlineData("post-merge-zero-tests")]
     [InlineData("architecture")]
     [InlineData("payload")]
     public async Task BuildCandidate_GivenRootCargoManifest_ReviewsBinaryTargetAndRejectsTrackedPayloads(string check)
@@ -55,6 +56,29 @@ public sealed class ImplementationStageTests
                 Desktop = [new DesktopScenario("AC-1", ["see:Example"])]
             };
             var context = new ReviewCheckContext("review-probe", root, await Commit(), "base", contract);
+            if (check == "post-merge-zero-tests")
+            {
+                var verifyRoot = root + "-release-verification";
+                try
+                {
+                    var verifier = new PostMergeReleaseVerifier(new GitMergeEngine(),
+                        new DotnetBuildVerifier(), new DotnetRegressionTestRunner(), new DotnetRunCandidateHost(),
+                        new AcceptanceContractRunner(), verifyRoot);
+                    var result = await verifier.VerifyAsync(new ReleaseVerificationRequest(
+                        "review-probe", root, context.HeadSha, context.HeadSha, context.BaseSha,
+                        "release-test", contract), default);
+                    Assert.False(result.Ok);
+                    Assert.Contains("no-tests", result.Detail, StringComparison.Ordinal);
+                    Assert.Matches("^sha256:[0-9a-f]{64}$", result.BuildEvidenceDigest);
+                    Assert.Matches("^sha256:[0-9a-f]{64}$", result.RegressionEvidenceDigest);
+                    Assert.Empty(result.ContractEvidenceDigest);
+                }
+                finally
+                {
+                    if (Directory.Exists(verifyRoot)) Directory.Delete(verifyRoot, recursive: true);
+                }
+                return;
+            }
             if (check == "zero-tests")
             {
                 var result = await RealModelImplementationRunner.BuildCandidateAsync(root, true, default);
