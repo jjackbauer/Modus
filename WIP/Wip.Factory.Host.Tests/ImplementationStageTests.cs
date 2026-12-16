@@ -26,6 +26,7 @@ public sealed class ImplementationStageTests
     [InlineData("zero-tests")]
     [InlineData("post-merge-zero-tests")]
     [InlineData("delivery-baseline")]
+    [InlineData("green-partial-context")]
     [InlineData("architecture")]
     [InlineData("payload")]
     public async Task BuildCandidate_GivenRootCargoManifest_ReviewsBinaryTargetAndRejectsTrackedPayloads(string check)
@@ -57,6 +58,22 @@ public sealed class ImplementationStageTests
                 Desktop = [new DesktopScenario("AC-1", ["see:Example"])]
             };
             var context = new ReviewCheckContext("review-probe", root, await Commit(), "base", contract);
+            if (check == "green-partial-context")
+            {
+                // A successful compiler/test check is not completion. Trial 49698911077
+                // stalled on a green, incomplete native slice; the candidate lacked UI modules and read errors were recorded.
+                await File.WriteAllTextAsync(Path.Combine(root, "src", "main.rs"),
+                    "fn main() { println!(\"partial_slice_marker\"); }\n#[test] fn initial_test() { assert_eq!(2 + 2, 4); }\n");
+                await File.WriteAllTextAsync(Path.Combine(root, "src", "model.rs"), "// existing domain module\n");
+                var feedback = await RealModelImplementationRunner.RustRetryContextAsync(root, context.HeadSha, [], default);
+                Assert.NotNull(feedback);
+                Assert.Contains("Current worktree cargo test exited successfully", feedback!, StringComparison.Ordinal);
+                Assert.Contains("src/main.rs", feedback!, StringComparison.Ordinal);
+                Assert.Contains("src/model.rs", feedback!, StringComparison.Ordinal);
+                Assert.Contains("partial_slice_marker", feedback!, StringComparison.Ordinal);
+                Assert.Contains("not completion", feedback!, StringComparison.Ordinal);
+                return;
+            }
             if (check == "delivery-baseline")
             {
                 // The target and the candidate branch have independent histories.

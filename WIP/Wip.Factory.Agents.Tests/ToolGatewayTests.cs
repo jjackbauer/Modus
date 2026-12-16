@@ -190,6 +190,38 @@ public sealed class ToolGatewayTests
     }
 
     [Fact]
+    public async Task ToolGateway_GivenCargoWorkspace_MissingSourceIsAnObservationWithoutAnEditToken()
+    {
+        var (root, context) = Worktree();
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(root, "src"));
+            await File.WriteAllTextAsync(Path.Combine(root, "src", "empty.rs"), string.Empty);
+            var tool = new ReadFileTool();
+            foreach (var path in new[] { "src/ui.rs", "src/views/missing.rs" })
+            {
+                var result = await tool.ExecuteAsync(new ReadFileRequest(path, 200, 1, 5), context, default);
+                var observed = System.Text.Json.JsonSerializer.SerializeToElement(result, System.Text.Json.JsonSerializerOptions.Web);
+                Assert.False(observed.GetProperty("exists").GetBoolean());
+                Assert.Equal(path, result.Path);
+                Assert.Empty(result.Content);
+                Assert.Null(result.RangeSha256);
+                Assert.False(File.Exists(Path.Combine(root, path)), "A read must never create a missing file.");
+            }
+            var empty = await tool.ExecuteAsync(new ReadFileRequest("src/empty.rs", 200, 1, 5), context, default);
+            Assert.True(System.Text.Json.JsonSerializer.SerializeToElement(empty, System.Text.Json.JsonSerializerOptions.Web).GetProperty("exists").GetBoolean());
+            Assert.Null(empty.RangeSha256);
+            var denied = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+                await tool.ExecuteAsync(new ReadFileRequest("../missing.rs"), context, default));
+            Assert.Contains(WorkspacePaths.OutsideWorktreeCategory, denied.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task ToolGateway_GivenAbsolutePath_IsRefused()
     {
         var (_, context) = Worktree();

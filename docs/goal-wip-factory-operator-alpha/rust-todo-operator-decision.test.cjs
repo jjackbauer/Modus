@@ -333,3 +333,27 @@ console.log('review proof negative checks pass');
  assert.equal(repairReview(cleanExit,sha('wrong frozen contract')),false);
  console.log('Clean exit repair requires exact host classification, revision, contract and review evidence');
  }
+
+// Trial 49698911077: the actual mixed read-error/green-check stop is not proof of a safe retry.
+const mixedGreenInspectionStop={
+  "category": "implementation-agent-failed:ToolFailureLimitReached",
+  "remaining": 2,
+  "observations": [
+    {
+      "outcome": "Failed",
+      "failureCategory": "Failed",
+      "summary": "Execution port returned; model identity is requested; steps=25; toolErrors=1; factory.tool.list-files=tool-error; check=wall-limit; check=101; check=0; check=0; check=101; reason=verification-not-ready"
+    },
+    {
+      "outcome": "Failed",
+      "failureCategory": "ToolFailureLimitReached",
+      "summary": "Execution port returned; model identity is requested; steps=6; toolErrors=0; reason=closed-inspections"
+    },
+    {
+      "outcome": "Failed",
+      "failureCategory": "ToolFailureLimitReached",
+      "summary": "Execution port returned; model identity is requested; steps=8; toolErrors=5; factory.tool.read-file=tool-error; factory.tool.read-file=tool-error; factory.tool.read-file=tool-error; check=0; reason=closed-inspections"
+    }
+  ]
+};
+assert.equal(accepts(mixedGreenInspectionStop),false);
