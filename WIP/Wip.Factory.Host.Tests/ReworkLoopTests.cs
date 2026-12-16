@@ -80,7 +80,9 @@ public sealed class ReworkLoopTests
 
                             var call = Interlocked.Increment(ref _calls);
                             var response = call <= _failFirst
-                                ? Respond(405, "Method Not Allowed", """{"error":"wrong verb"}""")
+                                ? call == 2
+                                    ? Respond(201, "Created", """{"id":"j1","state":"wrong"}""")
+                                    : Respond(405, "Method Not Allowed", """{"error":"wrong verb"}""")
                                 : Respond(201, "Created", """{"id":"j1","state":"pending"}""");
 
                             await stream.WriteAsync(Encoding.UTF8.GetBytes(response), _cts.Token);
@@ -200,6 +202,30 @@ public sealed class ReworkLoopTests
         Assert.Equal(2, runner.Calls);
         Assert.Equal(rejected.LastFailure, runner.LastReworkContext);
         Assert.Equal("ReadyForDelivery", Assert.Single(await runtime.StatusAsync()).State);
+    }
+
+    [Fact]
+    public async Task Status_GivenRejectedReview_CarriesAllDistinctCounterexamplesIntoNextDispatch()
+    {
+        var (runtime, runner, _) = await RunAsync(failFirst: 2, pauseOnRework: true);
+        var first = Assert.Single(await runtime.StatusAsync());
+        Assert.Equal("NeedsRework", first.State);
+        Assert.NotNull(first.LastFailure);
+        Assert.Equal(1, runner.Calls);
+
+        await runtime.RunExclusiveAsync();
+        var second = Assert.Single(await runtime.StatusAsync());
+        Assert.Equal("NeedsRework", second.State);
+        Assert.NotNull(second.LastFailure);
+        Assert.NotEqual(first.LastFailure, second.LastFailure);
+        Assert.Equal(first.LastFailure, runner.LastReworkContext);
+        Assert.Equal(2, runner.Calls);
+
+        await runtime.RunExclusiveAsync();
+        Assert.Equal("ReadyForDelivery", Assert.Single(await runtime.StatusAsync()).State);
+        Assert.Equal(3, runner.Calls);
+        Assert.Contains(first.LastFailure!, runner.LastReworkContext!, StringComparison.Ordinal);
+        Assert.Contains(second.LastFailure!, runner.LastReworkContext!, StringComparison.Ordinal);
     }
 
     [Fact]
