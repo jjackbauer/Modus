@@ -680,6 +680,15 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
                     : "\nDo not start over. First inspect what is there: list_files, then read_file or search_text"
                       + "\non the endpoint named in the failure, and fix the defect in place. The acceptance contract is not negotiable.");
             if (document?.SupportedClassId == SupportedAppClass.RustDesktop
+                && request.ReworkContext.Contains(";cause=desktop-observation-mismatch;", StringComparison.Ordinal))
+            {
+                prompt += "\nThe independent driver's retained screenshot and OCR failed the frozen observation at the reported scenario and zero-based step. "
+                    + "Inspect Cargo.toml and the actual compiled binary entry point first. A disconnected UI module, blank window, placeholder tests or console program are not delivery. "
+                    + "Trace the failing keyboard sequence from the frozen contract through the real executable's event handlers, domain operations, rendering and persistence. "
+                    + "Connect and exercise the implemented UI, not an unused alternative module. Repair in place, preserve the full contract, and add real behavior regressions for task creation, editing, filtering, and persistence. "
+                    + "Run locked Cargo tests, then report readiness only when all frozen scenarios are implemented in the actual launched GUI. Do not alter the driver or contract.";
+            }
+            if (document?.SupportedClassId == SupportedAppClass.RustDesktop
                 && request.ReworkContext.Contains(";cause=clean-exit-before-first-observation;", StringComparison.Ordinal))
             {
                 prompt += "\nThe independent process exited normally before any screen observation. That is a failed native launch, not successful delivery. "

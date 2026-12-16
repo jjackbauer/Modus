@@ -11,7 +11,31 @@ const provider={DEEPSEEK_API_KEY:process.env.DEEPSEEK_API_KEY,DEEPSEEK_BASE_URL:
 delete process.env.DEEPSEEK_API_KEY;
 delete process.env.DEEPSEEK_BASE_URL;
 
-function repairMissingCargoRequirements({headSha,evidenceDigest,evidence},frozenContractDigest){
+// The path originates in review detail; confine it to this trial's driver scratch
+// and independently verify the frame and OCR digests before permitting rework.
+function verifyNativeMismatch(match,scratch,contractDigest){
+  try{
+    const fs=require('node:fs');
+    const [,scenario,step,binary,frame,ocr,folder]=match;
+    const root=fs.realpathSync(scratch), absolute=fs.realpathSync(folder);
+    const relative=path.relative(root,absolute);
+    if(!/^factory-gui-[a-z0-9.]+$/i.test(relative) || fs.lstatSync(folder).isSymbolicLink())return false;
+    const read=(name,max)=>{
+      const file=path.join(absolute,name),stat=fs.lstatSync(file);
+      if(!stat.isFile()||stat.isSymbolicLink()||stat.size>max)throw new Error('invalid evidence');
+      return fs.readFileSync(file);
+    };
+    const identity=JSON.parse(read('identity.json',8192).toString('utf8'));
+    if(identity.contractDigest!==contractDigest||identity.sha256!==binary||identity.platform!=='Win32NT')return false;
+    const log=read('driver.log',65536).toString('utf8').trimEnd().split(/\r?\n/).at(-1);
+    if(log!=='RuntimeError: desktop-observation-mismatch')return false;
+    const hash=b=>createHash('sha256').update(b).digest('hex');
+    return hash(read(scenario+'-'+step+'.png',16777216))===frame &&
+      hash(read(scenario+'-'+step+'.txt',65536))===ocr;
+  }catch{return false;}
+}
+
+function repairMissingCargoRequirements({headSha,evidenceDigest,evidence},frozenContractDigest,plan,verifyObservation){
   if(!/^[0-9a-f]{40}$/.test(headSha) || !/^sha256:[0-9a-f]{64}$/.test(evidenceDigest) ||
      evidence.length!==4 || evidence.some(e=>e.reviewedSha!==headSha))return false;
   const [build,coverage,architecture,security]=evidence;
@@ -31,6 +55,22 @@ function repairMissingCargoRequirements({headSha,evidenceDigest,evidence},frozen
       evidence.every(e=>/^sha256:[0-9a-f]{64}$/.test(e.artifactDigest||'')) &&
       coverage.artifactDigest===sha(frozenContractDigest+'|'+coverage.detail+'|') &&
       evidenceDigest===sha('review-evidence|'+evidence.map((e,i)=>kinds[i]+':'+e.artifactDigest).join('|'));
+  }
+
+  const mismatch=coverage.detail.match(/^scenarios=desktop=fail;platform=Win32NT;failures=desktop:desktop-driver-failed:cause=desktop-observation-mismatch;scenario=(AC-[1-9][0-9]*);step=(0|[1-9][0-9]*);binary=sha256:([0-9a-f]{64});frame=sha256:([0-9a-f]{64});ocr=sha256:([0-9a-f]{64});evidence=(.+)$/);
+  if(mismatch && build.outcome==='passed' && architecture.outcome==='passed' && coverage.outcome==='failed'){
+    const sha=s=>'sha256:'+createHash('sha256').update(s).digest('hex');
+    const kinds=['Validation','RequirementCoverage','ArchitecturalConformance','Security'];
+    const scenario=plan?.desktop?.find(s=>s.id===mismatch[1]);
+    const index=Number(mismatch[2]), observed=s=>/^(?:see|absent):/.test(s||'');
+    return !!scenario && Number.isSafeInteger(index) && observed(scenario.steps[index]) && !observed(scenario.steps[index+1]) &&
+      /^sha256:[0-9a-f]{64}$/.test(frozenContractDigest||'') &&
+      coverage.subjectDigest===frozenContractDigest &&
+      /^cargo --release --locked --workspace;build=passed;regressions=passed;repository=(?:passed|not-applicable)$/.test(build.detail) &&
+      evidence.every(e=>/^sha256:[0-9a-f]{64}$/.test(e.artifactDigest||'')) &&
+      coverage.artifactDigest===sha(frozenContractDigest+'|'+coverage.detail+'|') &&
+      evidenceDigest===sha('review-evidence|'+evidence.map((e,i)=>kinds[i]+':'+e.artifactDigest).join('|')) &&
+      typeof verifyObservation==='function' && verifyObservation(mismatch)===true;
   }
   return build.outcome==='passed' &&
     coverage.outcome==='failed' && coverage.detail.endsWith(';failures=desktop:expected-one-native-binary') &&
@@ -261,7 +301,7 @@ function verifyDispatch(manifest) {
         assert.ok(rejected.reason && rejected.evidence.length);
         assert.ok(rejected.evidence.every(check=>check.reviewedSha===rejected.headSha));
         for(const check of rejected.evidence)console.log('Review result',check.kind,check.outcome,check.detail?.slice(0,320));
-        if(visible[1]==='NeedsRework' && repairMissingCargoRequirements(rejected,sha(contract)) && Date.now()<deadline){
+        if(visible[1]==='NeedsRework' && repairMissingCargoRequirements(rejected,sha(contract),plan,match=>verifyNativeMismatch(match,scratch,sha(contract))) && Date.now()<deadline){
           assert.ok(!seenFailures.has(rejected.evidenceDigest));
           seenFailures.add(rejected.evidenceDigest);
           reviewedRepairDigest=rejected.evidenceDigest;

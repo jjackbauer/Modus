@@ -410,7 +410,7 @@ assert.equal(accepts(mixedGreenInspectionStop),false);
  assert.equal(repairReview(observed,frozen,plan),false);
  const classified=structuredClone(observed);
  const coverage=classified.evidence[1];
- coverage.detail=coverage.detail.replace(';evidence=',';cause=desktop-observation-mismatch;scenario=AC-2;step=9;binary=sha256:9b1eafdc547dd2b6bfaa3e54292fb8f2558c7eb0ccc09eed93b0c029b8e0076b;frame=sha256:d72b7093a9dd80135c1b9073ee78603002789bb62135e363458df10c8c1d674f;ocr=sha256:16122dcfc2e7d50b11db0e70f328578b970230b1b69acb187688ea3bee5599b7;evidence=');
+ coverage.detail=coverage.detail.replace('desktop-driver-failed:evidence=','desktop-driver-failed:cause=desktop-observation-mismatch;scenario=AC-2;step=9;binary=sha256:9b1eafdc547dd2b6bfaa3e54292fb8f2558c7eb0ccc09eed93b0c029b8e0076b;frame=sha256:d72b7093a9dd80135c1b9073ee78603002789bb62135e363458df10c8c1d674f;ocr=sha256:16122dcfc2e7d50b11db0e70f328578b970230b1b69acb187688ea3bee5599b7;evidence=');
  const rehash=x=>{x.evidence[1].artifactDigest=sha(frozen+'|'+x.evidence[1].detail+'|');x.evidenceDigest=aggregate(x.evidence);};
  rehash(classified);
  const exactEvidence=m=>m[1]==='AC-2'&&m[2]==='9'&&m[3]==='9b1eafdc547dd2b6bfaa3e54292fb8f2558c7eb0ccc09eed93b0c029b8e0076b'&&m[4]==='d72b7093a9dd80135c1b9073ee78603002789bb62135e363458df10c8c1d674f'&&m[5]==='16122dcfc2e7d50b11db0e70f328578b970230b1b69acb187688ea3bee5599b7';
@@ -429,4 +429,25 @@ assert.equal(accepts(mixedGreenInspectionStop),false);
  const altered=structuredClone(classified);altered.evidenceDigest=sha('tampered');
  assert.equal(repairReview(altered,frozen,plan,exactEvidence),false);
  console.log('Native mismatch rework requires exact revision, contract, step, review digests and retained evidence');
+}
+
+{
+ const fs=require('node:fs'), p=require('node:path'), crypto=require('node:crypto');
+ const start=source.indexOf('function verifyNativeMismatch(');
+ const end=source.indexOf('function repairMissingCargoRequirements(',start);
+ const verify=new Function('require','path','createHash',source.slice(start,end)+';return verifyNativeMismatch;')(require,p,crypto.createHash);
+ const root=fs.mkdtempSync(p.join(require('node:os').tmpdir(),'native-repair-test-'));
+ try{
+  const folder=p.join(root,'factory-gui-fixture.1');fs.mkdirSync(folder);
+  const contract='sha256:'+'a'.repeat(64),binary='b'.repeat(64),frame=Buffer.from('frame'),ocr=Buffer.from('tasks');
+  const hash=b=>crypto.createHash('sha256').update(b).digest('hex');
+  fs.writeFileSync(p.join(folder,'identity.json'),JSON.stringify({contractDigest:contract,sha256:binary,platform:'Win32NT'}));
+  fs.writeFileSync(p.join(folder,'driver.log'),'Traceback\nRuntimeError: desktop-observation-mismatch\r\n');
+  fs.writeFileSync(p.join(folder,'AC-2-9.png'),frame);fs.writeFileSync(p.join(folder,'AC-2-9.txt'),ocr);
+  const match=['','AC-2','9',binary,hash(frame),hash(ocr),folder];
+  assert.equal(verify(match,root,contract),true);
+  assert.equal(verify(match,root,'sha256:'+'c'.repeat(64)),false);
+  assert.equal(verify(match,folder,contract),false);
+  fs.writeFileSync(p.join(folder,'AC-2-9.png'),'changed');assert.equal(verify(match,root,contract),false);
+ }finally{fs.rmSync(root,{recursive:true,force:true});}
 }

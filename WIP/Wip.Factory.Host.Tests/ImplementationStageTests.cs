@@ -226,6 +226,61 @@ public sealed class ImplementationStageTests
         }
     }
 
+    // Trial 49770563314 retained matching AC-1 and AC-2 frame bytes, with the
+    // latter OCR missing "orchard" after the real create-task sequence.
+    [Theory]
+    [InlineData("exact")]
+    [InlineData("wrong-contract")]
+    [InlineData("wrong-binary")]
+    [InlineData("wrong-log")]
+    [InlineData("missing-first-frame")]
+    [InlineData("later-frame")]
+    [InlineData("matching-ocr")]
+    public async Task DesktopContract_GivenCandidateExits_RecognizesExactVisualCounterexample(string variant)
+    {
+        var directory = Directory.CreateTempSubdirectory("factory-desktop-observation-");
+        try
+        {
+            var contract = new AcceptanceContract(1, "rust-desktop", [])
+            {
+                Desktop = [
+                    new DesktopScenario("AC-1", ["see:Tasks"]),
+                    new DesktopScenario("AC-2", ["key:ctrl+n", "type:orchard", "key:enter", "see:orchard"])]
+            };
+            var binaryHash = new string('a', 64);
+            await File.WriteAllTextAsync(Path.Combine(directory.FullName, "identity.json"), JsonSerializer.Serialize(new
+            {
+                sha256 = variant == "wrong-binary" ? new string('b', 64) : binaryHash,
+                contractDigest = variant == "wrong-contract" ? "sha256:" + new string('c', 64) : contract.Digest,
+            }));
+            await File.WriteAllTextAsync(Path.Combine(directory.FullName, "driver.log"),
+                variant == "wrong-log" ? "RuntimeError: candidate-window-not-focused" : "RuntimeError: desktop-observation-mismatch");
+            byte[] frame = [137, 80, 78, 71, 13, 10, 26, 10, 1];
+            var ocr = variant == "matching-ocr" ? "tasks orchard" : "a tasks bc bi";
+            if (variant != "missing-first-frame")
+            {
+                await File.WriteAllBytesAsync(Path.Combine(directory.FullName, "AC-1-0.png"), frame);
+                await File.WriteAllTextAsync(Path.Combine(directory.FullName, "AC-1-0.txt"), "a tasks bc bi");
+            }
+            await File.WriteAllBytesAsync(Path.Combine(directory.FullName, "AC-2-3.png"), frame);
+            await File.WriteAllTextAsync(Path.Combine(directory.FullName, "AC-2-3.txt"), ocr);
+            if (variant == "later-frame")
+            {
+                await File.WriteAllBytesAsync(Path.Combine(directory.FullName, "AC-9-3.png"), frame);
+                await File.WriteAllTextAsync(Path.Combine(directory.FullName, "AC-9-3.txt"), ocr);
+            }
+            var detail = DesktopContractRunner.DriverFailure(directory.FullName, contract, binaryHash);
+            static string Sha(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+            Assert.Equal(variant == "exact"
+                ? $"desktop-driver-failed:cause=desktop-observation-mismatch;scenario=AC-2;step=3;binary=sha256:{binaryHash};frame=sha256:{Sha(frame)};ocr=sha256:{Sha(Encoding.UTF8.GetBytes(ocr))};evidence={directory.FullName}"
+                : "desktop-driver-failed:evidence=" + directory.FullName, detail);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
     [Fact]
     public async Task DesktopContract_GivenWgpuAdapterIsMissing_ClassifiesRevisionBoundFailureEvidence()
     {

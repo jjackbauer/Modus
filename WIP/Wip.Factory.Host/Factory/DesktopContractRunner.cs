@@ -7,14 +7,15 @@ namespace Wip.Factory.Host.Factory;
 /// <summary>Run only the installed operator driver, outside the product tree, on a dedicated desktop.</summary>
 internal static class DesktopContractRunner
 {
-    internal static string DriverFailure(string evidence)
+    internal static string DriverFailure(string evidence, AcceptanceContract? contract = null, string? binaryHash = null)
     {
         try
         {
             var record = Directory.EnumerateFiles(evidence, "candidate-exit-*.json")
                 .OrderByDescending(File.GetLastWriteTimeUtc)
                 .FirstOrDefault();
-            if (record is null) return "desktop-driver-failed:evidence=" + evidence;
+            if (record is null)
+                return ObservationMismatch(evidence, contract, binaryHash) ?? "desktop-driver-failed:evidence=" + evidence;
             using var document = JsonDocument.Parse(File.ReadAllText(record));
             var root = document.RootElement;
             var code = root.GetProperty("exitCode").GetInt32();
@@ -54,6 +55,66 @@ internal static class DesktopContractRunner
         {
             return "desktop-driver-failed:evidence=" + evidence;
         }
+    }
+
+    // Derive a bounded counterexample only from the installed driver's failed OCR
+    // observation, the exact frozen ordered plan, and retained frame/text pairs.
+    // Never use candidate stdout/stderr to classify a visual mismatch.
+    private static string? ObservationMismatch(string evidence, AcceptanceContract? contract, string? binaryHash)
+    {
+        if (contract is null || contract.Desktop is not { Count: > 0 } plan || binaryHash is null ||
+            plan.Where((scenario, index) => !scenario.Valid(index)).Any())
+            return null;
+        var log = Path.Combine(evidence, "driver.log");
+        if (!File.Exists(log) || File.ReadLines(log).LastOrDefault(static line => !string.IsNullOrWhiteSpace(line))
+            != "RuntimeError: desktop-observation-mismatch")
+            return null;
+        using var identity = JsonDocument.Parse(File.ReadAllText(Path.Combine(evidence, "identity.json")));
+        if (identity.RootElement.GetProperty("contractDigest").GetString() != contract.Digest ||
+            identity.RootElement.GetProperty("sha256").GetString() != binaryHash ||
+            !System.Text.RegularExpressions.Regex.IsMatch(binaryHash, @"\A[0-9a-f]{64}\z"))
+            return null;
+
+        var pngs = Directory.GetFiles(evidence, "AC-*.png").Select(Path.GetFileName).ToHashSet(StringComparer.Ordinal);
+        var texts = Directory.GetFiles(evidence, "AC-*.txt").Select(Path.GetFileName).ToHashSet(StringComparer.Ordinal);
+        if (pngs.Count == 0 || pngs.Count != texts.Count) return null;
+        foreach (var scenario in plan)
+        {
+            var checks = new List<string>();
+            for (int i = 0; i < scenario.Steps.Count; i++)
+            {
+                static bool Observed(string step) => step.StartsWith("see:", StringComparison.Ordinal)
+                    || step.StartsWith("absent:", StringComparison.Ordinal);
+                var step = scenario.Steps[i];
+                if (!Observed(step)) continue;
+                checks.Add(step);
+                if (i + 1 < scenario.Steps.Count && Observed(scenario.Steps[i + 1])) continue;
+                var prefix = $"{scenario.Id}-{i}";
+                if (!pngs.Remove(prefix + ".png") || !texts.Remove(prefix + ".txt")) return null;
+                var frame = new FileInfo(Path.Combine(evidence, prefix + ".png"));
+                var ocr = new FileInfo(Path.Combine(evidence, prefix + ".txt"));
+                if (frame.Length is < 8 or > 16_777_216 || ocr.Length > 65_536 ||
+                    frame.Attributes.HasFlag(FileAttributes.ReparsePoint) || ocr.Attributes.HasFlag(FileAttributes.ReparsePoint))
+                    return null;
+                var frameBytes = File.ReadAllBytes(frame.FullName);
+                var ocrBytes = File.ReadAllBytes(ocr.FullName);
+                if (!frameBytes.AsSpan(0, 8).SequenceEqual(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }))
+                    return null;
+                var observedText = System.Text.Encoding.UTF8.GetString(ocrBytes);
+                var matches = observedText.Length > 0 && checks.All(check =>
+                    observedText.Contains(check[(check.IndexOf(':') + 1)..], StringComparison.OrdinalIgnoreCase)
+                    == check.StartsWith("see:", StringComparison.Ordinal));
+                checks.Clear();
+                if (matches) continue;
+                // The driver stops on its first mismatch. A later capture or an
+                // unmatched prefix is inconsistent evidence, and cannot grant rework.
+                if (pngs.Count != 0 || texts.Count != 0) return null;
+                static string Sha(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+                return $"desktop-driver-failed:cause=desktop-observation-mismatch;scenario={scenario.Id};step={i};" +
+                    $"binary=sha256:{binaryHash};frame=sha256:{Sha(frameBytes)};ocr=sha256:{Sha(ocrBytes)};evidence={evidence}";
+            }
+        }
+        return null;
     }
 
     internal static async Task<ContractRunResult> RunAsync(
@@ -105,7 +166,7 @@ internal static class DesktopContractRunner
             await File.WriteAllTextAsync(Path.Combine(evidence, "driver.log"), detail, cancellationToken).ConfigureAwait(false);
             var lines = (await stdout.ConfigureAwait(false)).Split('\n', StringSplitOptions.RemoveEmptyEntries);
             if (process.ExitCode != 0 || lines.Length != plan.Count)
-                return Refuse(DriverFailure(evidence));
+                return Refuse(DriverFailure(evidence, contract, hash));
 
             var results = new List<ScenarioResult>();
             foreach (var scenario in plan)
