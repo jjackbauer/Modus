@@ -161,7 +161,7 @@ assert.equal(accepts(mixedRuntimeRepair, reviewedDigest), false);
 const reviewStart = source.indexOf('function repairMissingCargoRequirements(');
 const reviewEnd = source.indexOf('function verifyDispatch(', reviewStart);
 assert.ok(reviewStart >= 0 && reviewEnd > reviewStart, 'review repair decision not found');
-const repairReview = new Function(source.slice(reviewStart, reviewEnd) + ';return repairMissingCargoRequirements;')();
+const repairReview = new Function('createHash', source.slice(reviewStart, reviewEnd) + ';return repairMissingCargoRequirements;')(require('node:crypto').createHash);
 const headSha = 'af01e952574472397d1a38221ce4bcb57c0ac178';
 const review = {
   headSha,
@@ -264,3 +264,72 @@ p=>p.evidence.splice(2,1),
 console.log('review proof negative checks pass');
 
 }
+
+ // Actual trial 49696841856 rejected the exit-0 candidate before retaining a desktop frame.
+ // Only the new host-classified evidence may authorize a bounded review repair, not an unclassified exit code.
+ {
+ const {createHash}=require('node:crypto');
+ const sha=s=>'sha256:'+createHash('sha256').update(s).digest('hex');
+ const kinds=['Validation','RequirementCoverage','ArchitecturalConformance','Security'];
+ const aggregate=e=>sha('review-evidence|'+e.map((check,i)=>kinds[i]+':'+check.artifactDigest).join('|'));
+ const observed={
+  "headSha": "ebd1e52dfc6325c2d9e275338ce82aa2503e1fd6",
+  "evidenceDigest": "sha256:483a2c2c56b3b3a1b7eebca041b9b6e28f0d3679f1b96845edd24898b9a5b088",
+  "evidence": [
+    {
+      "kind": 1,
+      "outcome": "passed",
+      "reviewedSha": "ebd1e52dfc6325c2d9e275338ce82aa2503e1fd6",
+      "artifactDigest": "sha256:05211d2109c94fb9502203827dec3b725a8bd11ff6a068bddca0a5ff361c0d78",
+      "subjectDigest": "sha256:0183c44dd6f8931cdb8a6580df65c5fab5e9eb3f462f65d4450a697b1b0730f6",
+      "detail": "cargo --release --locked --workspace;build=passed;regressions=passed;repository=not-applicable"
+    },
+    {
+      "kind": 2,
+      "outcome": "failed",
+      "reviewedSha": "ebd1e52dfc6325c2d9e275338ce82aa2503e1fd6",
+      "artifactDigest": "sha256:971dea962905f224c02e9d01494ed821705195f3236759bb6d6f8b063bd794d1",
+      "subjectDigest": "sha256:f71d6f6475d85bf1627a4edf157649cf7365ed4f099f76a237fb8b031a576904",
+      "detail": "scenarios=desktop=fail;platform=Win32NT;failures=desktop:desktop-driver-failed:candidate-exit=0;stderr=sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855;evidence=C:\\runner\\factory-gui"
+    },
+    {
+      "kind": 3,
+      "outcome": "passed",
+      "reviewedSha": "ebd1e52dfc6325c2d9e275338ce82aa2503e1fd6",
+      "artifactDigest": "sha256:8c794830954cb3f51d95877fa5ad90973f9810981b2ec535a870be73ef5c45dc",
+      "subjectDigest": "sha256:fed00efff58c94ace65a4b37edf793e59ff1cb398b5f5deb0385d982efc56d9e",
+      "detail": "no-reparse-escape=pass;cargo-metadata=pass;single-repository=pass;project-inside-worktree=pass;cargo-binary-count=pass"
+    },
+    {
+      "kind": 4,
+      "outcome": "passed",
+      "reviewedSha": "ebd1e52dfc6325c2d9e275338ce82aa2503e1fd6",
+      "artifactDigest": "sha256:045d5ba002148c8e820b07975db437504778a4dece7688329e11348a1149e1ba",
+      "subjectDigest": "sha256:eb03778db6da68a7dea28deb7ab4cc13d29c731fd612a98313c4c0a37a5e20f3",
+      "detail": "no-reparse-escape=pass;no-executable-payload=pass;no-secret-material=pass;pinned-tool-surface=pass;closed-dotnet-subcommands=pass;closed-cargo-subcommands=pass;child-output-redaction=pass"
+    }
+  ]
+};
+ const frozen=observed.evidence[1].subjectDigest;
+ assert.equal(aggregate(observed.evidence),observed.evidenceDigest);
+ assert.equal(repairReview(observed,frozen),false);
+ const cleanExit=structuredClone(observed);
+ const coverage=cleanExit.evidence[1];
+ coverage.detail=coverage.detail.replace(';evidence=',';cause=clean-exit-before-first-observation;evidence=');
+ coverage.artifactDigest=sha(frozen+'|'+coverage.detail+'|');
+ cleanExit.evidenceDigest=aggregate(cleanExit.evidence);
+ assert.equal(repairReview(cleanExit,frozen),true,'First unobserved clean exit must permit a real bounded rework');
+ for (const mutate of [
+   x=>x.evidence[3].outcome='failed',
+   x=>x.evidence[1].reviewedSha='f'.repeat(40),
+   x=>x.evidence[1].subjectDigest=sha('other contract'),
+   x=>x.evidenceDigest=sha('other review evidence'),
+   x=>x.evidence[1].detail=x.evidence[1].detail.replace('candidate-exit=0','candidate-exit=1'),
+   x=>x.evidence[1].detail=x.evidence[1].detail.replace('clean-exit-before-first-observation','unknown'),
+ ]) {
+   const changed=structuredClone(cleanExit); mutate(changed);
+   assert.equal(repairReview(changed,frozen),false);
+ }
+ assert.equal(repairReview(cleanExit,sha('wrong frozen contract')),false);
+ console.log('Clean exit repair requires exact host classification, revision, contract and review evidence');
+ }

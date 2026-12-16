@@ -168,6 +168,38 @@ public sealed class ImplementationStageTests
         }
     }
 
+    // Trial 49696841856: Cargo, architecture, and security passed, but the initial process
+    // exited zero with no stderr before the driver could retain any desktop observation.
+    [Theory]
+    [InlineData("initial-clean-exit")]
+    [InlineData("after-frame")]
+    [InlineData("missing-driver-exit")]
+    [InlineData("later-launch")]
+    public async Task DesktopContract_GivenCandidateExits_RecognizesOnlyFirstUnobservedCleanExit(string variant)
+    {
+        var directory = Directory.CreateTempSubdirectory("factory-desktop-clean-exit-");
+        try
+        {
+            var suffix = variant == "later-launch" ? "1" : "0";
+            var stderr = Array.Empty<byte>();
+            var digest = Convert.ToHexString(SHA256.HashData(stderr)).ToLowerInvariant();
+            await File.WriteAllBytesAsync(Path.Combine(directory.FullName, "candidate-stderr-" + suffix + ".log"), stderr);
+            await File.WriteAllTextAsync(Path.Combine(directory.FullName, "candidate-exit-" + suffix + ".json"),
+                JsonSerializer.Serialize(new { exitCode = 0, stderrSha256 = digest }));
+            await File.WriteAllTextAsync(Path.Combine(directory.FullName, "driver.log"), variant == "missing-driver-exit"
+                ? "unrelated failure\n" : $"RuntimeError: desktop-process-exited:0:stderr-sha256={digest}\r\n");
+            if (variant == "after-frame")
+                await File.WriteAllBytesAsync(Path.Combine(directory.FullName, "AC-1-0.png"), [1]);
+            var detail = DesktopContractRunner.DriverFailure(directory.FullName);
+            var cause = variant == "initial-clean-exit" ? ";cause=clean-exit-before-first-observation" : "";
+            Assert.Equal($"desktop-driver-failed:candidate-exit=0;stderr=sha256:{digest}{cause};evidence={directory.FullName}", detail);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
     [Fact]
     public async Task DesktopContract_GivenWgpuAdapterIsMissing_ClassifiesRevisionBoundFailureEvidence()
     {
