@@ -1,3 +1,5 @@
+using Microsoft.Extensions.DependencyInjection;
+using Wip.Builder;
 using Wip.Abstractions.Capabilities;
 using Wip.Abstractions.Identifiers;
 using Wip.Factory.Agents.Core.Tools;
@@ -143,6 +145,48 @@ public sealed class ToolGatewayTests
         Assert.Equal("sample.cs:1: needle", Assert.Single(other.Matches));
         var listed = await new ListFilesTool().ExecuteAsync(new ListFilesRequest("."), context, default);
         Assert.DoesNotContain("target/generated.rs", listed.Entries);
+    }
+
+    [Fact]
+    public async Task ToolGateway_GivenCargoWorkspace_KeepsLargeCompilerFailureAsValidBoundedJson()
+    {
+        var (root, context) = Worktree();
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(root, "Cargo.toml"),
+                "[package]\nname = \"compiler-observation\"\nversion = \"0.1.0\"\nedition = \"2021\"\n");
+            Directory.CreateDirectory(Path.Combine(root, "src"));
+            await File.WriteAllTextAsync(Path.Combine(root, "src", "main.rs"), "fn main() {\n" +
+                string.Join("\n", Enumerable.Range(0, 180).Select(i => $"missing_symbol_{i:D3}_with_long_name();")) + "\n}\n");
+
+            var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
+            var builder = new Wip.Builder.WipBuilder(services);
+            var id = new CapabilityId("factory.tool.run-command");
+            builder.AddTool<RunCommandTool, RunCommandRequest, RunCommandResult>(id, "bounded Cargo",
+                new CapabilityVersion("1.0.0"));
+            services.AddTransient<RunCommandTool>(_ => RunCommandTool.ForCargo());
+            await using var provider = services.BuildServiceProvider();
+            var invoker = new Wip.Runtime.Runtime.RuntimeToolInvoker(provider, builder.CapabilityDescriptors);
+            var result = await invoker.InvokeAsync(new Wip.Abstractions.Chat.ToolCall("compile", id.Value,
+                System.Text.Json.JsonSerializer.SerializeToElement(new { subcommand = "test", arguments = Array.Empty<string>() })),
+                context, CancellationToken.None);
+
+            Assert.False(result.IsError, result.Content);
+            using var observation = System.Text.Json.JsonDocument.Parse(result.Content);
+            var data = observation.RootElement;
+            Assert.Equal(101, data.GetProperty("exitCode").GetInt32());
+            Assert.True(data.GetProperty("isolationApplied").GetBoolean());
+            Assert.False(data.GetProperty("terminatedByWallTime").GetBoolean());
+            Assert.Contains("E0425", data.GetProperty("standardError").GetString()!, StringComparison.Ordinal);
+            Assert.Contains("missing_symbol_000", data.GetProperty("standardError").GetString()!, StringComparison.Ordinal);
+            Assert.InRange(result.Content.Length, 1, 8000);
+        }
+        finally
+        {
+            foreach (var file in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
+                File.SetAttributes(file, File.GetAttributes(file) & ~FileAttributes.ReadOnly);
+            Directory.Delete(root, recursive: true);
+        }
     }
 
     [Fact]
