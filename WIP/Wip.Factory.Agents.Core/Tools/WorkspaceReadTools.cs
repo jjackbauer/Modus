@@ -145,6 +145,9 @@ public sealed record ReadFileRequest(string Path, int MaxCharacters = 20000, int
 
 public sealed record ReadFileResult(string Path, string Content, bool Truncated, int TotalCharacters)
 {
+    /// <summary>A confined path can be absent; that is an observation, not an empty existing file or an edit authorization.</summary>
+    public bool Exists { get; init; } = true;
+
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? RangeSha256 { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
@@ -161,9 +164,23 @@ public sealed class ReadFileTool : ITool<ReadFileRequest, ReadFileResult>
         ArgumentNullException.ThrowIfNull(request);
 
         var absolute = WorkspacePaths.Resolve(context.WorktreePath!, request.Path);
-        var text = await File.ReadAllTextAsync(absolute, cancellationToken).ConfigureAwait(false);
-        var limit = Math.Clamp(request.MaxCharacters, 1, 200_000);
         ArgumentOutOfRangeException.ThrowIfLessThan(request.StartLine, 1);
+        string text;
+        try
+        {
+            text = await File.ReadAllTextAsync(absolute, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is FileNotFoundException or DirectoryNotFoundException)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            // Path confinement and reparse checks already ran. No file was read, created,
+            // or authorized for editing; permission/path/IO failures still remain errors.
+            return new ReadFileResult(WorkspacePaths.Relative(context.WorktreePath!, absolute), "", false, 0)
+            {
+                Exists = false
+            };
+        }
+        var limit = Math.Clamp(request.MaxCharacters, 1, 200_000);
         // Reading is an observation, not an edit. Return the available complete prefix
         // near EOF or within the character budget. Only a whole-line range gets an edit token;
         // a partial first line or empty read is ordinary diagnostic output, not a tool failure.

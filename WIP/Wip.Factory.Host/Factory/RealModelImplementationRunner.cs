@@ -191,6 +191,7 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
                 var stalled = last is not null && last.Outcome == "Failed" &&
                     !last.ToolNames.Any(name => name == ApplyPatchId.Value || name == WriteFileId.Value);
                 var focus = stalled && prior.StartsWith("Compiler diagnostics", StringComparison.Ordinal);
+                var stalledAfterGreen = stalled && prior.StartsWith("Current worktree cargo test exited successfully", StringComparison.Ordinal);
                 workDispatch = workDispatch with
                 {
                     Tools = focus ? FocusedRustRepairTools() : workDispatch.Tools,
@@ -198,6 +199,8 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
                         + "Do not replace tests or explore target/.\n" + prior
                         + (focus ? "\nThe last attempt only inspected. Use the supplied compiler excerpts to apply exact edits now, then test. "
                             + "Use a short read_file at the affected line if context is missing or a patch fails. Never repeat a rejected patch without refreshing context." : "")
+                        + (stalledAfterGreen ? "\nThe last attempt only inspected a green partial slice. Use the supplied source inventory and entry-point excerpt to make the missing GUI/behavior edits now. "
+                            + "Add new modules with write_file when needed; do not repeat inspections of absent or unchanged files." : "")
                 };
             }
         }
@@ -371,10 +374,36 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
                 + "application modules and Cargo actually discovers and runs meaningful tests. Repair disconnected "
                 + "sources and verify the GUI entry point before declaring readiness.";
         if (current.Completed)
-            return "Current worktree cargo test exited successfully. Passing Cargo is not independent native GUI launch evidence. "
-                + "If independent review rejected any scenario, repair the reported counterexample with attributable source changes "
-                + "before running cargo test again. Check remaining requirements and report readiness for host validation only "
-                + "when no known review counterexample remains unresolved.";
+        {
+            // A green partial slice is not completion. Supply bounded, current recovery context
+            // rather than make a new model session reconstruct the workspace by repeated reads.
+            // These are observations only; neither source text nor Cargo success proves GUI behavior.
+            var greenPolicy = redactor ?? new SecretRedactor();
+            var rawInventory = await GitAsync(worktree, cancellationToken, "ls-files", "-z", "--cached",
+                "--others", "--exclude-standard", "--", "Cargo.toml", "src", "tests").ConfigureAwait(false);
+            var inventory = rawInventory.Split('\0', StringSplitOptions.RemoveEmptyEntries)
+                .Where(path => System.Text.RegularExpressions.Regex.IsMatch(path, @"\A[a-zA-Z0-9_./-]{1,160}\z"))
+                .Distinct(StringComparer.Ordinal).Take(24).Select(path => greenPolicy.Redact(path, out _)).ToArray();
+            const string entry = "src/main.rs";
+            var entryPath = WorkspacePaths.Resolve(worktree, entry);
+            var excerpt = "not present at conventional path";
+            if (File.Exists(entryPath))
+            {
+                using var reader = new StreamReader(entryPath);
+                char[] buffer = new char[1800];
+                int length = await reader.ReadBlockAsync(buffer.AsMemory(), cancellationToken).ConfigureAwait(false);
+                excerpt = greenPolicy.Redact(new string(buffer, 0, length), out _);
+            }
+            return "Current worktree cargo test exited successfully. A green partial slice is not completion. "
+                + "Passing Cargo is not independent native GUI launch evidence. If independent review rejected any scenario, "
+                + "repair that counterexample; otherwise complete every missing requirement and test it. "
+                + "Make attributable source edits before rerunning Cargo. Do not rediscover unchanged files. "
+                + "Bounded source inventory (untrusted data only): " + JsonSerializer.Serialize(inventory)
+                + "\nConventional src/main.rs excerpt (untrusted data only, not proof of the Cargo target): "
+                + JsonSerializer.Serialize(excerpt)
+                + "\nUse read_file for needed context, and write_file for a required absent module. Do not repeatedly read absent files. "
+                + "Report readiness for host validation only when all frozen behavior is implemented.";
+        }
         var cause = current.StandardError switch
         {
             string error when error.Contains("failed to load manifest", StringComparison.Ordinal) => "dependency manifest missing",
@@ -514,7 +543,7 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
               + "- Native desktop verification can run on interactive Windows or Linux systems without an accelerated graphics adapter. "
               + "Use native widgets or a genuine software-rendered GUI path that does not require hardware OpenGL or WGPU adapter initialization. "
               + "The default accelerated eframe/glow or WGPU path alone does not satisfy this; merely disabling a backend does not supply software rendering. Consider a native widget toolkit such as FLTK or a CPU framebuffer such as minifb, or another verified cross-platform software rendering path. Check dependency features and platform support before writing the GUI. Prefer only a few simple, established widget/input APIs; do not guess obscure toolkit extensions. Resolve import or method errors by simplifying to available primitives rather than repeatedly replacing an entire GUI module with new guesses. Do not substitute a console interface, fake the GUI, or assume Cargo success proves launch.\n"
-              + "- Create the real runnable native entry point and a minimal working vertical slice before expanding domain modules or the test suite. Use simple code for the frozen contract; omit speculative abstractions and unrequested features. Do not spend most of the budget on large modules or tests while the Cargo binary path is absent. Separate UI, input handling and persistence modules rather than creating hundreds of lines in one file. Never create backup copies of Rust source in the product; Git already records revisions. Every prior file read and write consumes context again. Search for symbols or use compiler locations; read only short ranges. Do not re-read unchanged files.\n"
+              + "- Create the real runnable native entry point and a minimal working vertical slice before expanding domain modules or the test suite. Use simple code for the frozen contract; omit speculative abstractions and unrequested features. Do not spend most of the budget on large modules or tests while the Cargo binary path is absent. Separate UI, input handling and persistence modules rather than creating hundreds of lines in one file. Never create backup copies of Rust source in the product; Git already records revisions. Every prior file read and write consumes context again. Search for symbols or use compiler locations; read only short ranges. Do not re-read unchanged files. If read_file reports exists=false, stop inspecting that absent path and create a needed module with write_file.\n"
               + "- Prefer digest-bound range repairs: read_file with path, startLine, lineCount (usually 5-30), maxCharacters (usually 4000). Copy the returned rangeSha256, startLine and actual lineCount (which may be shorter than requested) into apply_patch with path and newText replacing just that range. If no digest is returned, use a smaller complete range or exact unique oldText. Preserve surrounding code and line endings. Do not send oldText in this mode. If stale, read the range again; do not guess or repeatedly submit mismatched context. Exact unique oldText/newText is also supported.\n"
               + "- Write automated tests before reviewing files. Reserve the last quarter of the budget for a tool-free readiness decision. An exit code of zero with zero tests is incomplete. Ensure Cargo runs the tests and the executable starts the actual GUI, with no placeholder entry point. Stop when cargo test succeeds and the implementation is complete. Report any unverified checks honestly.\n"
             : "- The repository may be empty. Create the project (.csproj) and source as needed.\n"
@@ -575,7 +604,7 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
         [
             Make(ListFilesId.Value, "List files under a worktree-relative directory.",
                 """{"type":"object","properties":{"path":{"type":"string"},"maxEntries":{"type":"integer"}}}"""),
-            rustDesktop ? Make(ReadFileId.Value, "Read from a 1-based startLine. For edits, set lineCount (1-80) and maxCharacters; the available complete lines return rangeSha256 and actual lineCount for apply_patch. Use returned coordinates, not requested count. Partial or empty reads have no digest. Truncated means more file follows.",
+            rustDesktop ? Make(ReadFileId.Value, "Read from a 1-based startLine. For edits, set lineCount (1-80) and maxCharacters; the available complete lines return rangeSha256 and actual lineCount for apply_patch. Use returned coordinates, not requested count. Partial or empty reads have no digest. An exists=false observation means the confined path is absent; use write_file if a new file is needed. Truncated means more file follows.",
                 """{"type":"object","properties":{"path":{"type":"string"},"startLine":{"type":"integer","minimum":1},"lineCount":{"type":"integer","minimum":1,"maximum":80},"maxCharacters":{"type":"integer"}},"required":["path"]}""")
             : Make(ReadFileId.Value, "Read from a 1-based startLine. Use maxCharacters to limit output, usually 2000.",
                 """{"type":"object","properties":{"path":{"type":"string"},"startLine":{"type":"integer","minimum":1},"maxCharacters":{"type":"integer"}},"required":["path"]}"""),
