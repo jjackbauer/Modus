@@ -190,6 +190,59 @@ public sealed class ToolGatewayTests
     }
 
     [Fact]
+    public async Task ToolGateway_GivenCargoWorkspace_LargeReadRangeSurvivesRuntimeWireBoundWithExactEditToken()
+    {
+        // The real runtime truncates oversized serialized observations. A long UTF-8 source
+        // range must be reduced on whole-line boundaries before serialization, not cut mid-JSON.
+        var (root, context) = Worktree();
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(root, "Cargo.toml"), "[package]");
+            Directory.CreateDirectory(Path.Combine(root, "src"));
+            const string relative = "src/app.rs";
+            var path = Path.Combine(root, "src", "app.rs");
+            var source = string.Concat(Enumerable.Range(0, 80).Select(i =>
+                "// " + i.ToString("D2") + " " + new string('\u00e9', 96) + " \"quote\"\r\n"));
+            await File.WriteAllTextAsync(path, source);
+            var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
+            var builder = new global::Wip.Builder.WipBuilder(services);
+            var id = new CapabilityId("factory.tool.read-file");
+            builder.AddTool<ReadFileTool, ReadFileRequest, ReadFileResult>(id, "bounded source", new CapabilityVersion("1.0.0"));
+            await using var provider = services.BuildServiceProvider();
+            var invoker = new global::Wip.Runtime.Runtime.RuntimeToolInvoker(provider, builder.CapabilityDescriptors);
+            var result = await invoker.InvokeAsync(new global::Wip.Abstractions.Chat.ToolCall("range", id.Value,
+                System.Text.Json.JsonSerializer.SerializeToElement(new { path = relative, startLine = 1, lineCount = 80, maxCharacters = 16000 })),
+                context, default);
+            Assert.False(result.IsError, result.Content);
+            using var document = System.Text.Json.JsonDocument.Parse(result.Content);
+            var observation = document.RootElement;
+            Assert.InRange(result.Content.Length, 1, 8000);
+            Assert.True(observation.GetProperty("truncated").GetBoolean());
+            int lines = observation.GetProperty("lineCount").GetInt32();
+            Assert.InRange(lines, 1, 79);
+            Assert.Equal(1, observation.GetProperty("startLine").GetInt32());
+            var exact = observation.GetProperty("content").GetString()!;
+            Assert.Equal(string.Concat(source.Split('\n').Take(lines).Select(line => line + "\n")), exact);
+            var digest = observation.GetProperty("rangeSha256").GetString()!;
+            Assert.Matches("^sha256:[0-9a-f]{64}$", digest);
+            await new ApplyPatchTool().ExecuteAsync(new PatchHunkRequest(relative, null)
+            { StartLine = 1, LineCount = lines, RangeSha256 = digest, NewText = "// repaired\r\n" }, context, default);
+            Assert.Equal("// repaired\r\n" + source[exact.Length..], await File.ReadAllTextAsync(path));
+
+            // Even a non-range observation must remain parseable without an edit authorization.
+            var fragment = await invoker.InvokeAsync(new global::Wip.Abstractions.Chat.ToolCall("fragment", id.Value,
+                System.Text.Json.JsonSerializer.SerializeToElement(new { path = relative, maxCharacters = 200000 })),
+                context, default);
+            Assert.False(fragment.IsError, fragment.Content);
+            using var fragmentJson = System.Text.Json.JsonDocument.Parse(fragment.Content);
+            Assert.InRange(fragment.Content.Length, 1, 8000);
+            Assert.True(fragmentJson.RootElement.GetProperty("truncated").GetBoolean());
+            Assert.False(fragmentJson.RootElement.TryGetProperty("rangeSha256", out _));
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public async Task ToolGateway_GivenCargoWorkspace_MissingSourceIsAnObservationWithoutAnEditToken()
     {
         var (root, context) = Worktree();
