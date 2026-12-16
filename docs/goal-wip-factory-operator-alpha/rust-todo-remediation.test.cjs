@@ -6,6 +6,15 @@ const fault=(category,summary)=>({category:'implementation-agent-failed:'+catego
   observations:[{outcome:'Failed',failureCategory:category,summary}]});
 const token=fault('TokenBudgetExhausted',prefix+'0');
 assert.equal(implementationClass(token,false),'checkpoint');
+const unfinished={category:'implementation-agent-failed:verification-not-ready',observations:[
+  {outcome:'Failed',failureCategory:'Failed',summary:prefix+'0; check=0; reason=verification-not-ready'}]};
+assert.equal(implementationClass(unfinished,false),'checkpoint','green partial slice may continue, never pass acceptance');
+const closed=fault('ToolFailureLimitReached',prefix+'0; reason=closed-inspections');
+assert.equal(implementationClass(closed,false),'checkpoint','safe incomplete inspection session can continue');
+const unsafeUnfinished=structuredClone(unfinished);
+unsafeUnfinished.observations[0].summary=prefix+'1; factory.tool.write-file=path-outside-worktree; reason=verification-not-ready';
+assert.equal(implementationClass(unsafeUnfinished,false),null);
+
 assert.equal(implementationClass(fault('MaxStepsReached',prefix+'0'),false),'checkpoint');
 assert.equal(implementationClass(fault('TimedOut',prefix+'0'),false),'transient');
 const provider={category:'implementation-agent-failed:model-http-429',remaining:30,

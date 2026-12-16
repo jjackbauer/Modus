@@ -70,10 +70,21 @@ function implementationClass(fault, legacyPermitted) {
   if (!safeObservedHistory(fault.observations)) return null;
   const extra=extraRecoveryClass(fault);
   if (extra) return extra;
-  if (!legacyPermitted) return null;
-  const last=fault.observations.at(-1).summary;
-  if (/; failedTests=[A-Za-z0-9_:]|; no-tests$|; check=no-tests(?:;|$)/.test(last)) return 'test';
-  return 'compile';
+  const observation=fault.observations.at(-1), last=observation.summary;
+  if (legacyPermitted) {
+    if (/; failedTests=[A-Za-z0-9_:]|; no-tests$|; check=no-tests(?:;|$)/.test(last)) return 'test';
+    return 'compile';
+  }
+  // A tool-free readiness refusal is a negative observation, even after a green
+  // partial slice. It does NOT prove acceptance, but a fresh bounded session on
+  // the retained worktree can continue incomplete work. No prior red Cargo
+  // result is required for recovery when every returned error was classified safe.
+  if (observation.outcome==='Failed' &&
+      (observation.failureCategory==='Failed' && fault.category==='implementation-agent-failed:verification-not-ready' &&
+        /; reason=verification-not-ready$/.test(last) ||
+       observation.failureCategory==='ToolFailureLimitReached' && fault.category==='implementation-agent-failed:ToolFailureLimitReached' &&
+        /; reason=closed-inspections$/.test(last))) return 'checkpoint';
+  return null;
 }
 
 // A strong fingerprint uses actual diagnostic sites/test names or frozen GUI steps,
