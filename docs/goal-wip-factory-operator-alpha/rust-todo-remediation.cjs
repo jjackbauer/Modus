@@ -63,6 +63,16 @@ function extraRecoveryClass(fault) {
   if (['ToolFailureLimitReached','Failed'].includes(last.failureCategory) &&
       ['implementation-agent-failed:ToolFailureLimitReached','implementation-agent-failed:verification-not-ready'].includes(fault.category) &&
       /; factory\.tool\.apply-patch=patch-(?:context-not-found|unsupported-form|target-missing)(?:;|$)|\bfactory\.tool\.apply-patch\/patch-(?:context-not-found|unsupported-form|target-missing):[1-9]/.test(last.summary)) return 'patch';
+  // The full observed history has already been validated. A read-only, classified
+  // rejection at the tool-failure limit needs a fresh bounded session (or backoff),
+  // even before a Cargo check. Unclassified tool errors never reach this branch.
+  if (last.failureCategory === 'ToolFailureLimitReached' &&
+      fault.category === 'implementation-agent-failed:ToolFailureLimitReached') {
+    if (/(?:; factory\.tool\.search-text=search-invalid-pattern(?:;|$)|\bfactory\.tool\.search-text\/search-invalid-pattern:[1-9])/.test(last.summary))
+      return 'checkpoint';
+    if (/(?:; factory\.tool\.(?:list-files|read-file|search-text)=(?:timeout|search-regex-timeout)(?:;|$)|\bfactory\.tool\.(?:list-files|read-file|search-text)\/(?:timeout|search-regex-timeout):[1-9])/.test(last.summary))
+      return 'transient';
+  }
   if (last.failureCategory === 'no-attributable-change' && fault.category === 'no-attributable-change') return 'checkpoint';
   return null;
 }
