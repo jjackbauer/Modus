@@ -45,6 +45,62 @@ public sealed class ToolGatewayTests
         Assert.Equal(22012, result.TotalCharacters);
     }
 
+    // Trial 49793965503 repeatedly exhausted patch-context and inspection budgets.
+    // All tokens read from the same source revision must either apply together
+    // or leave the file unchanged; a successful first edit cannot stale the rest.
+    [Theory]
+    [InlineData("batch", true)]
+    [InlineData("single", true)]
+    [InlineData("stale", false)]
+    [InlineData("mixed-revision", false)]
+    [InlineData("overlap", false)]
+    [InlineData("wrong-file", false)]
+    [InlineData("mixed", false)]
+    public async Task ToolGateway_GivenApplyPatchConflict_UsesCompactTokensForAtomicSameRevisionEdits(string variant, bool accepted)
+    {
+        var (root, context) = Worktree();
+        var path = Path.Combine(root, "sample.rs");
+        const string original = "fn a() {\r\n    duplicate();\r\n}\r\nfn b() {\r\n    duplicate();\r\n}\r\n";
+        await File.WriteAllTextAsync(path, original);
+        await File.WriteAllTextAsync(Path.Combine(root, "other.rs"), original);
+        var options = System.Text.Json.JsonSerializerOptions.Web;
+        var reader = new ReadFileTool();
+        var first = await reader.ExecuteAsync(new ReadFileRequest("sample.rs", 200, 2, 1), context, default);
+        var second = await reader.ExecuteAsync(new ReadFileRequest("sample.rs", 200, 5, 1), context, default);
+        string Token(ReadFileResult observed) => System.Text.Json.JsonSerializer.SerializeToElement(observed, options)
+            .GetProperty("rangeToken").GetString()!;
+        var a = Token(first);
+        var b = Token(second);
+        if (variant == "overlap") b = a;
+        if (variant is "stale" or "mixed-revision") await File.AppendAllTextAsync(path, "// later revision\r\n");
+        if (variant == "mixed-revision") a = Token(await reader.ExecuteAsync(new ReadFileRequest("sample.rs", 200, 2, 1), context, default));
+        var before = await File.ReadAllTextAsync(path);
+        var target = variant == "wrong-file" ? "other.rs" : "sample.rs";
+        var batch = new[] { new { rangeToken = a, newText = "    fixed_a();\r\n" },
+            new { rangeToken = b, newText = "    fixed_b();\r\n" } };
+        var json = variant == "single"
+            ? System.Text.Json.JsonSerializer.Serialize(new { path = target, rangeToken = a, newText = "    fixed_a();\r\n" })
+            : variant == "mixed"
+                ? System.Text.Json.JsonSerializer.Serialize(new { path = target, oldText = "duplicate();", newText = "bad", rangeEdits = batch })
+                : System.Text.Json.JsonSerializer.Serialize(new { path = target, rangeEdits = batch });
+        var request = System.Text.Json.JsonSerializer.Deserialize<PatchHunkRequest>(json, options)!;
+        var tool = new ApplyPatchTool();
+        if (accepted)
+        {
+            var result = await tool.ExecuteAsync(request, context, default);
+            Assert.Equal(variant == "single" ? 1 : 2, result.HunkCount);
+            Assert.Equal(variant == "single"
+                ? "fn a() {\r\n    fixed_a();\r\n}\r\nfn b() {\r\n    duplicate();\r\n}\r\n"
+                : "fn a() {\r\n    fixed_a();\r\n}\r\nfn b() {\r\n    fixed_b();\r\n}\r\n", await File.ReadAllTextAsync(path));
+        }
+        else
+        {
+            await Assert.ThrowsAsync<InvalidOperationException>(async () => await tool.ExecuteAsync(request, context, default));
+            Assert.Equal(before, await File.ReadAllTextAsync(path));
+            Assert.Equal(original, await File.ReadAllTextAsync(Path.Combine(root, "other.rs")));
+        }
+    }
+
     [Fact]
     public async Task ToolGateway_GivenApplyPatchConflict_CanApplyDigestBoundRangeWithoutGuessingContext()
     {
