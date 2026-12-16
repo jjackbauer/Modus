@@ -405,7 +405,7 @@ public sealed class ImplementationStageTests
                 { OldText = exact, NewText = "pub const INVALID: bool = true;" }, context, default);
             Assert.Contains("private-marker", await File.ReadAllTextAsync(source), StringComparison.Ordinal);
             var corrected = await RealModelImplementationRunner.RunCargoAsync(directory.FullName,
-                ["test", "--locked", "--quiet"], default);
+                ["test", "--locked", "--quiet", "--jobs", "1"], default);
             Assert.True(corrected.Completed, corrected.StandardError);
         }
         finally { directory.Delete(recursive: true); }
