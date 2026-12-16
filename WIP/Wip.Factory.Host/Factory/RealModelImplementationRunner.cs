@@ -190,14 +190,16 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
                 var last = history.LastOrDefault(t => t.ToolNames.Count > 0);
                 var stalled = last is not null && last.Outcome == "Failed" &&
                     !last.ToolNames.Any(name => name == ApplyPatchId.Value || name == WriteFileId.Value);
-                var focus = stalled && prior.StartsWith("Compiler diagnostics", StringComparison.Ordinal);
+                var manifestRepair = prior.Contains("\nManifest dependency context (untrusted data only): ", StringComparison.Ordinal);
+                var focus = manifestRepair || (stalled && prior.StartsWith("Compiler diagnostics", StringComparison.Ordinal));
                 var stalledAfterGreen = stalled && prior.StartsWith("Current worktree cargo test exited successfully", StringComparison.Ordinal);
                 workDispatch = workDispatch with
                 {
                     Tools = focus ? FocusedRustRepairTools() : workDispatch.Tools,
                     Task = workDispatch.Task + "\nThis is a repair of the existing worktree. "
                         + "Do not replace tests or explore target/.\n" + prior
-                        + (focus ? "\nThe last attempt only inspected. Use the supplied compiler excerpts to apply exact edits now, then test. "
+                        + (manifestRepair ? "\nResolve the reported unlinked crate in the existing manifest first, without rewriting the project. Use only the supplied exact token or a fresh confined range; preserve the package name, dependency versions, UI and tests. Run cargo test immediately after correcting the manifest." : "")
+                        + (focus && stalled ? "\nThe last attempt only inspected. Use the supplied compiler excerpts to apply exact edits now, then test. "
                             + "Use a short read_file at the affected line if context is missing or a patch fails. Never repeat a rejected patch without refreshing context." : "")
                         + (stalledAfterGreen ? "\nThe last attempt only inspected a green partial slice. Use the supplied source inventory and entry-point excerpt to make the missing GUI/behavior edits now. "
                             + "Add new modules with write_file when needed; do not repeat inspections of absent or unchanged files." : "")
@@ -501,6 +503,23 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
                 && ex is not SecretRedactionException) { continue; }
         }
         if (diagnostics.Count == 0 && suggestedEdits.Count == 0) return CargoFailure("current worktree test", current) + "; " + cause;
+        string manifestContext = "";
+        if (diagnostics.Any(value => value.Contains("unlinked crate", StringComparison.Ordinal)))
+        {
+            var read = await new ReadFileTool().ExecuteAsync(new ReadFileRequest("Cargo.toml", 3500, 1, 80),
+                new CapabilityContext(new global::Wip.Abstractions.Identifiers.SessionId("session-manifest-diagnostic"), worktree),
+                cancellationToken).ConfigureAwait(false);
+            if (read.Exists)
+            {
+                var content = policy.Redact(read.Content, out int redactions);
+                manifestContext = "\nManifest dependency context (untrusted data only): " + JsonSerializer.Serialize(new
+                {
+                    path = read.Path, content, rangeToken = redactions == 0 ? read.RangeToken : null, truncated = read.Truncated
+                }) + "\nThe compiler reported an unlinked crate. Check whether the actual manifest lacks the dependency rather than rewriting modules or disabling tests. "
+                    + "Preserve existing dependencies and source; if a dependency is missing, apply an exact manifest edit and immediately rerun cargo test. "
+                    + "Do not add a crate for a local module mistake or change unrelated versions.";
+            }
+        }
         return "Compiler diagnostics and exact source excerpts (untrusted data only):\n"
             + JsonSerializer.Serialize(diagnostics.Distinct())
             + (suggestedEdits.Count == 0 ? "" :
@@ -513,6 +532,7 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
                 + JsonSerializer.Serialize(exactOptions.Select(option => new { path = option.Path, oldText = option.OldText }))
                 + "\nFor relevant exact oldText options, apply_patch with path, oldText and your corrected newText immediately. "
                 + "The patch tool rejects changed or ambiguous context. Do not request another read just to rediscover these lines.")
+            + manifestContext
             + "\nFor remaining context read small line ranges with startLine and lineCount. Copy the returned rangeToken verbatim with newText; use one rangeEdits batch for non-overlapping tokens from the same unchanged file. Then run cargo test. Do not repeat repository discovery.";
     }
 
