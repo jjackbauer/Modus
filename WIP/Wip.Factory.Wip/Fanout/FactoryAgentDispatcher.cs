@@ -230,7 +230,14 @@ public sealed class FactoryAgentDispatcher
                 .Select(group => $"{group.Key}:{group.Count()}")
                 .ToArray();
             var patchSummary = patchAttempts.Length == 0 ? "" : "; patchAttempts=" + string.Join(",", patchAttempts);
-            var summary = $"Execution port returned; model identity is requested; steps={result.Steps.Count}{patchSummary}; toolErrors={calls.Count(p => p.Second.IsError)}";
+            var compilerCodes = calls.Where(p => !p.Second.IsError && offeredTools.Any(t => t.IsVerification && t.Name == p.First.Name))
+                .SelectMany(p => CompilerCodeObservations(p.Second.Content))
+                .GroupBy(static code => code, StringComparer.Ordinal)
+                .OrderBy(static group => group.Key, StringComparer.Ordinal)
+                .Select(group => $"{group.Key}:{group.Count()}")
+                .ToArray();
+            var compilerSummary = compilerCodes.Length == 0 ? "" : "; compilerCodes=" + string.Join(",", compilerCodes);
+            var summary = $"Execution port returned; model identity is requested; steps={result.Steps.Count}{patchSummary}{compilerSummary}; toolErrors={calls.Count(p => p.Second.IsError)}";
             foreach (var pair in calls.Where(static p => p.Second.IsError).Take(3))
             {
                 // Preserve the failing operation without copying paths, hunks, or provider arguments.
@@ -303,6 +310,24 @@ public sealed class FactoryAgentDispatcher
     }
 
     // Only fixed categories may cross this boundary. Exception text can contain provider data.
+    // Only known rustc code shapes may leave the verification observation.
+    private static IReadOnlyList<string> CompilerCodeObservations(string content)
+    {
+        try
+        {
+            using var json = System.Text.Json.JsonDocument.Parse(content);
+            if (json.RootElement.ValueKind != System.Text.Json.JsonValueKind.Object
+                || !json.RootElement.TryGetProperty("cargoCompilerErrorCodes", out var codes)
+                || codes.ValueKind != System.Text.Json.JsonValueKind.Array) return [];
+            return codes.EnumerateArray().Take(8)
+                .Where(static code => code.ValueKind == System.Text.Json.JsonValueKind.String)
+                .Select(static code => code.GetString()!)
+                .Where(static code => code == "uncoded" || System.Text.RegularExpressions.Regex.IsMatch(code, @"\AE\d{4}\z"))
+                .Distinct(StringComparer.Ordinal).ToArray();
+        }
+        catch (System.Text.Json.JsonException) { return []; }
+    }
+
     // Only fixed categories and counts are retained. Never retain a patch path, token,
     // replacement text, provider-supplied property name, or raw failure message.
     private static string PatchAttemptCategory(System.Text.Json.JsonElement arguments, bool isError, string content)

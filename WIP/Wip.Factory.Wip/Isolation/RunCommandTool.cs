@@ -26,6 +26,10 @@ public sealed record RunCommandResult(
     /// <summary>A narrow negative observation of conventional src/main.rs, not proof of the actual binary target.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? DesktopEntryPointObservation { get; init; }
+
+    /// <summary>Fixed rustc diagnostic codes from machine messages, never compiler source text or paths.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? CargoCompilerErrorCodes { get; init; }
 }
 
 /// <summary>
@@ -118,9 +122,9 @@ public sealed class RunCommandTool : ITool<RunCommandRequest, RunCommandResult>
         // Child-process output can contain credentials. Redact before it reaches a model observation or evidence;
         // an unredactable result is a named refusal, never raw output (v0.4 FAC-P1-06.5).
         var redactions = 0;
-        var (output, error) = Cargo
+        var (output, error, codes) = Cargo
             ? CompactCompilerStreams(result.StandardOutput, result.StandardError)
-            : (result.StandardOutput, result.StandardError);
+            : (result.StandardOutput, result.StandardError, Array.Empty<string>());
         var standardOutput = Redact(output, ref redactions);
         var standardError = Redact(error, ref redactions);
 
@@ -139,6 +143,7 @@ public sealed class RunCommandTool : ITool<RunCommandRequest, RunCommandResult>
                     : System.Text.RegularExpressions.Regex.IsMatch(standardOutput, @"(?m)^test result: ok\. [1-9]\d* passed;")
                         ? "passed" : "no-tests"
                 : null,
+            CargoCompilerErrorCodes = Cargo && codes.Length > 0 ? codes : null,
             DesktopEntryPointObservation = Cargo && result.ExitCode == 0 && !result.TerminatedByWallTime
                 ? await ObserveConventionalDesktopEntryPointAsync(context.WorktreePath, cancellationToken).ConfigureAwait(false)
                 : null
@@ -182,10 +187,11 @@ public sealed class RunCommandTool : ITool<RunCommandRequest, RunCommandResult>
     // Cargo's short format drops expected/found types and related declarations.
     // JSON allows us to keep those diagnostic facts without returning raw crate
     // artifact metadata, rendered source comments, or arbitrary dependency logs.
-    private static (string Output, string Error) CompactCompilerStreams(string stdout, string stderr)
+    private static (string Output, string Error, string[] Codes) CompactCompilerStreams(string stdout, string stderr)
     {
         var testOutput = new System.Text.StringBuilder();
         var diagnostics = new List<string>();
+        var codes = new HashSet<string>(StringComparer.Ordinal);
         foreach (var line in stdout.Split('\n'))
         {
             if (line.StartsWith('{'))
@@ -201,6 +207,8 @@ public sealed class RunCommandTool : ITool<RunCommandRequest, RunCommandResult>
                         {
                             var code = error.GetProperty("code");
                             var id = code.ValueKind == JsonValueKind.Object ? code.GetProperty("code").GetString() : "error";
+                            if (codes.Count < 8)
+                                codes.Add(id is not null && Regex.IsMatch(id, @"\AE\d{4}\z") ? id : "uncoded");
                             var message = BoundedCompilerText(error.GetProperty("message").GetString(), 180);
                             var primary = error.GetProperty("spans").EnumerateArray()
                                 .FirstOrDefault(span => span.GetProperty("is_primary").GetBoolean());
@@ -223,7 +231,7 @@ public sealed class RunCommandTool : ITool<RunCommandRequest, RunCommandResult>
             testOutput.AppendLine(line.TrimEnd('\r'));
         }
         return (testOutput.ToString(), diagnostics.Count == 0 ? stderr
-            : string.Join("\n", diagnostics) + "\n" + stderr);
+            : string.Join("\n", diagnostics) + "\n" + stderr, codes.OrderBy(static code => code, StringComparer.Ordinal).ToArray());
     }
 
     private static string BoundedCompilerText(string? value, int limit)
@@ -263,11 +271,21 @@ public sealed class RunCommandTool : ITool<RunCommandRequest, RunCommandResult>
             {
                 if (result.Count >= 4) break;
                 var site = LocalSpanSite(span);
-                if (site.Length == 0 || !span.TryGetProperty("text", out var text) || text.ValueKind != JsonValueKind.Array)
+                bool registry = site.Length == 0 && span.TryGetProperty("file_name", out var name)
+                    && name.ValueKind == JsonValueKind.String
+                    && Regex.IsMatch(name.GetString()!.Replace('\\', '/'),
+                        @"(?:^|/)registry/src/[\w.-]{1,100}/[\w.-]+-\d+\.\d+\.\d+[\w.+-]*/src/(?:[\w.-]+/)*[\w.-]+\.rs\z",
+                        RegexOptions.CultureInvariant);
+                if ((site.Length == 0 && !registry) || !span.TryGetProperty("text", out var text) || text.ValueKind != JsonValueKind.Array)
                     continue;
                 var snippet = string.Join(" ", text.EnumerateArray().Take(2)
                     .Select(line => (line.GetProperty("text").GetString() ?? "").Split("//", 2)[0].Trim()));
-                result.Add(message + " " + site + " " + BoundedCompilerText(snippet, 180));
+                // The compiler already reported these declaration lines; no external file is opened.
+                // Never expose the dependency's installation path or unrelated external spans.
+                if (registry && !Regex.IsMatch(snippet, @"\bfn\s+[a-zA-Z_]\w*\s*(?:<|\()"))
+                    continue;
+                result.Add(message + " " + (registry ? "registry dependency declaration" : site)
+                    + " " + BoundedCompilerText(snippet, 180));
             }
         }
         return string.Join("; ", result.Distinct(StringComparer.Ordinal));
@@ -285,7 +303,7 @@ public sealed class RunCommandTool : ITool<RunCommandRequest, RunCommandResult>
         // Prioritize compiler diagnostics; use the space remaining for actual test output.
         var stderr = TrimEncoded(observation.StandardError, 3500);
         var stdout = TrimEncoded(observation.StandardOutput,
-            4800 - System.Text.Json.JsonSerializer.Serialize(stderr, ObservationJson).Length);
+            4650 - System.Text.Json.JsonSerializer.Serialize(stderr, ObservationJson).Length);
         var compact = observation with { StandardOutput = stdout, StandardError = stderr };
         if (System.Text.Json.JsonSerializer.Serialize(compact, ObservationJson).Length > maxJson)
             throw new InvalidOperationException("cargo-observation-bound-exceeded");
