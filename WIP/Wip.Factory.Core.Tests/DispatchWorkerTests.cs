@@ -129,6 +129,31 @@ public sealed class DispatchWorkerTests : IDisposable
     }
 
     [Fact]
+    public async Task Worker_GivenTerminalStageFailure_QuarantinesWithoutAnotherDispatch()
+    {
+        var store = new LocalFactoryStore(_directory);
+        await store.CommitAsync(new WorkItemCommit(
+            Snapshot("W-1", FactoryWorkState.ReadyForImplementation, 1),
+            ExpectedVersion: 0,
+            [Event("E-1", "W-1")]));
+        int calls = 0;
+        var handler = new SwitchableHandler
+        {
+            Behaviour = _ =>
+            {
+                calls++;
+                return StageDispatchOutcome.Failed("permission-denied") with { Retryable = false };
+            }
+        };
+        var worker = Worker(store, handler, maxAttempts: 3);
+        var first = await worker.RunOnceAsync();
+        Assert.Equal(1, first.Quarantined);
+        Assert.Equal(1, Assert.Single(await store.ReadQuarantinedAsync()).Attempts);
+        await worker.RunOnceAsync();
+        Assert.Equal(1, calls);
+    }
+
+    [Fact]
     public async Task Worker_GivenPoisonEvent_QuarantinesThenReplaysWithoutDuplication()
     {
         var store = new LocalFactoryStore(_directory);

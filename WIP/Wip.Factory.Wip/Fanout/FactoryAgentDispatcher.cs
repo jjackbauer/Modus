@@ -38,6 +38,7 @@ public sealed record FactoryAgentResult(
 {
     public bool Succeeded => Completed;
     public string? FailureReason { get; init; }
+    public bool Retryable { get; init; } = true;
 }
 
 /// <summary>
@@ -214,15 +215,27 @@ public sealed class FactoryAgentDispatcher
         if (result.Status == AgentExecutionStatus.Failed)
             observed = observed with { FailureReason = SafeFailure(result.Error) };
 
+        // An offered definition or an assistant request alone is not an invocation.
+        var names = offeredTools.Select(static t => t.Name).ToHashSet(StringComparer.Ordinal);
+        var calls = result.Steps.SelectMany(step => step.AssistantMessage.ToolCalls.Zip(step.ToolResults))
+            .Where(pair => pair.First.Id == pair.Second.ToolCallId && names.Contains(pair.First.Name)).ToArray();
+        var boundaryFailure = observed.FailureReason == "tool-not-offered" ? "tool-not-offered" :
+            calls.Where(pair => pair.Second.IsError).Select(pair => ClassifyToolError(pair.Second.Content))
+                .FirstOrDefault(category => category is "path-outside-worktree" or "path-reparse-point" or
+                    "access-denied" or "permission-denied" or "no-worktree");
+        if (boundaryFailure is not null)
+        {
+            // A later model declaration cannot erase a real security refusal. The dispatch
+            // is terminal and must not be automatically replayed as an ordinary model failure.
+            observed = observed with { Completed = false, FailureCategory = nameof(AgentExecutionStatus.Failed),
+                FailureReason = boundaryFailure, Retryable = false };
+        }
+
         // Record a returned execution, not an admission refusal or an inferred result of an exception.
         // The model ID identifies the requested model; the port does not attest the served model.
         // No prompt, model text, tool arguments, or unobserved tool names enter this evidence.
         if (_traces is not null)
         {
-            // An offered definition or an assistant request alone is not an invocation.
-            var names = offeredTools.Select(static t => t.Name).ToHashSet(StringComparer.Ordinal);
-            var calls = result.Steps.SelectMany(step => step.AssistantMessage.ToolCalls.Zip(step.ToolResults))
-                .Where(pair => pair.First.Id == pair.Second.ToolCallId && names.Contains(pair.First.Name)).ToArray();
             var patchAttempts = calls.Where(static p => p.First.Name == "factory.tool.apply-patch")
                 .Select(p => PatchAttemptCategory(p.First.Arguments, p.Second.IsError, p.Second.Content))
                 .GroupBy(static category => category, StringComparer.Ordinal)
@@ -459,5 +472,6 @@ public sealed class FactoryAgentDispatcher
         string detail,
         int inputTokens,
         int outputTokens) =>
-        (new FactoryAgentResult(dispatch.SessionId, dispatch.AgentProfileVersion, string.Empty, false, category + ":" + detail, inputTokens, outputTokens, []), null);
+        (new FactoryAgentResult(dispatch.SessionId, dispatch.AgentProfileVersion, string.Empty, false, category + ":" + detail, inputTokens, outputTokens, [])
+        { Retryable = category is not (PermissionDeniedCategory or ForgedToolCategory) }, null);
 }

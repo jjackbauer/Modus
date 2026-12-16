@@ -1334,14 +1334,14 @@ public sealed class DispatcherTests : IDisposable
         Assert.Empty(Assert.Single(result.Steps).ToolResults);
     }
 
-    private sealed class CountingToolInvoker : IToolInvoker
+    private sealed class CountingToolInvoker(string? error = null) : IToolInvoker
     {
         public List<string> Names { get; } = [];
         public ValueTask<ToolResult> InvokeAsync(ToolCall call, CapabilityContext context,
             CancellationToken cancellationToken)
         {
             Names.Add(call.Name);
-            return ValueTask.FromResult(ToolResult.Success(call.Id, "ok"));
+            return ValueTask.FromResult(error is null ? ToolResult.Success(call.Id, "ok") : ToolResult.Error(call.Id, error));
         }
     }
 
@@ -1355,13 +1355,16 @@ public sealed class DispatcherTests : IDisposable
     [InlineData(0)]
     [InlineData(1)]
     [InlineData(2)]
+    [InlineData(3)]
     public async Task Dispatcher_GivenModelToolTurn_EnforcesOfferedSetBeforeAnyInvocation(int mode)
     {
         // 0: even a pinned capability is forbidden in a tool-free analytical invocation.
         // 1: a mixed batch is refused before the legitimate first call can have a side effect.
         // 2: a pinned and explicitly offered call is still executed normally.
+        // 3: a real returned path refusal cannot be erased by a later model readiness message.
         var model = new ToolTurnModel(mode == 1 ? [ReadCall(), UnofferedCall()] : [ReadCall()]);
-        var invoker = new CountingToolInvoker();
+        var invoker = new CountingToolInvoker(mode == 3 ?
+            "tool-error: InvalidOperationException: path-outside-worktree: private-path" : null);
         var store = new TestSessionStore();
         await store.SaveAsync(new SessionSnapshot(Session, new WorkflowId("workflow.linear"), SessionState.Editing,
             RepositoryPath: "repo", WorktreePath: string.Empty, UpdatedAtUtc: DateTimeOffset.UtcNow),
@@ -1386,6 +1389,18 @@ public sealed class DispatcherTests : IDisposable
 
         var recorded = Assert.Single(await traces.QueryAsync(Dispatch().WorkItemId));
         Assert.Equal(invoker.Names.ToArray(), recorded.ToolNames.ToArray());
+        if (mode == 3)
+        {
+            Assert.False(result.Result.Completed);
+            Assert.False(result.Result.Retryable);
+            Assert.Null(result.FinalContent);
+            Assert.Equal("path-outside-worktree", result.Result.FailureReason);
+            Assert.Contains("tool.repo-read/path-outside-worktree:1", recorded.Summary, StringComparison.Ordinal);
+            Assert.DoesNotContain("private-path", recorded.Summary, StringComparison.Ordinal);
+            Assert.Single(invoker.Names);
+            return;
+        }
+        Assert.Equal(mode == 2, result.Result.Retryable);
         if (mode != 2)
         {
             Assert.Contains("reason=tool-not-offered", recorded.Summary, StringComparison.Ordinal);

@@ -205,7 +205,7 @@ public sealed class FactoryDispatchWorker
                 return await RecordFailureAsync(
                     envelope,
                     outcome.FailureCategory ?? "stage reported failure",
-                    cancellationToken).ConfigureAwait(false);
+                    cancellationToken, outcome.Retryable).ConfigureAwait(false);
 
             case StageDispatchKind.Advanced:
             {
@@ -285,12 +285,13 @@ public sealed class FactoryDispatchWorker
     private async ValueTask<DispatchDisposition> RecordFailureAsync(
         FactoryEventEnvelope envelope,
         string reason,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool retryable = true)
     {
         var attempts = _attempts.TryGetValue(envelope.Id.Value, out var current) ? current + 1 : 1;
         _attempts[envelope.Id.Value] = attempts;
 
-        if (attempts < _options.MaxAttemptsPerEvent)
+        if (retryable && attempts < _options.MaxAttemptsPerEvent)
         {
             // Leave the event unpublished so the next pass retries it.
             return DispatchDisposition.Retry;

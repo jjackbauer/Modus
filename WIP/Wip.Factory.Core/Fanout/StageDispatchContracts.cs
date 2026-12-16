@@ -30,6 +30,9 @@ public sealed record StageDispatchOutcome(
     IReadOnlyList<FactoryEventEnvelope> Events,
     string? FailureCategory)
 {
+    /// <summary>Whether another automatic dispatch may be attempted after failure.</summary>
+    public bool Retryable { get; init; } = true;
+
     public static StageDispatchOutcome Advanced(
         FactoryWorkState nextState,
         IReadOnlyList<FactoryEventEnvelope>? events = null)

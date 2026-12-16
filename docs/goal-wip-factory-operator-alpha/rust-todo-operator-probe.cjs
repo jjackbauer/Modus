@@ -143,7 +143,7 @@ function inspectAcceptedReview(payload, proposal, baseline, contract, plan, plat
 function verifyDispatch(manifest) {
   const assert = require('node:assert/strict');
   for (const trace of manifest.dispatch) {
-    if(trace.FailureCategory==='Failed')assert.match(trace.Summary||'',/reason=(tool-not-offered|verification-not-ready|model-[a-z0-9-]+)$/,'Factory lost the execution failure category');
+    if(trace.FailureCategory==='Failed')assert.match(trace.Summary||'',/reason=(tool-not-offered|verification-not-ready|path-outside-worktree|path-reparse-point|access-denied|permission-denied|no-worktree|model-[a-z0-9-]+)$/,'Factory lost the execution failure category');
   }
   if (manifest.trees.some(t=>t.files.includes('?? Cargo.toml'))) {
     assert.ok(manifest.dispatch.some(t=>t.ToolNames.length>0),'Product changes without an observed tool trace');

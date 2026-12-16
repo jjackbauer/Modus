@@ -677,6 +677,20 @@ public sealed class ImplementationStageTests
         Assert.Contains(RunCommandTool.SubcommandNotAllowedCategory, error.Message, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("implementation-agent-failed:tool-not-offered")]
+    [InlineData("implementation-agent-failed:path-outside-worktree")]
+    public async Task Dispatch_GivenTerminalImplementationFailure_StopsAfterOneAttempt(string category)
+    {
+        var runner = new ScriptedRunner(ImplementationOutcome.Failed(category) with { Retryable = false });
+        var (runtime, id) = await ApprovedAsync(Root(out _), runner);
+        await runtime.RunAsync(16);
+        Assert.Equal(1, runner.Calls);
+        var failure = (await runtime.EventsAsync(id)).Last();
+        Assert.Equal(OperatorEvents.StageFailed, failure.Type);
+        Assert.Equal(category, failure.Data.GetValueOrDefault("failureCategory"));
+    }
+
     [Fact]
     public async Task RetryImplementation_GivenQuarantinedEvent_RequiresCurrentFailureAndFrozenApproval()
     {
@@ -768,6 +782,11 @@ public sealed class ImplementationStageTests
         Assert.Contains("Shortcut::Ctrl | Shortcut::from_char", prompt, StringComparison.Ordinal);
         Assert.Contains("WidgetExt::take_focus", prompt, StringComparison.Ordinal);
         Assert.Contains("do not invent Key::Num1", prompt, StringComparison.Ordinal);
+        Assert.Contains("app::set_background2_color(r, g, b)", prompt, StringComparison.Ordinal);
+        Assert.Contains("Color::from_rgb(r, g, b)", prompt, StringComparison.Ordinal);
+        Assert.Contains("HoldBrowser has no set_text_color", prompt, StringComparison.Ordinal);
+        Assert.Contains("Input has no set_placeholder", prompt, StringComparison.Ordinal);
+        Assert.Contains("before styling", prompt, StringComparison.Ordinal);
         Assert.Contains("host will independently launch the GUI", prompt, StringComparison.Ordinal);
     }
 
@@ -784,8 +803,15 @@ public sealed class ImplementationStageTests
             // This is a compile-only dependency API probe, not product UI or a desktop acceptance fixture.
             // The function never runs and cannot be counted as behavior evidence.
             await File.WriteAllTextAsync(Path.Combine(directory.FullName, "src", "lib.rs"), """
-                use fltk::{app, enums::{Key, Shortcut}, prelude::*};
+                use fltk::{app, enums::{Color, Key, Shortcut}, prelude::*};
                 pub fn probe(widget: &mut impl WidgetExt) {
+                    app::set_background_color(238, 242, 247);
+                    app::set_background2_color(255, 255, 255);
+                    app::set_foreground_color(15, 23, 42);
+                    app::set_selection_color(37, 99, 235);
+                    widget.set_color(Color::from_rgb(238, 242, 247));
+                    widget.set_selection_color(Color::from_rgb(37, 99, 235));
+                    widget.set_label("Visible label");
                     let _ctrl = app::is_event_ctrl();
                     let _letter = app::event_key() == Key::from_char('f');
                     let _digit = Key::from_char('1');

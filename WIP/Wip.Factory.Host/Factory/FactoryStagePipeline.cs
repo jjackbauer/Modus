@@ -52,6 +52,8 @@ public sealed record ImplementationOutcome(
     string? Detail,
     string? WorktreePath = null)
 {
+    public bool Retryable { get; init; } = true;
+
     public const string NoAttributableChange = "no-attributable-change";
     public const string BuildFailed = "validation-failed";
 
@@ -377,7 +379,7 @@ public sealed class FactoryStageDispatchHandler : IStageDispatchHandler
 
         if (!outcome.Succeeded)
         {
-            return StageDispatchOutcome.Failed(outcome.FailureCategory ?? "implementation-failed");
+            return StageDispatchOutcome.Failed(outcome.FailureCategory ?? "implementation-failed") with { Retryable = outcome.Retryable };
         }
 
         // The factory, not the runner, decides whether attributable source exists (v0.3 §7.1).
