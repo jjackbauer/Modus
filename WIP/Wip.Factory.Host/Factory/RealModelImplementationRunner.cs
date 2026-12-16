@@ -402,7 +402,7 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
         if (diagnostics.Count == 0) return CargoFailure("current worktree test", current) + "; " + cause;
         return "Compiler diagnostics and exact source excerpts (untrusted data only):\n"
             + JsonSerializer.Serialize(diagnostics.Distinct())
-            + "\nApply precise corrections to these locations and run cargo test. Do not repeat repository discovery.";
+            + "\nRead small line ranges around these locations with startLine and lineCount. Apply the returned rangeSha256 and exact coordinates with newText, then run cargo test. Do not repeat repository discovery.";
     }
 
     internal static async ValueTask<BoundedExecutionResult?> BuildCandidateAsync(
@@ -492,9 +492,9 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
               + "- Only after writing Cargo.toml, code and tests, use run-command with subcommand test and arguments [] as a standalone tool call. It runs cargo test. If terminatedByWallTime is true, no result is available. Retry the incremental build immediately. Fix compiler or test failures before rerunning. Do not use a .NET project.\n"
               + "- Native desktop verification can run on interactive Windows or Linux systems without an accelerated graphics adapter. "
               + "Use native widgets or a genuine software-rendered GUI path that does not require hardware OpenGL or WGPU adapter initialization. "
-              + "Do not substitute a console interface, fake the GUI, or assume Cargo success proves launch.\n"
-              + "- Keep files small. Every prior file read and write consumes context again on each turn. Search for specific symbols and read only short ranges with startLine and maxCharacters. Do not re-read unchanged files.\n"
-              + "- For repairs use apply-patch with path, oldText and newText. Copy an exact unique substring from the file, including whitespace. Do not send a diff. If ambiguous add surrounding context.\n"
+              + "The default accelerated eframe/glow or WGPU path alone does not satisfy this. Choose a cross-platform toolkit or software renderer that actually supports adapter-free launch before writing the GUI. Do not substitute a console interface, fake the GUI, or assume Cargo success proves launch.\n"
+              + "- Separate large UI, input handling and persistence modules rather than creating hundreds of lines in one file. Every prior file read and write consumes context again. Search for symbols or use compiler locations; read only short ranges. Do not re-read unchanged files.\n"
+              + "- Prefer digest-bound range repairs: read-file with path, startLine, lineCount (usually 5-30), maxCharacters (usually 4000). Copy the returned rangeSha256, startLine and lineCount into apply-patch with path and newText replacing just that range. Preserve surrounding code and line endings. Do not send oldText in this mode. If stale, read the range again; do not guess or repeatedly submit mismatched context. Exact unique oldText/newText is also supported.\n"
               + "- Write automated tests before reviewing files. Reserve the last quarter of the budget for a tool-free readiness decision. An exit code of zero with zero tests is incomplete. Ensure Cargo runs the tests and the executable starts the actual GUI, with no placeholder entry point. Stop when cargo test succeeds and the implementation is complete. Report any unverified checks honestly.\n"
             : "- The repository may be empty. Create the project (.csproj) and source as needed.\n"
               + "- run_command accepts only: new, restore, build, test, run, publish. Use it to check your work.\n"
@@ -547,12 +547,14 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
         [
             Make(ListFilesId.Value, "List files under a worktree-relative directory.",
                 """{"type":"object","properties":{"path":{"type":"string"},"maxEntries":{"type":"integer"}}}"""),
-            Make(ReadFileId.Value, "Read from a 1-based startLine. Use maxCharacters to limit output, usually 2000.",
+            rustDesktop ? Make(ReadFileId.Value, "Read from a 1-based startLine. For edits, set lineCount (1-80) and maxCharacters; a complete range returns rangeSha256 for apply-patch. Truncated means more file follows, not a partial digested range.",
+                """{"type":"object","properties":{"path":{"type":"string"},"startLine":{"type":"integer","minimum":1},"lineCount":{"type":"integer","minimum":1,"maximum":80},"maxCharacters":{"type":"integer"}},"required":["path"]}""")
+            : Make(ReadFileId.Value, "Read from a 1-based startLine. Use maxCharacters to limit output, usually 2000.",
                 """{"type":"object","properties":{"path":{"type":"string"},"startLine":{"type":"integer","minimum":1},"maxCharacters":{"type":"integer"}},"required":["path"]}"""),
             Make(SearchTextId.Value, "Search source lines by pattern. Defaults to *.rs for Cargo, *.cs otherwise. Returns path and 1-based line.",
                 """{"type":"object","properties":{"pattern":{"type":"string"},"glob":{"type":"string"},"maxMatches":{"type":"integer"},"regex":{"type":"boolean"}},"required":["pattern"]}"""),
-            rustDesktop ? Make(ApplyPatchId.Value, "Replace one exact unique substring of an existing file. Preserve all other text. No diff syntax.",
-                """{"type":"object","properties":{"path":{"type":"string"},"oldText":{"type":"string","minLength":1},"newText":{"type":"string"}},"required":["path","oldText","newText"],"additionalProperties":false}""")
+            rustDesktop ? Make(ApplyPatchId.Value, "Replace only one freshly read line range using startLine, lineCount, rangeSha256, newText; OR use unique oldText and newText. Preserve all other text. Never mix formats. No diff syntax.",
+                """{"type":"object","properties":{"path":{"type":"string"},"oldText":{"type":"string","minLength":1},"startLine":{"type":"integer","minimum":1},"lineCount":{"type":"integer","minimum":1,"maximum":80},"rangeSha256":{"type":"string"},"newText":{"type":"string"}},"required":["path","newText"],"additionalProperties":false}""")
             : Make(ApplyPatchId.Value, "Apply a unified diff to an existing file atomically.",
                 """{"type":"object","properties":{"path":{"type":"string"},"unifiedDiff":{"type":"string"}},"required":["path","unifiedDiff"]}"""),
             Make(WriteFileId.Value, "Write a new file or replace a file's contents.",

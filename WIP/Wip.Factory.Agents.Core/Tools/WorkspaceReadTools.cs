@@ -98,9 +98,60 @@ public sealed class ListFilesTool : ITool<ListFilesRequest, ListFilesResult>
     }
 }
 
-public sealed record ReadFileRequest(string Path, int MaxCharacters = 20000, int StartLine = 1);
+/// <summary>Digest-bound source slices. A token commits to the complete current file, path and exact range.</summary>
+internal static class WorkspacePatchRange
+{
+    internal const int MaxLines = 80;
+    internal const int MaxCharacters = 16000;
 
-public sealed record ReadFileResult(string Path, string Content, bool Truncated, int TotalCharacters);
+    internal static (int Start, int Length) Locate(string text, int startLine, int lineCount)
+    {
+        InvalidOperationException Invalid() => new($"{ApplyPatchTool.ContextNotFoundCategory}: invalid bounded line range; read a fresh range.");
+        if (startLine < 1 || lineCount < 1 || lineCount > MaxLines)
+            throw Invalid();
+
+        int start = 0;
+        for (int line = 1; line < startLine; line++)
+        {
+            int newline = text.IndexOf('\n', start);
+            if (newline < 0) throw Invalid();
+            start = newline + 1;
+        }
+
+        int end = start;
+        for (int line = 0; line < lineCount; line++)
+        {
+            if (end >= text.Length) throw Invalid();
+            int newline = text.IndexOf('\n', end);
+            end = newline < 0 ? text.Length : newline + 1;
+        }
+        if (end - start > MaxCharacters) throw Invalid();
+        return (start, end - start);
+    }
+
+    internal static string Digest(string relativePath, string text, int startLine, int lineCount)
+    {
+        var payload = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            Version = "workspace-patch-range@1", RelativePath = relativePath, StartLine = startLine,
+            LineCount = lineCount, Text = text
+        });
+        return "sha256:" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes(payload))).ToLowerInvariant();
+    }
+}
+
+public sealed record ReadFileRequest(string Path, int MaxCharacters = 20000, int StartLine = 1, int? LineCount = null);
+
+public sealed record ReadFileResult(string Path, string Content, bool Truncated, int TotalCharacters)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? RangeSha256 { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? StartLine { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public int? LineCount { get; init; }
+}
 
 /// <summary>Reads a worktree file with a hard output bound.</summary>
 public sealed class ReadFileTool : ITool<ReadFileRequest, ReadFileResult>
@@ -113,6 +164,22 @@ public sealed class ReadFileTool : ITool<ReadFileRequest, ReadFileResult>
         var text = await File.ReadAllTextAsync(absolute, cancellationToken).ConfigureAwait(false);
         var limit = Math.Clamp(request.MaxCharacters, 1, 200_000);
         ArgumentOutOfRangeException.ThrowIfLessThan(request.StartLine, 1);
+        // A patchable observation is complete, never a character-truncated excerpt.
+        if (request.LineCount is int lineCount)
+        {
+            var (rangeStart, rangeLength) = WorkspacePatchRange.Locate(text, request.StartLine, lineCount);
+            if (rangeLength > limit)
+                throw new InvalidOperationException($"{ApplyPatchTool.ContextNotFoundCategory}: range exceeds maxCharacters; read fewer lines.");
+            var relative = WorkspacePaths.Relative(context.WorktreePath!, absolute);
+            return new ReadFileResult(relative, text.Substring(rangeStart, rangeLength),
+                rangeStart + rangeLength < text.Length, text.Length)
+            {
+                RangeSha256 = WorkspacePatchRange.Digest(relative, text, request.StartLine, lineCount),
+                StartLine = request.StartLine,
+                LineCount = lineCount
+            };
+        }
+
         var start = 0;
         for (var line = 1; line < request.StartLine; line++)
         {

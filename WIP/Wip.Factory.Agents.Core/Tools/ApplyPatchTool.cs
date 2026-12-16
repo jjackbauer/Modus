@@ -7,6 +7,9 @@ public sealed record PatchHunkRequest(string Path, string? UnifiedDiff)
 {
     public string? OldText { get; init; }
     public string? NewText { get; init; }
+    public int? StartLine { get; init; }
+    public int? LineCount { get; init; }
+    public string? RangeSha256 { get; init; }
 }
 
 public sealed record PatchHunkResult(string Path, int HunkCount, int AddedLines, int RemovedLines);
@@ -37,8 +40,11 @@ public sealed class ApplyPatchTool : ITool<PatchHunkRequest, PatchHunkResult>
         var original = await File.ReadAllTextAsync(absolute, cancellationToken).ConfigureAwait(false);
         var (updated, hunks, added, removed) = request switch
         {
-            { UnifiedDiff: { } diff, OldText: null, NewText: null } => Apply(original, diff),
-            { UnifiedDiff: null, OldText: { Length: > 0 } before, NewText: { } after } => ReplaceUnique(original, before, after),
+            { UnifiedDiff: { } diff, OldText: null, NewText: null, StartLine: null, LineCount: null, RangeSha256: null } => Apply(original, diff),
+            { UnifiedDiff: null, OldText: { Length: > 0 } before, NewText: { } after, StartLine: null, LineCount: null, RangeSha256: null } => ReplaceUnique(original, before, after),
+            { UnifiedDiff: null, OldText: null, NewText: { } after, StartLine: int startLine,
+                LineCount: int lineCount, RangeSha256: { } expected } => ReplaceRange(original,
+                    WorkspacePaths.Relative(context.WorktreePath!, absolute), startLine, lineCount, expected, after),
             _ => throw new InvalidOperationException($"{UnsupportedFormCategory}: supply one complete patch format.")
         };
 
@@ -49,6 +55,18 @@ public sealed class ApplyPatchTool : ITool<PatchHunkRequest, PatchHunkResult>
             hunks,
             added,
             removed);
+    }
+
+    private static (string, int, int, int) ReplaceRange(string original, string relativePath,
+        int startLine, int lineCount, string expected, string after)
+    {
+        var (start, length) = WorkspacePatchRange.Locate(original, startLine, lineCount);
+        var actual = WorkspacePatchRange.Digest(relativePath, original, startLine, lineCount);
+        var before = original.Substring(start, length);
+        if (!StringComparer.Ordinal.Equals(actual, expected) || before == after || after.Length > WorkspacePatchRange.MaxCharacters)
+            throw new InvalidOperationException($"{ContextNotFoundCategory}: range evidence is stale, unchanged or oversized. Read the exact fresh range before retrying.");
+        static int Lines(string text) => text.Count(ch => ch == '\n') + (text.Length == 0 || text.EndsWith('\n') ? 0 : 1);
+        return (original.Remove(start, length).Insert(start, after), 1, Lines(after), Lines(before));
     }
 
     private static (string, int, int, int) ReplaceUnique(string original, string before, string after)

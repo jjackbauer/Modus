@@ -63,6 +63,19 @@ public sealed class ToolGatewayTests
                 System.Text.Json.JsonSerializer.Serialize(new { path = "sample.rs", startLine,
                     lineCount = 1, rangeSha256, newText }), options)!;
         var tool = new ApplyPatchTool();
+        await File.WriteAllTextAsync(Path.Combine(root, "other.rs"), original);
+        var differentFile = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await tool.ExecuteAsync(Patch(5, "    fixed();\r\n") with { Path = "other.rs" }, context, CancellationToken.None));
+        Assert.Contains(ApplyPatchTool.ContextNotFoundCategory, differentFile.Message, StringComparison.Ordinal);
+        Assert.Equal(original, await File.ReadAllTextAsync(Path.Combine(root, "other.rs")));
+        // Refuse a truncated read and a mixed edit format rather than inventing an observation.
+        var truncated = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await new ReadFileTool().ExecuteAsync(read with { MaxCharacters = 2 }, context, CancellationToken.None));
+        Assert.Contains(ApplyPatchTool.ContextNotFoundCategory, truncated.Message, StringComparison.Ordinal);
+        var mixed = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await tool.ExecuteAsync(Patch(5, "    fixed();\r\n") with { OldText = "duplicate();" }, context, CancellationToken.None));
+        Assert.Contains(ApplyPatchTool.UnsupportedFormCategory, mixed.Message, StringComparison.Ordinal);
+        Assert.Equal(original, await File.ReadAllTextAsync(path));
         // A digest observed for one occurrence cannot authorize another identical occurrence.
         var wrong = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
             await tool.ExecuteAsync(Patch(2, "    fixed();\r\n"), context, CancellationToken.None));
