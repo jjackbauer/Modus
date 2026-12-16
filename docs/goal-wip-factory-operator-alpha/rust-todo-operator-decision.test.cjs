@@ -446,6 +446,22 @@ assert.equal(accepts(mixedGreenInspectionStop),false);
   fs.writeFileSync(p.join(folder,'AC-2-9.png'),frame);fs.writeFileSync(p.join(folder,'AC-2-9.txt'),ocr);
   const match=['','AC-2','9',binary,hash(frame),hash(ocr),folder];
   assert.equal(verify(match,root,contract),true);
+  // The trusted temporary root may be spelled through an OS alias (Windows
+  // short name or junction), whereas the Python driver returns its long path.
+  const alias=p.join(root,'trusted-root-alias');
+  fs.symlinkSync(root,alias,process.platform==='win32'?'junction':'dir');
+  assert.equal(verify(match,alias,contract),true,
+    'native review accepts the canonical spelling of the trusted scratch root');
+  const unrelated=fs.mkdtempSync(p.join(require('node:os').tmpdir(),'native-unrelated-'));
+  try{
+    const unrelatedAlias=p.join(unrelated,'foreign-root-alias');
+    fs.symlinkSync(root,unrelatedAlias,process.platform==='win32'?'junction':'dir');
+    const foreign=[...match.slice(0,-1),p.join(unrelatedAlias,p.basename(folder))];
+    assert.equal(verify(foreign,root,contract),false,'untrusted parent alias is not a trial path');
+  }finally{fs.rmSync(unrelated,{recursive:true,force:true});}
+  const link=p.join(root,'factory-gui-link.1');
+  fs.symlinkSync(folder,link,process.platform==='win32'?'junction':'dir');
+  assert.equal(verify([...match.slice(0,-1),link],root,contract),false,'linked observation folder cannot authorize rework');
   assert.equal(verify(match,root,'sha256:'+'c'.repeat(64)),false);
   assert.equal(verify(match,folder,contract),false);
   fs.writeFileSync(p.join(folder,'AC-2-9.png'),'changed');assert.equal(verify(match,root,contract),false);
