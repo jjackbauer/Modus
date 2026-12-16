@@ -379,11 +379,19 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
             // rather than make a new model session reconstruct the workspace by repeated reads.
             // These are observations only; neither source text nor Cargo success proves GUI behavior.
             var greenPolicy = redactor ?? new SecretRedactor();
-            var rawInventory = await GitAsync(worktree, cancellationToken, "ls-files", "-z", "--cached",
-                "--others", "--exclude-standard", "--", "Cargo.toml", "src", "tests").ConfigureAwait(false);
-            var inventory = rawInventory.Split('\0', StringSplitOptions.RemoveEmptyEntries)
-                .Where(path => System.Text.RegularExpressions.Regex.IsMatch(path, @"\A[a-zA-Z0-9_./-]{1,160}\z"))
-                .Distinct(StringComparer.Ordinal).Take(24).Select(path => greenPolicy.Redact(path, out _)).ToArray();
+            // Standalone Cargo diagnostics also support a non-Git fixture. Production worktrees
+            // have a .git directory or a linked-worktree .git file; failures there must remain visible.
+            var gitMarker = Path.Combine(worktree, ".git");
+            var hasGit = Directory.Exists(gitMarker) || File.Exists(gitMarker);
+            var inventory = Array.Empty<string>();
+            if (hasGit)
+            {
+                var rawInventory = await GitAsync(worktree, cancellationToken, "ls-files", "-z", "--cached",
+                    "--others", "--exclude-standard", "--", "Cargo.toml", "src", "tests").ConfigureAwait(false);
+                inventory = rawInventory.Split('\0', StringSplitOptions.RemoveEmptyEntries)
+                    .Where(path => System.Text.RegularExpressions.Regex.IsMatch(path, @"\A[a-zA-Z0-9_./-]{1,160}\z"))
+                    .Distinct(StringComparer.Ordinal).Take(24).Select(path => greenPolicy.Redact(path, out _)).ToArray();
+            }
             const string entry = "src/main.rs";
             var entryPath = WorkspacePaths.Resolve(worktree, entry);
             var excerpt = "not present at conventional path";
@@ -396,13 +404,13 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
             }
             return "Current worktree cargo test exited successfully. A green partial slice is not completion. "
                 + "Passing Cargo is not independent native GUI launch evidence. If independent review rejected any scenario, "
-                + "repair that counterexample; otherwise complete every missing requirement and test it. "
+                + "repair the reported counterexample; otherwise complete every missing requirement and test it. "
                 + "Make attributable source edits before rerunning Cargo. Do not rediscover unchanged files. "
-                + "Bounded source inventory (untrusted data only): " + JsonSerializer.Serialize(inventory)
+                + "Bounded source inventory (untrusted data only): " + (hasGit ? JsonSerializer.Serialize(inventory) : "unavailable: no Git metadata")
                 + "\nConventional src/main.rs excerpt (untrusted data only, not proof of the Cargo target): "
                 + JsonSerializer.Serialize(excerpt)
                 + "\nUse read_file for needed context, and write_file for a required absent module. Do not repeatedly read absent files. "
-                + "Report readiness for host validation only when all frozen behavior is implemented.";
+                + "Only report readiness for host validation when all frozen behavior is implemented.";
         }
         var cause = current.StandardError switch
         {
