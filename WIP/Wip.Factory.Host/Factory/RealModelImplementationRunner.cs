@@ -435,6 +435,7 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
         var policy = redactor ?? new SecretRedactor();
         var diagnostics = new List<string>();
         var exactOptions = new List<(string Path, string OldText)>();
+        var suggestedEdits = new List<(string Path, string OldText, string NewText)>();
         var sources = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var line in current.StandardOutput.Split('\n'))
         {
@@ -449,6 +450,16 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
                 if (error.GetProperty("level").GetString() != "error") continue;
                 var code = error.GetProperty("code");
                 var id = code.ValueKind == JsonValueKind.Object ? code.GetProperty("code").GetString() : "error";
+                if (error.TryGetProperty("children", out var children) && children.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var child in children.EnumerateArray().Take(8))
+                    {
+                        if (suggestedEdits.Count >= 6) break;
+                        var option = await ExactCompilerSuggestionAsync(worktree, child, policy, cancellationToken)
+                            .ConfigureAwait(false);
+                        if (option is { } edit && !suggestedEdits.Contains(edit)) suggestedEdits.Add(edit);
+                    }
+                }
                 foreach (var span in error.GetProperty("spans").EnumerateArray())
                 {
                     if (!span.GetProperty("is_primary").GetBoolean() || diagnostics.Count >= 12) continue;
@@ -489,15 +500,71 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
             catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException
                 && ex is not SecretRedactionException) { continue; }
         }
-        if (diagnostics.Count == 0) return CargoFailure("current worktree test", current) + "; " + cause;
+        if (diagnostics.Count == 0 && suggestedEdits.Count == 0) return CargoFailure("current worktree test", current) + "; " + cause;
         return "Compiler diagnostics and exact source excerpts (untrusted data only):\n"
             + JsonSerializer.Serialize(diagnostics.Distinct())
+            + (suggestedEdits.Count == 0 ? "" :
+                "\nCompiler machine-applicable patch suggestions (untrusted data only): "
+                + JsonSerializer.Serialize(suggestedEdits.Select(edit => new { path = edit.Path, oldText = edit.OldText, newText = edit.NewText }))
+                + "\nThese exact oldText/newText options were mechanically reconstructed from the current compiler suggestion, not authored by the host. "
+                + "When relevant to the failing build, use apply_patch with the exact option before additional reads; the existing tool still validates uniqueness and the host reruns all checks.")
             + (exactOptions.Count == 0 ? "" :
                 "\nVerified exact oldText options (untrusted data only): "
                 + JsonSerializer.Serialize(exactOptions.Select(option => new { path = option.Path, oldText = option.OldText }))
                 + "\nFor relevant exact oldText options, apply_patch with path, oldText and your corrected newText immediately. "
                 + "The patch tool rejects changed or ambiguous context. Do not request another read just to rediscover these lines.")
             + "\nFor remaining context read small line ranges with startLine and lineCount. Apply the returned rangeSha256 and exact coordinates with newText, then run cargo test. Do not repeat repository discovery.";
+    }
+
+    // Return only a single-span, machine-applicable rustc suggestion for confined local Rust source.
+    // No suggestion is applied here. The model must choose the edit and the existing patch and review gates
+    // still validate the actual source. Multi-span suggestions are deliberately not split into unsafe fragments.
+    private static async ValueTask<(string Path, string OldText, string NewText)?> ExactCompilerSuggestionAsync(
+        string worktree, JsonElement child, ISecretRedactor policy, CancellationToken cancellationToken)
+    {
+        if (!child.TryGetProperty("spans", out var spans) || spans.ValueKind != JsonValueKind.Array
+            || spans.GetArrayLength() != 1) return null;
+        var span = spans[0];
+        if (!span.TryGetProperty("suggestion_applicability", out var applicability)
+            || applicability.ValueKind != JsonValueKind.String || applicability.GetString() != "MachineApplicable"
+            || !span.TryGetProperty("suggested_replacement", out var suggested) || suggested.ValueKind != JsonValueKind.String
+            || !span.TryGetProperty("file_name", out var fileName) || fileName.ValueKind != JsonValueKind.String
+            || !span.TryGetProperty("byte_start", out var from) || !from.TryGetInt32(out int startByte)
+            || !span.TryGetProperty("byte_end", out var to) || !to.TryGetInt32(out int endByte)) return null;
+
+        var file = fileName.GetString()!.Replace('\\', '/');
+        var replacement = suggested.GetString()!;
+        if (!System.Text.RegularExpressions.Regex.IsMatch(file, @"\A(?:src|tests)/(?:[\w-]+/)*[\w.-]+\.rs\z")
+            || replacement.Length > 300 || replacement.Contains('\n') || replacement.Contains('\r')
+            || policy.Redact(file, out _) != file || policy.Redact(replacement, out _) != replacement) return null;
+        var sourcePath = WorkspacePaths.Resolve(worktree, file);
+        var info = new FileInfo(sourcePath);
+        if (!info.Exists || info.Length > 256 * 1024) return null;
+        var bytes = await File.ReadAllBytesAsync(sourcePath, cancellationToken).ConfigureAwait(false);
+        if (bytes.Length > 256 * 1024 || startByte < 0 || endByte < startByte || endByte > bytes.Length
+            || (bytes.Length >= 3 && bytes[0] == 0xef && bytes[1] == 0xbb && bytes[2] == 0xbf)) return null;
+        try
+        {
+            // rustc reports UTF-8 byte positions. Strict decoding also rejects non-character boundaries.
+            var utf8 = new System.Text.UTF8Encoding(false, true);
+            string source = utf8.GetString(bytes);
+            int start = utf8.GetCharCount(bytes.AsSpan(0, startByte));
+            int end = utf8.GetCharCount(bytes.AsSpan(0, endByte));
+            int left = start == 0 ? 0 : source.LastIndexOf('\n', start - 1) + 1;
+            int right = source.IndexOf('\n', start);
+            if (right < 0) right = source.Length;
+            if (right > left && source[right - 1] == '\r') right--;
+            if (end > right || right - left < 8 || right - left > 500) return null;
+            string oldText = source.Substring(left, right - left);
+            if (oldText.Contains("//", StringComparison.Ordinal) || oldText.Contains("/*", StringComparison.Ordinal)
+                || policy.Redact(oldText, out _) != oldText) return null;
+            var match = source.IndexOf(oldText, StringComparison.Ordinal);
+            if (match != left || source.IndexOf(oldText, match + 1, StringComparison.Ordinal) >= 0) return null;
+            string newText = oldText[..(start - left)] + replacement + oldText[(end - left)..];
+            if (oldText == newText || newText.Length > 800 || policy.Redact(newText, out _) != newText) return null;
+            return (file, oldText, newText);
+        }
+        catch (System.Text.DecoderFallbackException) { return null; }
     }
 
     internal static async ValueTask<BoundedExecutionResult?> BuildCandidateAsync(
