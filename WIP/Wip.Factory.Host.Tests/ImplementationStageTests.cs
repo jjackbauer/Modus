@@ -343,6 +343,32 @@ public sealed class ImplementationStageTests
         Assert.DoesNotContain(tools, t => t.Name == RealModelImplementationRunner.WriteFileId.Value);
         Assert.Contains(tools, t => t.IsEdit && t.Name == RealModelImplementationRunner.ApplyPatchId.Value);
         Assert.Contains(tools, t => t.IsVerification && t.Name == RealModelImplementationRunner.RunCommandId.Value);
+        Assert.DoesNotContain("write_file", Assert.Single(tools.Where(t => t.Name == RealModelImplementationRunner.ReadFileId.Value)).Description, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("Compiler diagnostics: src/lib.rs:2:1 E0583 file not found for module", true, false)]
+    [InlineData("Compiler diagnostics: src/lib.rs:2:1 E0308 type mismatch", true, true)]
+    [InlineData("Compiler diagnostics: src/lib.rs:2:1 E0308 type mismatch", false, false)]
+    [InlineData("Compiler diagnostics: E0583 file not found for module\nManifest dependency context (untrusted data only): x", true, false)]
+    [InlineData("Compiler diagnostics: E0433 unlinked crate\nManifest dependency context (untrusted data only): x", false, true)]
+    public void FocusedRepair_GivenObservedCompilerDiagnostics_OnlyNarrowsWhenExistingFileEditIsSufficient(string prior, bool stalled, bool expected)
+    {
+        Assert.Equal(expected, RealModelImplementationRunner.ShouldFocusRustRepair(prior, stalled));
+    }
+
+    [Fact]
+    public void FocusedRepair_GivenFrozenRequirement_PromptNamesOnlyItsCurrentlyAvailableTools()
+    {
+        var request = new ImplementationRequest("work", "repo", "Frozen requirement", ["Original scenario"]);
+        var prompt = RealModelImplementationRunner.BuildFocusedRustRepairPrompt(request);
+        Assert.Contains("read_file, apply_patch, run_command", prompt, StringComparison.Ordinal);
+        Assert.Contains("Frozen requirement", prompt, StringComparison.Ordinal);
+        Assert.Contains("Original scenario", prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("write_file", prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("list_files", prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("search_text", prompt, StringComparison.Ordinal);
+        Assert.Contains("preserve", prompt, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
