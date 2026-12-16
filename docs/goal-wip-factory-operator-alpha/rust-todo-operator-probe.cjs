@@ -283,6 +283,17 @@ function verifyDispatch(manifest) {
         failedVerification && lastObservation?.outcome==='Failed' && lastObservation.failureCategory==='Failed' &&
         /; reason=verification-not-ready$/.test(lastObservation.summary) &&
         patchContextOnly({...lastObservation,summary:lastObservation.summary.replace(/; reason=verification-not-ready$/,'')});
+      // A verified compiler/test failure can be followed by incremental build timeouts.
+      // A timeout is not success: only accept the bounded, inspected retry when all
+      // observations have zero tool errors and there is no terminating permission refusal.
+      const timedOutAfterFailedVerification=reviewedRepairDigest &&
+        fault.category==='implementation-agent-failed:verification-not-ready' &&
+        failedVerification && lastObservation?.outcome==='Failed' &&
+        lastObservation.failureCategory==='Failed' &&
+        /; toolErrors=0(?:; check=101)+; check=wall-limit(?:; check=wall-limit)*; reason=verification-not-ready$/.test(lastObservation.summary) &&
+        fault.observations.every(o=>o.outcome==='Failed' && (
+          o.failureCategory==='ToolFailureLimitReached' && /; toolErrors=0; reason=closed-inspections$/.test(o.summary) ||
+          o.failureCategory==='Failed' && /; toolErrors=0(?:; check=(?:101|wall-limit))+; reason=verification-not-ready$/.test(o.summary)));
       const closedAfterCompilerFailure=failedVerification;
       const closedAfterReviewedRuntimeFailure=reviewedRepairDigest &&
         fault.observations.length>0 && fault.observations.every(o=>o.outcome==='Failed' &&
@@ -291,7 +302,7 @@ function verifyDispatch(manifest) {
         lastObservation?.outcome==='Failed' && lastObservation.failureCategory==='ToolFailureLimitReached' &&
         /; reason=closed-inspections$/.test(lastObservation.summary) &&
         (closedAfterCompilerFailure || closedAfterReviewedRuntimeFailure);
-      if(!((fault.category==='validation-failed' && (compilerFailure || noTests || namedTestFailure)) || failedCheck || unresolved || patchConflict || stoppedAfterPatchConflict || closedInspection) ||
+      if(!((fault.category==='validation-failed' && (compilerFailure || noTests || namedTestFailure)) || failedCheck || unresolved || patchConflict || stoppedAfterPatchConflict || timedOutAfterFailedVerification || closedInspection) ||
           !fault.remaining || Date.now()>=deadline)break;
       await retry.click();
       const receipt=page.locator('#retry-result');

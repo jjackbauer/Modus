@@ -192,3 +192,40 @@ for (const mutate of [
   mutate(refused);
   assert.equal(repairReview(refused), false);
 }
+
+// Observed in trial 49686534913 attempt 2: a known review rejection was followed by
+// failed Cargo checks and bounded timeouts without tool errors. Never mistake a timeout for readiness.
+const timedOutReviewRepair = {
+  "category": "implementation-agent-failed:verification-not-ready",
+  "remaining": 2,
+  "observations": [
+    {
+      "outcome": "Failed",
+      "failureCategory": "ToolFailureLimitReached",
+      "summary": "Execution port returned; model identity is requested; steps=22; toolErrors=0; reason=closed-inspections"
+    },
+    {
+      "outcome": "Failed",
+      "failureCategory": "Failed",
+      "summary": "Execution port returned; model identity is requested; steps=23; toolErrors=0; check=101; check=101; reason=verification-not-ready"
+    },
+    {
+      "outcome": "Failed",
+      "failureCategory": "Failed",
+      "summary": "Execution port returned; model identity is requested; steps=26; toolErrors=0; check=101; check=101; check=101; check=wall-limit; check=wall-limit; reason=verification-not-ready"
+    }
+  ]
+};
+assert.equal(accepts(timedOutReviewRepair, reviewedDigest), true);
+assert.equal(accepts(timedOutReviewRepair), false);
+assert.equal(accepts({...timedOutReviewRepair, remaining:0},reviewedDigest), false);
+const wallAfterGreen=structuredClone(timedOutReviewRepair);
+wallAfterGreen.observations[1].summary=wallAfterGreen.observations[1].summary.replace('check=101','check=0');
+assert.equal(accepts(wallAfterGreen,reviewedDigest),false);
+const wallAfterPermission=structuredClone(timedOutReviewRepair);
+wallAfterPermission.observations[0].summary=wallAfterPermission.observations[0].summary.replace('reason=closed-inspections','reason=tool-not-offered');
+assert.equal(accepts(wallAfterPermission,reviewedDigest),false);
+const wallOnly=structuredClone(timedOutReviewRepair);
+wallOnly.observations=wallOnly.observations.slice(-1);
+wallOnly.observations[0].summary=wallOnly.observations[0].summary.replaceAll('check=101; ','');
+assert.equal(accepts(wallOnly,reviewedDigest),false);

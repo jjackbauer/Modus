@@ -164,19 +164,43 @@ public sealed class ReadFileTool : ITool<ReadFileRequest, ReadFileResult>
         var text = await File.ReadAllTextAsync(absolute, cancellationToken).ConfigureAwait(false);
         var limit = Math.Clamp(request.MaxCharacters, 1, 200_000);
         ArgumentOutOfRangeException.ThrowIfLessThan(request.StartLine, 1);
-        // A patchable observation is complete, never a character-truncated excerpt.
-        if (request.LineCount is int lineCount)
+        // Reading is an observation, not an edit. Return the available complete prefix
+        // near EOF or within the character budget. Only a whole-line range gets an edit token;
+        // a partial first line or empty read is ordinary diagnostic output, not a tool failure.
+        if (request.LineCount is int requestedLines)
         {
-            var (rangeStart, rangeLength) = WorkspacePatchRange.Locate(text, request.StartLine, lineCount);
-            if (rangeLength > limit)
-                throw new InvalidOperationException($"{ApplyPatchTool.ContextNotFoundCategory}: range exceeds maxCharacters; read fewer lines.");
             var relative = WorkspacePaths.Relative(context.WorktreePath!, absolute);
-            return new ReadFileResult(relative, text.Substring(rangeStart, rangeLength),
-                rangeStart + rangeLength < text.Length, text.Length)
+            int rangeStart = 0;
+            for (int line = 1; line < request.StartLine; line++)
             {
-                RangeSha256 = WorkspacePatchRange.Digest(relative, text, request.StartLine, lineCount),
+                int newline = text.IndexOf('\n', rangeStart);
+                if (newline < 0)
+                    return new ReadFileResult(relative, string.Empty, false, text.Length);
+                rangeStart = newline + 1;
+            }
+            int end = rangeStart, actualLines = 0;
+            int lineLimit = Math.Clamp(requestedLines, 1, WorkspacePatchRange.MaxLines);
+            int characterLimit = Math.Min(limit, WorkspacePatchRange.MaxCharacters);
+            while (end < text.Length && actualLines < lineLimit)
+            {
+                int newline = text.IndexOf('\n', end);
+                int candidate = newline < 0 ? text.Length : newline + 1;
+                if (candidate - rangeStart > characterLimit) break;
+                end = candidate;
+                actualLines++;
+            }
+            if (actualLines == 0)
+            {
+                int fragmentLength = Math.Min(text.Length - rangeStart, characterLimit);
+                return new ReadFileResult(relative, text.Substring(rangeStart, fragmentLength),
+                    rangeStart + fragmentLength < text.Length, text.Length);
+            }
+            return new ReadFileResult(relative, text.Substring(rangeStart, end - rangeStart),
+                end < text.Length, text.Length)
+            {
+                RangeSha256 = WorkspacePatchRange.Digest(relative, text, request.StartLine, actualLines),
                 StartLine = request.StartLine,
-                LineCount = lineCount
+                LineCount = actualLines
             };
         }
 
