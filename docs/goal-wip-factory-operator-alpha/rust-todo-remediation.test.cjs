@@ -17,6 +17,18 @@ unauthorized.observations[0].summary=prefix+'0; reason=model-http-401';
 assert.equal(implementationClass(unauthorized,true),null);
 const patch=fault('ToolFailureLimitReached',prefix+'3; factory.tool.apply-patch=patch-context-not-found; factory.tool.apply-patch=patch-context-not-found; factory.tool.apply-patch=patch-context-not-found');
 assert.equal(implementationClass(patch,false),'patch');
+const batch=structuredClone(patch);
+batch.observations[0].summary='Execution port returned; model identity is requested; steps=8; toolErrorCounts=factory.tool.apply-patch/patch-context-not-found:3,factory.tool.apply-patch/patch-unsupported-form:2; toolErrors=5; factory.tool.apply-patch=patch-context-not-found; factory.tool.apply-patch=patch-context-not-found; factory.tool.apply-patch=patch-unsupported-form';
+assert.equal(implementationClass(batch,false),'patch','classified atomic rejects beyond the display sample remain recoverable');
+const hiddenUnsafe=structuredClone(batch);
+hiddenUnsafe.observations[0].summary=hiddenUnsafe.observations[0].summary.replace('patch-unsupported-form:2','patch-unsupported-form:1,factory.tool.write-file/path-outside-worktree:1');
+assert.equal(implementationClass(hiddenUnsafe,true),null,'unshown unsafe error in full count refuses retry');
+const wrongTotal=structuredClone(batch);
+wrongTotal.observations[0].summary=wrongTotal.observations[0].summary.replace('toolErrors=5','toolErrors=6');
+assert.equal(implementationClass(wrongTotal,true),null);
+const unsupported=fault('ToolFailureLimitReached',prefix+'1; factory.tool.apply-patch=patch-unsupported-form');
+assert.equal(implementationClass(unsupported,false),'patch');
+
 const denied=structuredClone(patch);
 denied.observations[0].summary=denied.observations[0].summary.replace('patch-context-not-found','path-outside-worktree');
 assert.equal(implementationClass(denied,true),null,'a path escape cannot become a retry even if another predicate approves');

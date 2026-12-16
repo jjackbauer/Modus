@@ -50,6 +50,21 @@ public sealed class DispatcherTests : IDisposable
         Assert.Equal(0, Count((verify, ToolResult.Error("refused", passed)), write));
     }
 
+    [Fact]
+    public void Dispatcher_GivenMoreThanThreeToolErrors_CountsEveryCategoryWithoutRawData()
+    {
+        var patch = ("factory.tool.apply-patch", ToolResult.Error("p", "tool-error: InvalidOperationException: patch-context-not-found: confidential"));
+        var unsupported = ("factory.tool.apply-patch", ToolResult.Error("x", "tool-error: InvalidOperationException: patch-unsupported-form: confidential"));
+        var refusal = ("factory.tool.write-file", ToolResult.Error("w", "tool-error: InvalidOperationException: path-outside-worktree: confidential"));
+        var valid = ("factory.tool.write-file", ToolResult.Success("ok", "confidential"));
+        var counts = FactoryAgentDispatcher.SummarizeToolErrors([patch, patch, patch, unsupported, refusal, valid]);
+        Assert.Equal(new[] {
+            "factory.tool.apply-patch/patch-context-not-found:3",
+            "factory.tool.apply-patch/patch-unsupported-form:1",
+            "factory.tool.write-file/path-outside-worktree:1"
+        }, counts);
+    }
+
     [Theory]
     [InlineData("timeout: tool 'factory.tool.list-files' exceeded 10s.", "timeout")]
     [InlineData("tool-error: InvalidOperationException: path-outside-worktree: C:/private", "path-outside-worktree")]

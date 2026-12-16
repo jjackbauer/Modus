@@ -240,7 +240,12 @@ public sealed class FactoryAgentDispatcher
             var pending = CountPendingCargoRechecks(calls.Select(pair =>
                 (offeredTools.First(tool => tool.Name == pair.First.Name), pair.Second)).ToArray());
             var pendingSummary = pending == 0 ? "" : $"; pendingCargoRecheck={pending}";
-            var summary = $"Execution port returned; model identity is requested; steps={result.Steps.Count}{patchSummary}{compilerSummary}{pendingSummary}; toolErrors={calls.Count(p => p.Second.IsError)}";
+            // The first three errors below are a readable sample, not sufficient evidence for
+            // admitting a long sequence of recoverable patch misses. Count every returned error by
+            // fixed category, without recording its arguments, paths or raw exception message.
+            var errorCounts = SummarizeToolErrors(calls.Select(p => (p.First.Name, p.Second)).ToArray());
+            var errorSummary = errorCounts.Length == 0 ? "" : "; toolErrorCounts=" + string.Join(",", errorCounts);
+            var summary = $"Execution port returned; model identity is requested; steps={result.Steps.Count}{patchSummary}{compilerSummary}{pendingSummary}{errorSummary}; toolErrors={calls.Count(p => p.Second.IsError)}";
             foreach (var pair in calls.Where(static p => p.Second.IsError).Take(3))
             {
                 // Preserve the failing operation without copying paths, hunks, or provider arguments.
@@ -342,6 +347,13 @@ public sealed class FactoryAgentDispatcher
         }
         return pending;
     }
+
+    /// <summary>All returned tool errors, summarized by fixed category rather than raw provider data.</summary>
+    public static string[] SummarizeToolErrors(IReadOnlyList<(string Tool, ToolResult Result)> calls) =>
+        calls.Where(static p => p.Result.IsError)
+            .GroupBy(p => (p.Tool, Category: ClassifyToolError(p.Result.Content)))
+            .OrderBy(g => g.Key.Tool, StringComparer.Ordinal).ThenBy(g => g.Key.Category, StringComparer.Ordinal)
+            .Select(g => $"{g.Key.Tool}/{g.Key.Category}:{g.Count()}").ToArray();
 
     /// <summary>Fixed error categories only; never include raw paths, arguments or diagnostic messages.</summary>
     public static string ClassifyToolError(string content) => content switch

@@ -784,7 +784,7 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
             + "RULES\n"
             + "- Use the tools. Write real files; do not describe them.\n"
             + instructions
-            + "- Paths are relative to the repository root.\n";
+            + "- Every tool path is relative to the repository root, for example Cargo.toml or src/main.rs. Never pass an absolute path, drive letter, leading slash, or parent traversal, even when a diagnostic displays one. Use the confined relative path returned by list_files or search_text.\n";
 
         if (!string.IsNullOrWhiteSpace(request.ReworkContext))
         {

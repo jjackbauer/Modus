@@ -3,6 +3,9 @@
 const LIMITS = Object.freeze({compile:10, test:10, patch:10, checkpoint:5, transient:5, review:10});
 const TOTAL_LIMIT = 30;
 const STALL_LIMIT = 5;
+const patchCategory=category=>['patch-context-not-found','patch-unsupported-form','patch-target-missing'].includes(category);
+const safeToolError=(tool,category)=>tool==='factory.tool.apply-patch'&&patchCategory(category) ||
+  ['factory.tool.list-files','factory.tool.search-text','factory.tool.read-file'].includes(tool)&&category==='timeout';
 
 function safeObservedHistory(observations) {
   if (!Array.isArray(observations) || !observations.length) return false;
@@ -17,12 +20,25 @@ function safeObservedHistory(observations) {
         ![null,'Failed','ToolFailureLimitReached','TokenBudgetExhausted','MaxStepsReached','TimedOut'].includes(o.failureCategory) ||
         !/^Execution port returned; model identity is requested; steps=\d+(?:;|$)/.test(s) ||
         /; refusal=/.test(s)) return false;
-    const count = s.match(/; toolErrors=([0-3])(?:;|$)/);
+    const count = s.match(/; toolErrors=(\d+)(?:;|$)/);
     const errors = [...s.matchAll(/; (factory\.tool\.[a-z-]+)=([a-z-]+)(?=;|$)/g)];
-    if (!count || errors.length !== Number(count[1])) return false;
-    if (!errors.every(([,tool,category]) =>
-        tool === 'factory.tool.apply-patch' && category === 'patch-context-not-found' ||
-        ['factory.tool.list-files','factory.tool.search-text','factory.tool.read-file'].includes(tool) && category === 'timeout')) return false;
+    if (!count || !Number.isSafeInteger(+count[1]) || +count[1]>1000) return false;
+    const total=+count[1], histogram=s.match(/; toolErrorCounts=([^;]+)(?:;|$)/)?.[1];
+    if(total===0 && (histogram||errors.length))return false;
+    if(histogram){
+      const counts=new Map();
+      for(const entry of histogram.split(',')){
+        const m=entry.match(/^(factory\.tool\.[a-z-]+)\/([a-z-]+):([1-9]\d*)$/);
+        if(!m||!safeToolError(m[1],m[2])||counts.has(m[1]+'/'+m[2])||!Number.isSafeInteger(+m[3]))return false;
+        counts.set(m[1]+'/'+m[2],+m[3]);
+      }
+      if([...counts.values()].reduce((a,b)=>a+b,0)!==total||errors.length!==Math.min(3,total))return false;
+      for(const [,tool,category] of errors){
+        const key=tool+'/'+category,remaining=counts.get(key)||0;
+        if(!remaining)return false;
+        counts.set(key,remaining-1);
+      }
+    }else if(total>3||errors.length!==total||!errors.every(([,tool,category])=>safeToolError(tool,category)))return false;
     const reason=s.match(/; reason=([^;]+)$/)?.[1];
     return !reason || ['verification-not-ready','closed-inspections','model-transport',
       'model-http-408','model-http-429','model-http-500','model-http-502','model-http-503','model-http-504'].includes(reason);
@@ -45,7 +61,7 @@ function extraRecoveryClass(fault) {
       /; check=wall-limit(?:; check=wall-limit)*; reason=verification-not-ready$/.test(last.summary)) return 'transient';
   if (['ToolFailureLimitReached','Failed'].includes(last.failureCategory) &&
       ['implementation-agent-failed:ToolFailureLimitReached','implementation-agent-failed:verification-not-ready'].includes(fault.category) &&
-      /; factory\.tool\.apply-patch=patch-context-not-found(?:;|$)/.test(last.summary)) return 'patch';
+      /; factory\.tool\.apply-patch=patch-(?:context-not-found|unsupported-form|target-missing)(?:;|$)|\bfactory\.tool\.apply-patch\/patch-(?:context-not-found|unsupported-form|target-missing):[1-9]/.test(last.summary)) return 'patch';
   if (last.failureCategory === 'no-attributable-change' && fault.category === 'no-attributable-change') return 'checkpoint';
   return null;
 }
