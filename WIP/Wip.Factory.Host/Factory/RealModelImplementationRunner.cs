@@ -351,7 +351,10 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
                 + "application modules and Cargo actually discovers and runs meaningful tests. Repair disconnected "
                 + "sources and verify the GUI entry point before declaring readiness.";
         if (current.Completed)
-            return "Current worktree cargo test exited successfully. Check remaining requirements and report readiness for host validation.";
+            return "Current worktree cargo test exited successfully. Passing Cargo is not independent native GUI launch evidence. "
+                + "If independent review rejected any scenario, repair the reported counterexample with attributable source changes "
+                + "before running cargo test again. Check remaining requirements and report readiness for host validation only "
+                + "when no known review counterexample remains unresolved.";
         var cause = current.StandardError switch
         {
             string error when error.Contains("failed to load manifest", StringComparison.Ordinal) => "dependency manifest missing",
@@ -487,6 +490,9 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
         var instructions = document?.SupportedClassId == SupportedAppClass.RustDesktop
             ? "- Use a root Cargo.toml with exactly one runnable desktop binary target, Rust source and meaningful automated tests. A library alone cannot launch. Ignore target/ in Git.\n"
               + "- Only after writing Cargo.toml, code and tests, use run-command with subcommand test and arguments [] as a standalone tool call. It runs cargo test. If terminatedByWallTime is true, no result is available. Retry the incremental build immediately. Fix compiler or test failures before rerunning. Do not use a .NET project.\n"
+              + "- Native desktop verification can run on interactive Windows or Linux systems without an accelerated graphics adapter. "
+              + "Use native widgets or a genuine software-rendered GUI path that does not require hardware OpenGL or WGPU adapter initialization. "
+              + "Do not substitute a console interface, fake the GUI, or assume Cargo success proves launch.\n"
               + "- Keep files small. Every prior file read and write consumes context again on each turn. Search for specific symbols and read only short ranges with startLine and maxCharacters. Do not re-read unchanged files.\n"
               + "- For repairs use apply-patch with path, oldText and newText. Copy an exact unique substring from the file, including whitespace. Do not send a diff. If ambiguous add surrounding context.\n"
               + "- Write automated tests before reviewing files. Reserve the last quarter of the budget for a tool-free readiness decision. An exit code of zero with zero tests is incomplete. Ensure Cargo runs the tests and the executable starts the actual GUI, with no placeholder entry point. Stop when cargo test succeeds and the implementation is complete. Report any unverified checks honestly.\n"
@@ -510,6 +516,15 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
                     ? "\nInspect the existing Cargo targets and repair the reported desktop failure in place. Preserve tests and the frozen contract."
                     : "\nDo not start over. First inspect what is there: list_files, then read_file or search_text"
                       + "\non the endpoint named in the failure, and fix the defect in place. The acceptance contract is not negotiable.");
+            if (document?.SupportedClassId == SupportedAppClass.RustDesktop
+                && (request.ReworkContext.Contains(";cause=opengl-2-unavailable;", StringComparison.Ordinal)
+                    || request.ReworkContext.Contains(";cause=wgpu-adapter-unavailable;", StringComparison.Ordinal)))
+            {
+                prompt += "\nThe independent native launch failed because a graphics adapter was unavailable. "
+                    + "Repair the actual GUI startup and rendering path using native widgets or a software-rendered fallback. "
+                    + "Do not alternate between already failed hardware-dependent backends. Preserve the frozen desktop "
+                    + "contract and tests, make attributable edits, then run cargo test. The host will independently launch the GUI.";
+            }
         }
 
         return prompt;
