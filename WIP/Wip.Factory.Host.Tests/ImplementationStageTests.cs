@@ -674,7 +674,50 @@ public sealed class ImplementationStageTests
         Assert.Contains("Windows window launch only", prompt, StringComparison.Ordinal);
         Assert.Contains("Linux still requires independent verification", prompt, StringComparison.Ordinal);
         Assert.Contains("do not downgrade to FLTK 0.x", prompt, StringComparison.Ordinal);
+        Assert.Contains("app::is_event_ctrl()", prompt, StringComparison.Ordinal);
+        Assert.Contains("Key::from_char", prompt, StringComparison.Ordinal);
+        Assert.Contains("Shortcut::Ctrl | Shortcut::from_char", prompt, StringComparison.Ordinal);
+        Assert.Contains("WidgetExt::take_focus", prompt, StringComparison.Ordinal);
+        Assert.Contains("do not invent Key::Num1", prompt, StringComparison.Ordinal);
         Assert.Contains("host will independently launch the GUI", prompt, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task NativeToolkitCompatibility_GivenPinnedFltk_CompilesKeyboardAndFocusApi()
+    {
+        var directory = Directory.CreateTempSubdirectory("factory-fltk-api-probe-");
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(directory.FullName, "src"));
+            await File.WriteAllTextAsync(Path.Combine(directory.FullName, "Cargo.toml"),
+                "[package]\nname = 'factory-fltk-api-probe'\nversion = '0.1.0'\nedition = '2021'\n[dependencies]\n"
+                + "fltk = { version = '=1.5.24', features = ['fltk-bundled'] }\n");
+            // This is a compile-only dependency API probe, not product UI or a desktop acceptance fixture.
+            // The function never runs and cannot be counted as behavior evidence.
+            await File.WriteAllTextAsync(Path.Combine(directory.FullName, "src", "lib.rs"), """
+                use fltk::{app, enums::{Key, Shortcut}, prelude::*};
+                pub fn probe(widget: &mut impl WidgetExt) {
+                    let _ctrl = app::is_event_ctrl();
+                    let _letter = app::event_key() == Key::from_char('f');
+                    let _digit = Key::from_char('1');
+                    let _space = Key::from_char(' ');
+                    let _shortcut = Shortcut::Ctrl | Shortcut::from_char('f');
+                    let _focus = widget.take_focus();
+                    let _focused = widget.has_focus();
+                }
+                #[test] fn probe_compiles() {
+                    assert_eq!(Key::from_char('f').to_char(), Some('f'));
+                }
+                """);
+            var result = await RealModelImplementationRunner.RunCargoAsync(directory.FullName,
+                ["test", "--quiet", "--jobs", "1"], default);
+            Assert.True(result.Completed, result.StandardError);
+            Assert.True(RealModelImplementationRunner.CargoTestsRan(result));
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
     }
 
     private const string Requirement = """
