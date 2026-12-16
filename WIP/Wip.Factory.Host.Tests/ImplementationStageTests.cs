@@ -507,6 +507,9 @@ public sealed class ImplementationStageTests
             Assert.True(observed.IsolationApplied);
             Assert.Equal(101, observed.ExitCode);
             Assert.Contains("E0308", observed.StandardError, StringComparison.Ordinal);
+            using var observedJson = JsonDocument.Parse(JsonSerializer.Serialize(observed, JsonSerializerOptions.Web));
+            Assert.Contains(observedJson.RootElement.GetProperty("cargoCompilerErrorCodes").EnumerateArray(),
+                item => item.GetString() == "E0308");
             Assert.DoesNotContain("private-marker", observed.StandardError, StringComparison.Ordinal);
 
             var retry = await RealModelImplementationRunner.RustRetryContextAsync(directory.FullName, "uncommitted", [], default);

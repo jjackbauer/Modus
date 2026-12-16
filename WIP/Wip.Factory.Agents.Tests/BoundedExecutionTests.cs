@@ -5,6 +5,29 @@ namespace Wip.Factory.Agents.Tests;
 
 public sealed class BoundedExecutionTests
 {
+    [Fact]
+    public void CompilerFeedback_GivenRegistryMethodNote_RetainsDeclarationWithoutExternalPath()
+    {
+        using var json = System.Text.Json.JsonDocument.Parse("""
+            {"children":[
+              {"level":"note","message":"method defined here","spans":[
+                {"file_name":"C:/Users/private-runner/.cargo/registry/src/index.example/egui-0.31.1/src/ui.rs",
+                 "text":[{"text":"pub fn example(&self, size: Vec2) -> Response { // private-comment"}]}
+              ]},
+              {"level":"note","message":"method defined here","spans":[
+                {"file_name":"C:/Users/private-runner/other/private.rs",
+                 "text":[{"text":"fn do_not_disclose() {}"}]}
+              ]}
+            ]}
+            """);
+        var feedback = RunCommandTool.RelatedCompilerContext(json.RootElement);
+        Assert.Contains("registry dependency declaration", feedback, StringComparison.Ordinal);
+        Assert.Contains("pub fn example(&self, size: Vec2) -> Response", feedback, StringComparison.Ordinal);
+        Assert.DoesNotContain("private-runner", feedback, StringComparison.Ordinal);
+        Assert.DoesNotContain("private-comment", feedback, StringComparison.Ordinal);
+        Assert.DoesNotContain("do_not_disclose", feedback, StringComparison.Ordinal);
+    }
+
     private static string TempDirectory()
     {
         var path = Path.Combine(Path.GetTempPath(), "wip-bounded-" + Guid.NewGuid().ToString("N"));
