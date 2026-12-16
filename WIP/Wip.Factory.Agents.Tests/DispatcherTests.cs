@@ -956,6 +956,69 @@ public sealed class DispatcherTests : IDisposable
         Assert.Equal(reserve, wire.LastRequest.Contains("READY_FOR_VERIFICATION", StringComparison.Ordinal));
     }
 
+    // Adapter/allowlist regression only: a response containing tool calls, never an accepted product.
+    private sealed class FactoryWireToolBatch(string[] functionNames) : HttpMessageHandler
+    {
+        public string LastRequest { get; private set; } = "";
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            LastRequest = await request.Content!.ReadAsStringAsync(token);
+            return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content = new StringContent(JsonSerializer.Serialize(new
+                {
+                    choices = new[] { new { message = new { tool_calls = functionNames.Select((name, i) => new
+                    {
+                        id = "call-" + i, function = new { name, arguments = "{}" }
+                    }) } } },
+                    usage = new { prompt_tokens = 11, completion_tokens = 7 }
+                }))
+            };
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Executor_GivenLargeToolHistory_UsesStableFactoryWireNamesWithoutGrantingUnlistedTools(bool forbidden)
+    {
+        using var wire = new FactoryWireToolBatch(forbidden ? ["apply_patch", "write_file"] : ["apply_patch"]);
+        using var client = new HttpClient(wire);
+        var model = new DeepSeekChatModel(client,
+            new DeepSeekModelProviderOptions(new Uri("https://example.invalid/"), "unused", TimeSpan.FromSeconds(5)));
+        var invoker = new CountingToolInvoker();
+        string[] wireNames = ["list_files", "read_file", "search_text", "apply_patch", "write_file", "run_command"];
+        var canonical = wireNames.Select(name => "factory.tool." + name.Replace('_', '-')).ToArray();
+        var offered = canonical.Where(name => !forbidden || name != "factory.tool.write-file")
+            .Select(name => new ToolDefinition(name, "bounded tool", JsonSerializer.SerializeToElement(new { type = "object" })))
+            .ToArray();
+        // The historical write is not permission to write in a focused repair.
+        var past = new ToolCall("past", "factory.tool.write-file", JsonSerializer.SerializeToElement(new { }));
+        var request = new AgentExecutionRequest(Session, "inspect exact line and correct", "deepseek-chat",
+            tools: offered, initialMessages: [ChatMessage.Assistant("", [past]), ChatMessage.Tool("past", "prior receipt")],
+            options: new AgentLoopOptions { EnforceToolAllowlist = true, MaxSteps = 1, MaxTotalTokens = 1000 });
+        var result = await new AgentExecutor(model, invoker).ExecuteAsync(request,
+            new CapabilityContext(Session, WorktreePath: string.Empty), CancellationToken.None);
+        using var body = JsonDocument.Parse(wire.LastRequest);
+        var actual = body.RootElement.GetProperty("tools").EnumerateArray()
+            .Select(tool => tool.GetProperty("function").GetProperty("name").GetString()).ToArray();
+        Assert.Equal(wireNames.Where(name => !forbidden || name != "write_file").ToArray(), actual);
+        var historyName = body.RootElement.GetProperty("messages").EnumerateArray()
+            .Single(message => message.TryGetProperty("tool_calls", out _))
+            .GetProperty("tool_calls")[0].GetProperty("function").GetProperty("name").GetString();
+        Assert.Equal("write_file", historyName);
+        if (forbidden)
+        {
+            Assert.Empty(invoker.Names);
+            Assert.Equal("tool-not-offered", result.Error);
+        }
+        else
+        {
+            Assert.Equal("factory.tool.apply-patch", Assert.Single(invoker.Names));
+            Assert.Equal(AgentExecutionStatus.MaxStepsReached, result.Status);
+        }
+    }
+
     [Fact]
     public async Task Executor_GivenLargeToolHistory_BoundsReplayWithoutLosingTaskOrLatestObservation()
     {
@@ -1150,6 +1213,7 @@ public sealed class DispatcherTests : IDisposable
         if (mode != 2)
         {
             Assert.Contains("reason=tool-not-offered", recorded.Summary, StringComparison.Ordinal);
+            Assert.Contains("refusal=not-in-offered-set", recorded.Summary, StringComparison.Ordinal);
             Assert.Equal("tool-not-offered", result.Result.FailureReason);
         }
         if (mode == 2)
