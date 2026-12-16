@@ -42,6 +42,35 @@ const unrelated = structuredClone(fault);
 unrelated.observations[2].summary = unrelated.observations[2].summary.replace('closed-inspections', 'permission-denied');
 assert.equal(accepts(unrelated), false);
 
+
+ // Trial 49834788005 had a locked compiler failure, then a successful test
+ // check followed by further attributable tool writes. Readiness was refused.
+ // Retrying the pending recheck is not accepting the candidate. The earlier
+ // unclassified list error from that trial must still fail closed.
+const recheckAfterGreen={
+  category:'implementation-agent-failed:verification-not-ready',remaining:2,
+  observations:[
+    {outcome:'Completed',failureCategory:null,summary:'Execution port returned; model identity is requested; steps=20; toolErrors=0; check=wall-limit'},
+    {outcome:'Failed',failureCategory:'validation-failed',summary:'revision=1bd5500c7e0b249ef082394ebf4751c074cb1784; Cargo locked build/test failed; exit=101; isolated=True; wall=False; memory=False; codes=E0425; sites=src/ui.rs:6:24 E0425; failedTests='},
+    {outcome:'Failed',failureCategory:'ToolFailureLimitReached',summary:'Execution port returned; model identity is requested; steps=8; toolErrors=3; factory.tool.list-files=timeout; factory.tool.apply-patch=patch-context-not-found; factory.tool.apply-patch=patch-context-not-found; check=0'},
+    {outcome:'Failed',failureCategory:'Failed',summary:'Execution port returned; model identity is requested; steps=20; pendingCargoRecheck=1; toolErrors=0; check=0; reason=verification-not-ready'}
+  ]
+};
+assert.equal(accepts(recheckAfterGreen),true,'a clean observed passing test followed by a successful write requires bounded recheck');
+assert.equal(accepts({...recheckAfterGreen,remaining:0}),false);
+assert.equal(decide(recheckAfterGreen,Date.now()-1,null),false);
+for(const category of ['tool-error','permission-denied','path-outside-worktree','path-reparse-point','access-denied']){
+  const denied=structuredClone(recheckAfterGreen);
+  denied.observations[2].summary=denied.observations[2].summary.replace('list-files=timeout','list-files='+category);
+  assert.equal(accepts(denied),false);
+}
+for(const suffix of ['pendingCargoRecheck=0; ','','pendingCargoRecheck=1; toolErrors=1; factory.tool.list-files=timeout; ']){
+  const denied=structuredClone(recheckAfterGreen);
+  denied.observations[3].summary=denied.observations[3].summary.replace('pendingCargoRecheck=1; toolErrors=0; ',suffix+'toolErrors=0; ');
+  assert.equal(accepts(denied),false);
+}
+const noCompiler=structuredClone(recheckAfterGreen);noCompiler.observations.splice(1,1);assert.equal(accepts(noCompiler),false);
+
 const patchContextAfterFailedVerification = {
   category: 'implementation-agent-failed:ToolFailureLimitReached',
   remaining: 2,

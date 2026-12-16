@@ -23,6 +23,48 @@ namespace Wip.Factory.Agents.Tests;
 
 public sealed class DispatcherTests : IDisposable
 {
+
+    [Fact]
+    public void Dispatcher_GivenPassingCargoThenSuccessfulWrite_RecordsPendingRecheckOnlyForObservedCalls()
+    {
+        var method = typeof(FactoryAgentDispatcher).GetMethod("CountPendingCargoRechecks");
+        Assert.NotNull(method);
+        var verify = new ToolDefinition("factory.tool.run-command", "verify", JsonSerializer.SerializeToElement(new { })) { IsVerification = true };
+        var edit = new ToolDefinition("factory.tool.write-file", "edit", JsonSerializer.SerializeToElement(new { })) { IsEdit = true };
+        var inspect = new ToolDefinition("factory.tool.read-file", "inspect", JsonSerializer.SerializeToElement(new { }));
+        const string passed = """{"subcommand":"test","exitCode":0,"terminatedByWallTime":false,"isolationApplied":true,"cargoTestOutcome":"passed"}""";
+        var check = (verify, ToolResult.Success("check", passed));
+        var write = (edit, ToolResult.Success("write", """{"path":"src/ui.rs","bytesWritten":40}"""));
+        var rejected = (edit, ToolResult.Error("rejected", "permission-denied: private path"));
+        int Count(params (ToolDefinition, ToolResult)[] evidence) =>
+            Assert.IsType<int>(method!.Invoke(null, [evidence]));
+        Assert.Equal(1, Count(check, write));
+        Assert.Equal(2, Count(check, write, (inspect, ToolResult.Success("read", "ignored")), write));
+        Assert.Equal(0, Count(check, write, check));
+        Assert.Equal(0, Count(write, check));
+        Assert.Equal(0, Count(check, rejected));
+        Assert.Equal(0, Count((verify, ToolResult.Success("zero", passed.Replace("\"passed\"", "\"no-tests\""))), write));
+        Assert.Equal(0, Count((verify, ToolResult.Success("build", passed.Replace("\"test\"", "\"build\""))), write));
+        Assert.Equal(0, Count((verify, ToolResult.Success("unisolated", passed.Replace("\"isolationApplied\":true", "\"isolationApplied\":false"))), write));
+        Assert.Equal(0, Count((verify, ToolResult.Success("malformed", "{")), write));
+        Assert.Equal(0, Count((verify, ToolResult.Error("refused", passed)), write));
+    }
+
+    [Theory]
+    [InlineData("timeout: tool 'factory.tool.list-files' exceeded 10s.", "timeout")]
+    [InlineData("tool-error: InvalidOperationException: path-outside-worktree: C:/private", "path-outside-worktree")]
+    [InlineData("tool-error: InvalidOperationException: path-reparse-point: C:/private", "path-reparse-point")]
+    [InlineData("tool-error: UnauthorizedAccessException: C:/private", "access-denied")]
+    [InlineData("tool-error: IOException: C:/private", "workspace-io")]
+    [InlineData("tool-error: DirectoryNotFoundException: C:/private", "workspace-not-found")]
+    [InlineData("tool-error: InvalidOperationException: other C:/private", "tool-error")]
+    public void Dispatcher_GivenDiscoveryFailure_RecordsFixedCategoryWithoutPath(string error, string category)
+    {
+        var method = typeof(FactoryAgentDispatcher).GetMethod("ClassifyToolError");
+        Assert.NotNull(method);
+        Assert.Equal(category, Assert.IsType<string>(method!.Invoke(null, [error])));
+    }
+
     private readonly string _directory =
         Path.Combine(Path.GetTempPath(), "wip-factory-dispatcher-tests", Guid.NewGuid().ToString("N"));
 

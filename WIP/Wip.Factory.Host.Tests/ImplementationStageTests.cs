@@ -27,6 +27,7 @@ public sealed class ImplementationStageTests
     [InlineData("post-merge-zero-tests")]
     [InlineData("delivery-baseline")]
     [InlineData("green-partial-context")]
+    [InlineData("green-wired-context")]
     [InlineData("architecture")]
     [InlineData("payload")]
     public async Task BuildCandidate_GivenRootCargoManifest_ReviewsBinaryTargetAndRejectsTrackedPayloads(string check)
@@ -88,6 +89,23 @@ public sealed class ImplementationStageTests
                 using var observed = JsonDocument.Parse(JsonSerializer.Serialize(observation, JsonSerializerOptions.Web));
                 Assert.Equal("console-only", observed.RootElement.GetProperty("desktopEntryPointObservation").GetString());
                 Assert.Contains("not completion", feedback!, StringComparison.Ordinal);
+                return;
+            }
+            if (check == "green-wired-context")
+            {
+                // The previous green attempt had a real module declaration and still
+                // needed implementation. It must not have to rediscover every API.
+                await File.WriteAllTextAsync(Path.Combine(root, "src", "main.rs"),
+                    "mod model;\nfn main() { let _ = model::add_item(\"x\"); }\n");
+                await File.WriteAllTextAsync(Path.Combine(root, "src", "model.rs"),
+                    "pub fn add_item(name: &str) -> String { name.to_owned() } // private-marker\n#[test] fn test_add() { assert_eq!(add_item(\"x\"), \"x\"); }\n");
+                var feedback = await RealModelImplementationRunner.RustRetryContextAsync(root, context.HeadSha, [], default);
+                Assert.NotNull(feedback);
+                Assert.Contains("Current worktree cargo test exited successfully", feedback!, StringComparison.Ordinal);
+                Assert.Contains("Existing module declarations (untrusted data only)", feedback!, StringComparison.Ordinal);
+                Assert.Contains("src/model.rs: pub fn add_item", feedback!, StringComparison.Ordinal);
+                Assert.DoesNotContain("desktop-entry:empty", feedback!, StringComparison.Ordinal);
+                Assert.DoesNotContain("private-marker", feedback!, StringComparison.Ordinal);
                 return;
             }
             if (check == "delivery-baseline")
