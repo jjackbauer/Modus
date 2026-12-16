@@ -516,12 +516,19 @@ public sealed class FactoryStageDispatchHandler : IStageDispatchHandler
                 .Select(static execution => ReviewKindName(execution.Kind) + ":" + execution.Detail);
 
             var reason = $"{ReviewRejected}:{review.Reason}:{string.Join("|", failures)}";
+            // Preserve distinct counterexamples across the bounded rework loop. Passing the latest
+            // rejection alone lets a repair regress to an already disproven approach.
+            var reworkContext = trigger.Data.TryGetValue("reworkContext", out var previous)
+                && !string.IsNullOrWhiteSpace(previous)
+                ? previous + "\n\nAdditional review counterexample (resolve alongside the preceding failures; "
+                    + "do not revert fixes for earlier counterexamples):\n" + reason
+                : reason;
             var failed = new Dictionary<string, string>(trigger.Data, StringComparer.Ordinal)
             {
                 ["checks"] = summary,
                 ["rejectReason"] = reason,
                 ["reworkCount"] = (reworkCount + 1).ToString(System.Globalization.CultureInfo.InvariantCulture),
-                ["reworkContext"] = reason,
+                ["reworkContext"] = reworkContext,
                 ["evidenceDigest"] = ReviewEvidenceStore.AggregateDigest(executions)
             };
 
