@@ -203,6 +203,100 @@ public sealed class ToolGatewayTests
         Assert.DoesNotContain("target/generated.rs", listed.Entries);
     }
 
+
+    [Fact]
+    public async Task ToolGateway_GivenLargeSourceInventory_ReturnsBoundedValidWireObservation()
+    {
+        var (root, context) = Worktree();
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(root, "Cargo.toml"), "[package]");
+            for (int i = 0; i < 200; i++)
+                await File.WriteAllTextAsync(Path.Combine(root, $"source-{i:D3}-{new string('x', 80)}.rs"), "needle");
+            var result = await new ListFilesTool().ExecuteAsync(new ListFilesRequest(".", 1000), context, default);
+            var serialized = System.Text.Json.JsonSerializer.Serialize(result, System.Text.Json.JsonSerializerOptions.Web);
+            Assert.True(serialized.Length <= 7600, $"List observation exceeded the wire bound: {serialized.Length}");
+            Assert.True(result.Truncated);
+            Assert.NotEmpty(result.Entries);
+            Assert.Equal(result.Entries.OrderBy(static name => name, StringComparer.Ordinal), result.Entries);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public async Task ToolGateway_GivenCanceledSourceInventory_StopsBeforeTraversal()
+    {
+        var (root, context) = Worktree();
+        try
+        {
+            using var canceled = new CancellationTokenSource();
+            canceled.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+                await new ListFilesTool().ExecuteAsync(new ListFilesRequest("."), context, canceled.Token));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+                await new SearchTextTool().ExecuteAsync(new SearchTextRequest("needle"), context, canceled.Token));
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public async Task ToolGateway_GivenOversizedSearchMatch_RetainsLocationInsideWireBound()
+    {
+        var (root, context) = Worktree();
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(root, "long.rs"), "needle " + new string('<', 10000));
+            var result = await new SearchTextTool().ExecuteAsync(new SearchTextRequest("needle", "*.rs"), context, default);
+            var serialized = System.Text.Json.JsonSerializer.Serialize(result, System.Text.Json.JsonSerializerOptions.Web);
+            Assert.True(serialized.Length <= 7600, $"Search observation exceeded the wire bound: {serialized.Length}");
+            Assert.True(result.Truncated);
+            Assert.StartsWith("long.rs:1: ", Assert.Single(result.Matches), StringComparison.Ordinal);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public async Task ToolGateway_GivenLinkedDirectory_DoesNotDiscloseForeignInventory()
+    {
+        var (root, context) = Worktree();
+        var (foreign, _) = Worktree();
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(foreign, "foreign-probe.rs"), "needle");
+            await File.WriteAllTextAsync(Path.Combine(root, "Cargo.toml"), "[package]");
+            await File.WriteAllTextAsync(Path.Combine(root, "local.rs"), "needle");
+            var link = Path.Combine(root, "linked");
+            if (OperatingSystem.IsWindows())
+            {
+                // A directory junction is supported on the actual Windows CI volume
+                // without relying on the symbolic-link creation privilege.
+                var info = new System.Diagnostics.ProcessStartInfo("cmd.exe")
+                {
+                    UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true
+                };
+                foreach (var argument in new[] { "/d", "/c", "mklink", "/J", link, foreign })
+                    info.ArgumentList.Add(argument);
+                using var process = System.Diagnostics.Process.Start(info)!;
+                await process.WaitForExitAsync();
+                Assert.Equal(0, process.ExitCode);
+            }
+            else Directory.CreateSymbolicLink(link, foreign);
+            var inventory = await new ListFilesTool().ExecuteAsync(new ListFilesRequest("."), context, default);
+            Assert.DoesNotContain(inventory.Entries, name => name.Contains("foreign-probe", StringComparison.Ordinal));
+            var search = await new SearchTextTool().ExecuteAsync(new SearchTextRequest("needle"), context, default);
+            Assert.Equal("local.rs:1: needle", Assert.Single(search.Matches));
+            await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+                await new ListFilesTool().ExecuteAsync(new ListFilesRequest("linked"), context, default));
+        }
+        finally
+        {
+            var link = Path.Combine(root, "linked");
+            if (Directory.Exists(link)) Directory.Delete(link);
+            Directory.Delete(root, true);
+            Directory.Delete(foreign, true);
+        }
+    }
+
     // Trial 49780449747 disabled the library test target, so Cargo exited zero
     // without executing the model's unit tests. Preserve the true process exit
     // while making the absence of tests explicit to the implementing agent.
