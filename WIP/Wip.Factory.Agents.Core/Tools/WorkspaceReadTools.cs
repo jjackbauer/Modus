@@ -129,6 +129,21 @@ internal static class WorkspacePatchRange
         return (start, end - start);
     }
 
+    internal static string Token(int startLine, int lineCount, string digest) =>
+        FormattableString.Invariant($"r1:{startLine}:{lineCount}:{digest}");
+
+    internal static (int StartLine, int LineCount, string Digest) ParseToken(string? token)
+    {
+        var parts = token?.Split(':', 5);
+        if (parts is not { Length: 5 } || parts[0] != "r1" || parts[3] != "sha256"
+            || !int.TryParse(parts[1], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int start)
+            || !int.TryParse(parts[2], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int count)
+            || start < 1 || count < 1 || count > MaxLines || !Regex.IsMatch(parts[4], @"\A[0-9a-f]{64}\z")
+            || token != Token(start, count, "sha256:" + parts[4]))
+            throw new InvalidOperationException($"{ApplyPatchTool.ContextNotFoundCategory}: invalid range token; read a fresh range.");
+        return (start, count, "sha256:" + parts[4]);
+    }
+
     internal static string Digest(string relativePath, string text, int startLine, int lineCount)
     {
         var payload = System.Text.Json.JsonSerializer.Serialize(new
@@ -150,6 +165,8 @@ public sealed record ReadFileResult(string Path, string Content, bool Truncated,
 
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? RangeSha256 { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? RangeToken { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public int? StartLine { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
@@ -241,6 +258,7 @@ public sealed class ReadFileTool : ITool<ReadFileRequest, ReadFileResult>
                     candidate < text.Length, text.Length)
                 {
                     RangeSha256 = DigestShape,
+                    RangeToken = WorkspacePatchRange.Token(request.StartLine, actualLines + 1, DigestShape),
                     StartLine = request.StartLine,
                     LineCount = actualLines + 1
                 };
@@ -253,10 +271,12 @@ public sealed class ReadFileTool : ITool<ReadFileRequest, ReadFileResult>
                 int fragmentLength = Math.Min(text.Length - rangeStart, characterLimit);
                 return BoundFragment(relative, text, rangeStart, fragmentLength);
             }
+            var digest = WorkspacePatchRange.Digest(relative, text, request.StartLine, actualLines);
             return EnsureWire(new ReadFileResult(relative, text.Substring(rangeStart, end - rangeStart),
                 end < text.Length, text.Length)
             {
-                RangeSha256 = WorkspacePatchRange.Digest(relative, text, request.StartLine, actualLines),
+                RangeSha256 = digest,
+                RangeToken = WorkspacePatchRange.Token(request.StartLine, actualLines, digest),
                 StartLine = request.StartLine,
                 LineCount = actualLines
             });

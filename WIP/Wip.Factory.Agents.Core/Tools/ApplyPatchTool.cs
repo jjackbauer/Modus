@@ -10,7 +10,11 @@ public sealed record PatchHunkRequest(string Path, string? UnifiedDiff)
     public int? StartLine { get; init; }
     public int? LineCount { get; init; }
     public string? RangeSha256 { get; init; }
+    public string? RangeToken { get; init; }
+    public IReadOnlyList<RangePatchEdit>? RangeEdits { get; init; }
 }
+
+public sealed record RangePatchEdit(string RangeToken, string NewText);
 
 public sealed record PatchHunkResult(string Path, int HunkCount, int AddedLines, int RemovedLines);
 
@@ -40,11 +44,17 @@ public sealed class ApplyPatchTool : ITool<PatchHunkRequest, PatchHunkResult>
         var original = await File.ReadAllTextAsync(absolute, cancellationToken).ConfigureAwait(false);
         var (updated, hunks, added, removed) = request switch
         {
-            { UnifiedDiff: { } diff, OldText: null, NewText: null, StartLine: null, LineCount: null, RangeSha256: null } => Apply(original, diff),
-            { UnifiedDiff: null, OldText: { Length: > 0 } before, NewText: { } after, StartLine: null, LineCount: null, RangeSha256: null } => ReplaceUnique(original, before, after),
+            { UnifiedDiff: { } diff, OldText: null, NewText: null, StartLine: null, LineCount: null, RangeSha256: null, RangeToken: null, RangeEdits: null } => Apply(original, diff),
+            { UnifiedDiff: null, OldText: { Length: > 0 } before, NewText: { } after, StartLine: null, LineCount: null, RangeSha256: null, RangeToken: null, RangeEdits: null } => ReplaceUnique(original, before, after),
             { UnifiedDiff: null, OldText: null, NewText: { } after, StartLine: int startLine,
-                LineCount: int lineCount, RangeSha256: { } expected } => ReplaceRange(original,
+                LineCount: int lineCount, RangeSha256: { } expected, RangeToken: null, RangeEdits: null } => ReplaceRange(original,
                     WorkspacePaths.Relative(context.WorktreePath!, absolute), startLine, lineCount, expected, after),
+            { UnifiedDiff: null, OldText: null, NewText: { } after, StartLine: null,
+                LineCount: null, RangeSha256: null, RangeToken: { } token, RangeEdits: null } => ReplaceTokenRanges(original,
+                    WorkspacePaths.Relative(context.WorktreePath!, absolute), [new RangePatchEdit(token, after)]),
+            { UnifiedDiff: null, OldText: null, NewText: null, StartLine: null,
+                LineCount: null, RangeSha256: null, RangeToken: null, RangeEdits: { } edits } => ReplaceTokenRanges(original,
+                    WorkspacePaths.Relative(context.WorktreePath!, absolute), edits),
             _ => throw new InvalidOperationException($"{UnsupportedFormCategory}: supply one complete patch format.")
         };
 
@@ -55,6 +65,40 @@ public sealed class ApplyPatchTool : ITool<PatchHunkRequest, PatchHunkResult>
             hunks,
             added,
             removed);
+    }
+
+    // All tokens must describe the unchanged original file. Validate every
+    // disjoint range before constructing a replacement; never apply a subset.
+    private static (string, int, int, int) ReplaceTokenRanges(string original, string relativePath,
+        IReadOnlyList<RangePatchEdit> edits)
+    {
+        if (edits.Count is < 1 or > 6)
+            throw new InvalidOperationException($"{UnsupportedFormCategory}: supply one to six range edits.");
+        var changes = new List<(int Start, int Length, string After)>();
+        foreach (var edit in edits)
+        {
+            if (edit is null || edit.NewText is null)
+                throw new InvalidOperationException($"{UnsupportedFormCategory}: each range edit requires token and replacement.");
+            var (startLine, count, expected) = WorkspacePatchRange.ParseToken(edit.RangeToken);
+            var (start, length) = WorkspacePatchRange.Locate(original, startLine, count);
+            var actual = WorkspacePatchRange.Digest(relativePath, original, startLine, count);
+            if (!StringComparer.Ordinal.Equals(actual, expected) || original.Substring(start, length) == edit.NewText
+                || edit.NewText.Length > WorkspacePatchRange.MaxCharacters)
+                throw new InvalidOperationException($"{ContextNotFoundCategory}: range token is stale, unchanged or oversized.");
+            changes.Add((start, length, edit.NewText));
+        }
+        if (changes.Sum(change => change.After.Length) > 32000)
+            throw new InvalidOperationException($"{UnsupportedFormCategory}: total replacement exceeds bound.");
+        changes.Sort((a, b) => a.Start.CompareTo(b.Start));
+        for (int i = 1; i < changes.Count; i++)
+            if (changes[i - 1].Start + changes[i - 1].Length > changes[i].Start)
+                throw new InvalidOperationException($"{ContextNotFoundCategory}: range edits overlap.");
+        static int Lines(string text) => text.Count(ch => ch == '\n') + (text.Length == 0 || text.EndsWith('\n') ? 0 : 1);
+        var updated = original;
+        foreach (var change in changes.AsEnumerable().Reverse())
+            updated = updated.Remove(change.Start, change.Length).Insert(change.Start, change.After);
+        return (updated, changes.Count, changes.Sum(change => Lines(change.After)),
+            changes.Sum(change => Lines(original.Substring(change.Start, change.Length))));
     }
 
     private static (string, int, int, int) ReplaceRange(string original, string relativePath,
