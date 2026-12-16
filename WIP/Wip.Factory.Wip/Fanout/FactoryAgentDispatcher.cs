@@ -252,6 +252,9 @@ public sealed class FactoryAgentDispatcher
                         {
                             if (root.TryGetProperty("terminatedByWallTime", out var wall) && wall.ValueKind == System.Text.Json.JsonValueKind.True)
                                 status = "wall-limit";
+                            else if (root.TryGetProperty("cargoTestOutcome", out var outcome)
+                                && outcome.ValueKind == System.Text.Json.JsonValueKind.String && outcome.GetString() == "no-tests")
+                                status = "no-tests";
                             else if (root.TryGetProperty("exitCode", out var code) && code.ValueKind == System.Text.Json.JsonValueKind.Number && code.TryGetInt32(out var value))
                                 status = value.ToString(System.Globalization.CultureInfo.InvariantCulture);
                         }

@@ -11,7 +11,12 @@ public sealed record RunCommandResult(
     string StandardError,
     bool TerminatedByWallTime,
     bool IsolationApplied,
-    int Redactions = 0);
+    int Redactions = 0)
+{
+    /// <summary>Independent of the raw process exit; zero executed tests is not a verified test run.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? CargoTestOutcome { get; init; }
+}
 
 /// <summary>
 /// Runs a bounded <c>dotnet</c> or host-selected <c>cargo</c> subcommand inside the session worktree (v0.3 §6.1). There is no shell: the
@@ -107,7 +112,15 @@ public sealed class RunCommandTool : ITool<RunCommandRequest, RunCommandResult>
             Trim(standardError),
             result.TerminatedByWallTime,
             result.IsolationApplied,
-            redactions);
+            redactions)
+        {
+            CargoTestOutcome = Cargo && request.Subcommand == "test"
+                ? result.TerminatedByWallTime ? "wall-limit"
+                    : result.ExitCode != 0 ? "failed"
+                    : System.Text.RegularExpressions.Regex.IsMatch(standardOutput, @"(?m)^test result: ok\. [1-9]\d* passed;")
+                        ? "passed" : "no-tests"
+                : null
+        };
         // The generic runtime truncates after JSON serialization. Cargo diagnostics can exceed
         // that limit even when each raw stream is bounded: JSON escaping can expand each line.
         // Keep the real exit/isolation/timeout facts and a bounded diagnostic excerpt parseable.

@@ -129,8 +129,20 @@ public sealed class WindowsTcpListenerIdentityProver : IListenerIdentityProver
             return false;
         }
 
-        var parents = SnapshotParents();
+        return IsChronologicalProcessTree(processId, rootProcessId, SnapshotParents(), ProcessStartedUtc);
+    }
+
+    // Toolhelp records a parent PID, not a stable process identity. Windows may
+    // recycle that PID after the original parent exits. A replacement cannot
+    // be an ancestor of a process that was already running when it started.
+    internal static bool IsChronologicalProcessTree(int processId, int rootProcessId,
+        IReadOnlyDictionary<int, int> parents, Func<int, DateTime?> startedUtc)
+    {
+        if (processId <= 0 || rootProcessId <= 0) return false;
+        if (processId == rootProcessId) return startedUtc(processId) is not null;
         var current = processId;
+        var currentStarted = startedUtc(current);
+        if (currentStarted is null) return false;
         for (var depth = 0; depth < 64; depth++)
         {
             if (!parents.TryGetValue(current, out var parent) || parent <= 0)
@@ -138,22 +150,39 @@ public sealed class WindowsTcpListenerIdentityProver : IListenerIdentityProver
                 return false;
             }
 
+            var parentStarted = startedUtc(parent);
+            if (parentStarted is null || parentStarted > currentStarted)
+                return false;
             if (parent == rootProcessId)
-            {
                 return true;
-            }
 
             current = parent;
+            currentStarted = parentStarted;
         }
 
         return false;
+    }
+
+    private static DateTime? ProcessStartedUtc(int processId)
+    {
+        try
+        {
+            using var process = Process.GetProcessById(processId);
+            var started = process.StartTime.ToUniversalTime();
+            return process.HasExited ? null : started;
+        }
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException
+            or System.ComponentModel.Win32Exception or NotSupportedException)
+        {
+            return null;
+        }
     }
 
     private static Dictionary<int, int> SnapshotParents()
     {
         var parents = new Dictionary<int, int>();
         var snapshot = CreateToolhelp32Snapshot(Th32csSnapProcess, 0);
-        if (snapshot == IntPtr.Zero)
+        if (snapshot == IntPtr.Zero || snapshot == new IntPtr(-1))
         {
             return parents;
         }

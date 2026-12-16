@@ -47,6 +47,31 @@ public sealed class CandidateIdentityTests
         }
     }
 
+    // Trial 49780449690: an existing listener was incorrectly recognized as a
+    // descendant of a freshly created unrelated launcher. Windows process
+    // snapshots can retain old parent IDs after the original parent has exited.
+    [Theory]
+    [InlineData("ordered", true)]
+    [InlineData("recycled-root", false)]
+    [InlineData("recycled-intermediate", false)]
+    [InlineData("missing", false)]
+    public void Candidate_GivenPidReuse_RequiresChronologicalLiveAncestry(string variant, bool expected)
+    {
+        var epoch = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+        var parents = new Dictionary<int, int> { [300] = 200, [200] = 100 };
+        var starts = new Dictionary<int, DateTime>
+        {
+            [100] = epoch,
+            [200] = epoch.AddSeconds(1),
+            [300] = epoch.AddSeconds(2),
+        };
+        if (variant == "recycled-root") starts[100] = epoch.AddSeconds(3);
+        if (variant == "recycled-intermediate") starts[200] = epoch.AddSeconds(3);
+        if (variant == "missing") starts.Remove(200);
+        DateTime? Started(int pid) => starts.TryGetValue(pid, out var start) ? start : null;
+        Assert.Equal(expected, WindowsTcpListenerIdentityProver.IsChronologicalProcessTree(300, 100, parents, Started));
+    }
+
     [Fact]
     public void Candidate_GivenUnrelatedProcessStealsPort_RefusesIdentity()
     {
