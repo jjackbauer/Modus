@@ -468,7 +468,7 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
                     var excerpt = string.Join("\n", span.GetProperty("text").EnumerateArray().Take(4)
                         .Select(l => l.GetProperty("text").GetString()!.Split("//", 2)[0].TrimEnd()));
                     var diagnostic = $"{file}:{span.GetProperty("line_start")}:{span.GetProperty("column_start")} {id} "
-                        + $"{error.GetProperty("message")} {span.GetProperty("label")}\n{excerpt}";
+                        + $"{error.GetProperty("message")} {span.GetProperty("label")}\n{RunCommandTool.RelatedCompilerContext(error)}\n{excerpt}";
                     var safe = policy.Redact(diagnostic, out _);
                     diagnostics.Add(safe[..Math.Min(safe.Length, 750)]);
 

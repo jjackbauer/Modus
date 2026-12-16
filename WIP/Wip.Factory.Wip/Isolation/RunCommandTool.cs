@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using Wip.Abstractions.Capabilities;
 
 namespace Wip.Factory.Wip.Isolation;
@@ -79,7 +81,7 @@ public sealed class RunCommandTool : ITool<RunCommandRequest, RunCommandResult>
         {
             if (!File.Exists(Path.Combine(context.WorktreePath, "Cargo.toml")))
                 throw new InvalidOperationException("cargo-manifest-required");
-            arguments.AddRange(["--quiet", "--jobs", "1", "--message-format", "short"]);
+            arguments.AddRange(["--quiet", "--jobs", "1", "--message-format", "json"]);
         }
         else
             arguments.AddRange(request.Arguments);
@@ -102,8 +104,11 @@ public sealed class RunCommandTool : ITool<RunCommandRequest, RunCommandResult>
         // Child-process output can contain credentials. Redact before it reaches a model observation or evidence;
         // an unredactable result is a named refusal, never raw output (v0.4 FAC-P1-06.5).
         var redactions = 0;
-        var standardOutput = Redact(result.StandardOutput, ref redactions);
-        var standardError = Redact(result.StandardError, ref redactions);
+        var (output, error) = Cargo
+            ? CompactCompilerStreams(result.StandardOutput, result.StandardError)
+            : (result.StandardOutput, result.StandardError);
+        var standardOutput = Redact(output, ref redactions);
+        var standardError = Redact(error, ref redactions);
 
         var observation = new RunCommandResult(
             request.Subcommand,
@@ -125,6 +130,100 @@ public sealed class RunCommandTool : ITool<RunCommandRequest, RunCommandResult>
         // that limit even when each raw stream is bounded: JSON escaping can expand each line.
         // Keep the real exit/isolation/timeout facts and a bounded diagnostic excerpt parseable.
         return Cargo ? CompactCargoObservation(observation) : observation;
+    }
+
+    // Cargo's short format drops expected/found types and related declarations.
+    // JSON allows us to keep those diagnostic facts without returning raw crate
+    // artifact metadata, rendered source comments, or arbitrary dependency logs.
+    private static (string Output, string Error) CompactCompilerStreams(string stdout, string stderr)
+    {
+        var testOutput = new System.Text.StringBuilder();
+        var diagnostics = new List<string>();
+        foreach (var line in stdout.Split('\n'))
+        {
+            if (line.StartsWith('{'))
+            {
+                try
+                {
+                    using var json = JsonDocument.Parse(line);
+                    var root = json.RootElement;
+                    if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty("reason", out var reason))
+                    {
+                        if (reason.GetString() == "compiler-message" && diagnostics.Count < 20 &&
+                            root.TryGetProperty("message", out var error) && error.GetProperty("level").GetString() == "error")
+                        {
+                            var code = error.GetProperty("code");
+                            var id = code.ValueKind == JsonValueKind.Object ? code.GetProperty("code").GetString() : "error";
+                            var message = BoundedCompilerText(error.GetProperty("message").GetString(), 180);
+                            var primary = error.GetProperty("spans").EnumerateArray()
+                                .FirstOrDefault(span => span.GetProperty("is_primary").GetBoolean());
+                            var site = primary.ValueKind == JsonValueKind.Object
+                                ? LocalSpanSite(primary) : "";
+                            var label = primary.ValueKind == JsonValueKind.Object &&
+                                primary.TryGetProperty("label", out var spanLabel)
+                                ? BoundedCompilerText(spanLabel.GetString(), 120) : "";
+                            diagnostics.Add(($"{site} {id}: {message} {label} " + RelatedCompilerContext(error)).Trim());
+                        }
+                        continue;
+                    }
+                }
+                catch (Exception exception) when (exception is JsonException or KeyNotFoundException or InvalidOperationException)
+                {
+                    // A malformed machine record is not a trustworthy diagnostic.
+                    continue;
+                }
+            }
+            testOutput.AppendLine(line.TrimEnd('\r'));
+        }
+        return (testOutput.ToString(), diagnostics.Count == 0 ? stderr
+            : string.Join("\n", diagnostics) + "\n" + stderr);
+    }
+
+    private static string BoundedCompilerText(string? value, int limit)
+    {
+        if (string.IsNullOrEmpty(value)) return "";
+        var text = string.Join(" ", value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        return text.Length <= limit ? text : text[..limit];
+    }
+
+    private static string LocalSpanSite(JsonElement span)
+    {
+        if (!span.TryGetProperty("file_name", out var name) || name.ValueKind != JsonValueKind.String)
+            return "";
+        var file = name.GetString()!.Replace('\\', '/');
+        if (!Regex.IsMatch(file, @"\A(?:[\w-]+/)*[\w.-]+\.rs\z")) return "";
+        return $"{file}:{span.GetProperty("line_start")}:{span.GetProperty("column_start")}";
+    }
+
+    /// <summary>Bounded rustc type notes and confined local declaration excerpts, never rendered raw output.</summary>
+    public static string RelatedCompilerContext(JsonElement error)
+    {
+        var result = new List<string>();
+        if (!error.TryGetProperty("children", out var children) || children.ValueKind != JsonValueKind.Array)
+            return "";
+        foreach (var child in children.EnumerateArray().Take(8))
+        {
+            if (result.Count >= 4) break;
+            if (!child.TryGetProperty("level", out var level) || level.GetString() != "note") continue;
+            var message = child.GetProperty("message").GetString() ?? "";
+            if (message.StartsWith("expected ", StringComparison.Ordinal) && message.Contains("found ", StringComparison.Ordinal))
+                result.Add(BoundedCompilerText(message, 240));
+            if (message != "function defined here" && message != "method defined here" && message != "arguments to this function are incorrect")
+                continue;
+            if (!child.TryGetProperty("spans", out var spans) || spans.ValueKind != JsonValueKind.Array)
+                continue;
+            foreach (var span in spans.EnumerateArray().Take(2))
+            {
+                if (result.Count >= 4) break;
+                var site = LocalSpanSite(span);
+                if (site.Length == 0 || !span.TryGetProperty("text", out var text) || text.ValueKind != JsonValueKind.Array)
+                    continue;
+                var snippet = string.Join(" ", text.EnumerateArray().Take(2)
+                    .Select(line => (line.GetProperty("text").GetString() ?? "").Split("//", 2)[0].Trim()));
+                result.Add(message + " " + site + " " + BoundedCompilerText(snippet, 180));
+            }
+        }
+        return string.Join("; ", result.Distinct(StringComparer.Ordinal));
     }
 
     private static readonly System.Text.Json.JsonSerializerOptions ObservationJson =
