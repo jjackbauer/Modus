@@ -720,6 +720,33 @@ public sealed class ImplementationStageTests
         }
     }
 
+    [Fact]
+    public void RustDesktopPrompt_GivenColonDelimitedObservationMismatch_TargetsNativeVisualRepair()
+    {
+        const string requirement = """
+            ---
+            title: Local task manager
+            supportedClass: rust-desktop
+            ---
+
+            Build a local graphical desktop application.
+
+            ## Acceptance expectations
+            - Launch a real persistent desktop window.
+            """;
+        var request = new ImplementationRequest("work-visual-probe", "repo", requirement, ["Launch"])
+        {
+            ReworkContext = "review-rejected:review-check-failed:requirement-coverage:scenarios=desktop=fail;platform=Win32NT;failures=desktop:desktop-driver-failed:cause=desktop-observation-mismatch;scenario=AC-1;step=0;binary=sha256:probe"
+        };
+        var buildPrompt = typeof(RealModelImplementationRunner).GetMethod("BuildPrompt",
+            System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+        var prompt = Assert.IsType<string>(buildPrompt.Invoke(null, [request]));
+        Assert.Contains("retained screenshot and OCR failed the frozen observation", prompt, StringComparison.Ordinal);
+        Assert.Contains("1024 by 768", prompt, StringComparison.Ordinal);
+        Assert.Contains("clipped or overlapping", prompt, StringComparison.Ordinal);
+        Assert.Contains("Do not alter the driver or contract", prompt, StringComparison.Ordinal);
+    }
+
     private const string Requirement = """
         ---
         title: Book catalog HTTP API
