@@ -18,6 +18,10 @@ public sealed record RunCommandResult(
     /// <summary>Independent of the raw process exit; zero executed tests is not a verified test run.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? CargoTestOutcome { get; init; }
+
+    /// <summary>Explicit precondition observation; no process was launched.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? CommandState { get; init; }
 }
 
 /// <summary>
@@ -80,7 +84,13 @@ public sealed class RunCommandTool : ITool<RunCommandRequest, RunCommandResult>
         if (Cargo)
         {
             if (!File.Exists(Path.Combine(context.WorktreePath, "Cargo.toml")))
-                throw new InvalidOperationException("cargo-manifest-required");
+                return new RunCommandResult(request.Subcommand, null, "",
+                    "cargo-manifest-required: no process started. Create the root Cargo.toml and actual source before retrying.",
+                    false, false)
+                {
+                    CommandState = "not-started:manifest-missing",
+                    CargoTestOutcome = request.Subcommand == "test" ? "not-run" : null
+                };
             arguments.AddRange(["--quiet", "--jobs", "1", "--message-format", "json"]);
         }
         else

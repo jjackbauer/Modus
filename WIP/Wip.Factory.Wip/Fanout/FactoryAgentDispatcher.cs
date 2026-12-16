@@ -250,7 +250,11 @@ public sealed class FactoryAgentDispatcher
                         var root = json.RootElement;
                         if (root.ValueKind == System.Text.Json.JsonValueKind.Object)
                         {
-                            if (root.TryGetProperty("terminatedByWallTime", out var wall) && wall.ValueKind == System.Text.Json.JsonValueKind.True)
+                            if (root.TryGetProperty("commandState", out var commandState)
+                                && commandState.ValueKind == System.Text.Json.JsonValueKind.String
+                                && commandState.GetString() == "not-started:manifest-missing")
+                                status = "manifest-missing";
+                            else if (root.TryGetProperty("terminatedByWallTime", out var wall) && wall.ValueKind == System.Text.Json.JsonValueKind.True)
                                 status = "wall-limit";
                             else if (root.TryGetProperty("cargoTestOutcome", out var outcome)
                                 && outcome.ValueKind == System.Text.Json.JsonValueKind.String && outcome.GetString() == "no-tests")
