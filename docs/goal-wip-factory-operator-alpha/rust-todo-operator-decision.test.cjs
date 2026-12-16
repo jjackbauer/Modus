@@ -450,14 +450,44 @@ assert.equal(accepts(mixedGreenInspectionStop),false);
   // short name or junction), whereas the Python driver returns its long path.
   const alias=p.join(root,'trusted-root-alias');
   fs.symlinkSync(root,alias,process.platform==='win32'?'junction':'dir');
-  assert.equal(verify(match,alias,contract),true,
-    'native review accepts the canonical spelling of the trusted scratch root');
+  const aliasReasons=[];
+  assert.equal(verify(match,alias,contract,reason=>aliasReasons.push(reason)),true,
+    'native review accepts the canonical spelling of the trusted scratch root: '+aliasReasons.join(','));
+
+  // Model the distinct DOS short-name spellings independently of whether the
+  // CI volume happens to generate 8.3 names. Only native resolution knows
+  // these are the same directory; no path prefix is stripped or guessed.
+  const win=p.win32, canonical=String.raw`C:\Users\runneradmin\AppData\Local\Temp\factory-operator-test\runner-temp`,
+    supplied=String.raw`C:\Users\RUNNER~1\AppData\Local\Temp\factory-operator-test\runner-temp`,
+    configured=String.raw`C:\Users\runneradmin\AppData\Local\Temp\FACTO~1\runner-temp`;
+  const base='factory-gui-fixture.1', trustedChild=win.join(canonical,base), suppliedChild=win.join(supplied,base);
+  const contents=new Map([
+    [win.join(trustedChild,'identity.json'),Buffer.from(JSON.stringify({contractDigest:contract,sha256:binary,platform:'Win32NT'}))],
+    [win.join(trustedChild,'driver.log'),Buffer.from('Traceback\nRuntimeError: desktop-observation-mismatch\r\n')],
+    [win.join(trustedChild,'AC-2-9.png'),frame],[win.join(trustedChild,'AC-2-9.txt'),ocr]]);
+  const nativeResolution=new Map([[configured,canonical],[supplied,canonical],[canonical,canonical],[suppliedChild,trustedChild],[trustedChild,trustedChild]]);
+  const fakeFs={
+    realpathSync:{native:value=>{if(!nativeResolution.has(value))throw new Error('unexpected path');return nativeResolution.get(value);}},
+    lstatSync:value=>({isFile:()=>contents.has(value),isDirectory:()=>!contents.has(value),isSymbolicLink:()=>false,size:contents.get(value)?.length||0}),
+    readFileSync:value=>{if(!contents.has(value))throw new Error('read outside trusted evidence');return contents.get(value);}
+  };
+  const verifyWin=new Function('require','path','createHash',source.slice(start,end)+';return verifyNativeMismatch;')(
+    id=>id==='node:fs'?fakeFs:require(id),win,crypto.createHash);
+  const winReasons=[];
+  assert.equal(verifyWin([...match.slice(0,-1),suppliedChild],configured,contract,reason=>winReasons.push(reason)),true,
+    'native Windows path resolution, not spelling, establishes the exact trusted parent: '+winReasons.join(','));
+
   const unrelated=fs.mkdtempSync(p.join(require('node:os').tmpdir(),'native-unrelated-'));
   try{
     const unrelatedAlias=p.join(unrelated,'foreign-root-alias');
     fs.symlinkSync(root,unrelatedAlias,process.platform==='win32'?'junction':'dir');
     const foreign=[...match.slice(0,-1),p.join(unrelatedAlias,p.basename(folder))];
     assert.equal(verify(foreign,root,contract),false,'untrusted parent alias is not a trial path');
+    // A junction to a trusted ancestor must not smuggle a foreign path into
+    // the observation verifier either.
+    const ancestorAlias=p.join(unrelated,'foreign-ancestor');
+    fs.symlinkSync(p.dirname(root),ancestorAlias,process.platform==='win32'?'junction':'dir');
+    assert.equal(verify([...match.slice(0,-1),p.join(ancestorAlias,p.basename(root),p.basename(folder))],root,contract),false);
   }finally{fs.rmSync(unrelated,{recursive:true,force:true});}
   const link=p.join(root,'factory-gui-link.1');
   fs.symlinkSync(folder,link,process.platform==='win32'?'junction':'dir');
