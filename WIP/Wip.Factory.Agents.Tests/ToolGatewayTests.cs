@@ -176,6 +176,34 @@ public sealed class ToolGatewayTests
         }
     }
 
+    // Trial 49782734256 repeatedly failed E0308 on FLTK mutable reference calls.
+    // Short rustc output omitted the expected/found type and local declaration.
+    [Fact]
+    public async Task ToolGateway_GivenCargoWorkspace_PreservesCompilerTypeContextWithoutSourceComments()
+    {
+        var (root, context) = Worktree();
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(root, "Cargo.toml"),
+                "[package]\nname = \"type-observation\"\nversion = \"0.1.0\"\nedition = \"2021\"\n");
+            Directory.CreateDirectory(Path.Combine(root, "src"));
+            await File.WriteAllTextAsync(Path.Combine(root, "src", "main.rs"),
+                "fn label(value: &mut String) { value.clear(); } // private-marker\n"
+                + "fn main() { let value = String::new(); label(&value); } // private-marker\n");
+            var result = await RunCommandTool.ForCargo().ExecuteAsync(new RunCommandRequest("test", []), context, default);
+            Assert.Equal(101, result.ExitCode);
+            Assert.Contains("E0308", result.StandardError, StringComparison.Ordinal);
+            Assert.Contains("expected mutable reference", result.StandardError, StringComparison.Ordinal);
+            Assert.Contains("found reference", result.StandardError, StringComparison.Ordinal);
+            Assert.Contains("fn label(value: &mut String)", result.StandardError, StringComparison.Ordinal);
+            Assert.DoesNotContain("private-marker", result.StandardError, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     [Fact]
     public async Task ToolGateway_GivenCargoWorkspace_KeepsLargeCompilerFailureAsValidBoundedJson()
     {

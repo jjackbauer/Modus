@@ -405,6 +405,32 @@ public sealed class ImplementationStageTests
     }
 
     [Fact]
+    public async Task BuildCandidate_GivenRootCargoManifest_RetainsRelatedTypeContextDuringRepair()
+    {
+        var directory = Directory.CreateTempSubdirectory("factory-related-diagnostic-");
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(directory.FullName, "src"));
+            await File.WriteAllTextAsync(Path.Combine(directory.FullName, "Cargo.toml"),
+                "[package]\nname = 'related_diagnostic_probe'\nversion = '0.1.0'\nedition = '2021'\n");
+            await File.WriteAllTextAsync(Path.Combine(directory.FullName, "src", "lib.rs"),
+                "fn label(value: &mut String) { value.clear(); } // private-marker\n"
+                + "pub fn invoke() { let value = String::new(); label(&value); } // private-marker\n");
+            var retry = await RealModelImplementationRunner.RustRetryContextAsync(directory.FullName, "uncommitted", [], default);
+            Assert.NotNull(retry);
+            Assert.Contains("E0308", retry, StringComparison.Ordinal);
+            Assert.Contains("expected mutable reference", retry, StringComparison.Ordinal);
+            Assert.Contains("found reference", retry, StringComparison.Ordinal);
+            Assert.Contains("fn label(value: ", retry, StringComparison.Ordinal);
+            Assert.DoesNotContain("private-marker", retry, StringComparison.Ordinal);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task BuildCandidate_GivenRootCargoManifest_KeepsRustErrorLocationWithoutRawOutput()
     {
         var directory = Directory.CreateTempSubdirectory("factory-diagnostic-");
