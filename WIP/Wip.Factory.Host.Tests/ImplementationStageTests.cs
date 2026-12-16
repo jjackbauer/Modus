@@ -400,8 +400,8 @@ public sealed class ImplementationStageTests
             Assert.DoesNotContain("private-marker", ambiguous!, StringComparison.Ordinal);
 
             await File.WriteAllTextAsync(source, original);
-            await new Wip.Factory.Agents.Core.Tools.ApplyPatchTool().ExecuteAsync(
-                new Wip.Factory.Agents.Core.Tools.PatchHunkRequest("src/lib.rs", null)
+            await new global::Wip.Factory.Agents.Core.Tools.ApplyPatchTool().ExecuteAsync(
+                new global::Wip.Factory.Agents.Core.Tools.PatchHunkRequest("src/lib.rs", null)
                 { OldText = exact, NewText = "pub const INVALID: bool = true;" }, context, default);
             Assert.Contains("private-marker", await File.ReadAllTextAsync(source), StringComparison.Ordinal);
             var corrected = await RealModelImplementationRunner.RunCargoAsync(directory.FullName,
