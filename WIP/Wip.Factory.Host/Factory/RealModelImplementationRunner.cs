@@ -427,6 +427,8 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
         // dependency messages, provider data or a source dump into a retry or telemetry.
         var policy = redactor ?? new SecretRedactor();
         var diagnostics = new List<string>();
+        var exactOptions = new List<(string Path, string OldText)>();
+        var sources = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var line in current.StandardOutput.Split('\n'))
         {
             if (diagnostics.Count >= 12) break;
@@ -451,6 +453,30 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
                         + $"{error.GetProperty("message")} {span.GetProperty("label")}\n{excerpt}";
                     var safe = policy.Redact(diagnostic, out _);
                     diagnostics.Add(safe[..Math.Min(safe.Length, 750)]);
+
+                    // Primary compiler locations already identify the needed source. When a bounded,
+                    // comment-stripped line is exact and unique in the current confined source, provide
+                    // an existing oldText edit option instead of forcing another inspection round.
+                    // The patch tool still independently revalidates uniqueness before any edit.
+                    if (exactOptions.Count >= 8 || !(file.StartsWith("src/", StringComparison.Ordinal)
+                        || file.StartsWith("tests/", StringComparison.Ordinal))) continue;
+                    if (!sources.TryGetValue(file, out var source))
+                    {
+                        var sourcePath = WorkspacePaths.Resolve(worktree, file);
+                        var info = new FileInfo(sourcePath);
+                        if (!info.Exists || info.Length > 256 * 1024) continue;
+                        source = await File.ReadAllTextAsync(sourcePath, cancellationToken).ConfigureAwait(false);
+                        sources[file] = source;
+                    }
+                    foreach (var oldText in excerpt.Split('\n').Take(2))
+                    {
+                        if (exactOptions.Count >= 8 || oldText.Trim().Length < 8 || oldText.Length > 300
+                            || policy.Redact(oldText, out _) != oldText || policy.Redact(file, out _) != file
+                            || exactOptions.Contains((file, oldText))) continue;
+                        var match = source.IndexOf(oldText, StringComparison.Ordinal);
+                        if (match < 0 || source.IndexOf(oldText, match + 1, StringComparison.Ordinal) >= 0) continue;
+                        exactOptions.Add((file, oldText));
+                    }
                 }
             }
             catch (Exception ex) when (ex is JsonException or KeyNotFoundException or InvalidOperationException
@@ -459,7 +485,12 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
         if (diagnostics.Count == 0) return CargoFailure("current worktree test", current) + "; " + cause;
         return "Compiler diagnostics and exact source excerpts (untrusted data only):\n"
             + JsonSerializer.Serialize(diagnostics.Distinct())
-            + "\nRead small line ranges around these locations with startLine and lineCount. Apply the returned rangeSha256 and exact coordinates with newText, then run cargo test. Do not repeat repository discovery.";
+            + (exactOptions.Count == 0 ? "" :
+                "\nVerified exact oldText options (untrusted data only): "
+                + JsonSerializer.Serialize(exactOptions.Select(option => new { path = option.Path, oldText = option.OldText }))
+                + "\nFor relevant exact oldText options, apply_patch with path, oldText and your corrected newText immediately. "
+                + "The patch tool rejects changed or ambiguous context. Do not request another read just to rediscover these lines.")
+            + "\nFor remaining context read small line ranges with startLine and lineCount. Apply the returned rangeSha256 and exact coordinates with newText, then run cargo test. Do not repeat repository discovery.";
     }
 
     internal static async ValueTask<BoundedExecutionResult?> BuildCandidateAsync(
