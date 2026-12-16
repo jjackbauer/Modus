@@ -44,6 +44,40 @@ public sealed class ToolGatewayTests
     }
 
     [Fact]
+    public async Task ToolGateway_GivenApplyPatchConflict_CanApplyDigestBoundRangeWithoutGuessingContext()
+    {
+        var (root, context) = Worktree();
+        var path = Path.Combine(root, "sample.rs");
+        const string original = "fn a() {\r\n    duplicate();\r\n}\r\nfn b() {\r\n    duplicate();\r\n}\r\n";
+        await File.WriteAllTextAsync(path, original);
+        var options = System.Text.Json.JsonSerializerOptions.Web;
+        var read = System.Text.Json.JsonSerializer.Deserialize<ReadFileRequest>(
+            """{"path":"sample.rs","startLine":5,"lineCount":1,"maxCharacters":200}""", options)!;
+        var observed = await new ReadFileTool().ExecuteAsync(read, context, CancellationToken.None);
+        Assert.Equal("    duplicate();\r\n", observed.Content);
+        var record = System.Text.Json.JsonSerializer.SerializeToElement(observed, options);
+        var rangeSha256 = record.GetProperty("rangeSha256").GetString();
+        Assert.Matches("^sha256:[0-9a-f]{64}$", rangeSha256!);
+        PatchHunkRequest Patch(int startLine, string newText) =>
+            System.Text.Json.JsonSerializer.Deserialize<PatchHunkRequest>(
+                System.Text.Json.JsonSerializer.Serialize(new { path = "sample.rs", startLine,
+                    lineCount = 1, rangeSha256, newText }), options)!;
+        var tool = new ApplyPatchTool();
+        // A digest observed for one occurrence cannot authorize another identical occurrence.
+        var wrong = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await tool.ExecuteAsync(Patch(2, "    fixed();\r\n"), context, CancellationToken.None));
+        Assert.Contains(ApplyPatchTool.ContextNotFoundCategory, wrong.Message, StringComparison.Ordinal);
+        Assert.Equal(original, await File.ReadAllTextAsync(path));
+        await tool.ExecuteAsync(Patch(5, "    fixed();\r\n"), context, CancellationToken.None);
+        const string expected = "fn a() {\r\n    duplicate();\r\n}\r\nfn b() {\r\n    fixed();\r\n}\r\n";
+        Assert.Equal(expected, await File.ReadAllTextAsync(path));
+        var stale = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await tool.ExecuteAsync(Patch(5, "    stale();\r\n"), context, CancellationToken.None));
+        Assert.Contains(ApplyPatchTool.ContextNotFoundCategory, stale.Message, StringComparison.Ordinal);
+        Assert.Equal(expected, await File.ReadAllTextAsync(path));
+    }
+
+    [Fact]
     public async Task ToolGateway_GivenCargoWorkspace_SearchesRustByDefaultAndRespectsExplicitGlob()
     {
         var (root, context) = Worktree();
