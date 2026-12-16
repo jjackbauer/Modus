@@ -49,10 +49,11 @@ function verifyNativeMismatch(match,scratch,contractDigest,report=()=>{}){
 }
 
 function repairMissingCargoRequirements({headSha,evidenceDigest,evidence},frozenContractDigest,plan,verifyObservation,report=()=>{}){
+  const refuse=reason=>{report(reason);return false;};
   if(!/^[0-9a-f]{40}$/.test(headSha) || !/^sha256:[0-9a-f]{64}$/.test(evidenceDigest) ||
-     evidence.length!==4 || evidence.some(e=>e.reviewedSha!==headSha))return false;
+     evidence.length!==4 || evidence.some(e=>e.reviewedSha!==headSha))return refuse('review-revision-or-shape-mismatch');
   const [build,coverage,architecture,security]=evidence;
-  if(!evidence.every((e,i)=>e.kind===i+1) || security.outcome!=='passed')return false;
+  if(!evidence.every((e,i)=>e.kind===i+1) || security.outcome!=='passed')return refuse('review-order-or-security-mismatch');
   if(build.outcome==='failed')return architecture.outcome==='passed' && coverage.outcome==='failed' &&
     coverage.detail==='validation-failed-before-coverage' &&
     /^cargo --release --locked --workspace;build=passed;regressions=no-tests;repository=(?:passed|not-applicable)$/.test(build.detail);
@@ -71,12 +72,13 @@ function repairMissingCargoRequirements({headSha,evidenceDigest,evidence},frozen
   }
 
   const mismatch=coverage.detail.match(/^scenarios=desktop=fail;platform=Win32NT;failures=desktop:desktop-driver-failed:cause=desktop-observation-mismatch;scenario=(AC-[1-9][0-9]*);step=(0|[1-9][0-9]*);binary=sha256:([0-9a-f]{64});frame=sha256:([0-9a-f]{64});ocr=sha256:([0-9a-f]{64});evidence=(.+)$/);
-  if(mismatch && build.outcome==='passed' && architecture.outcome==='passed' && coverage.outcome==='failed'){
+  if(mismatch && (build.outcome!=='passed' || architecture.outcome!=='passed' || coverage.outcome!=='failed'))
+    return refuse('native-review-check-outcomes-mismatch');
+  if(mismatch){
     const sha=s=>'sha256:'+createHash('sha256').update(s).digest('hex');
     const kinds=['Validation','RequirementCoverage','ArchitecturalConformance','Security'];
     const scenario=plan?.desktop?.find(s=>s.id===mismatch[1]);
     const index=Number(mismatch[2]), observed=s=>/^(?:see|absent):/.test(s||'');
-    const refuse=reason=>{report(reason);return false;};
     if(!scenario || !Number.isSafeInteger(index) || !observed(scenario.steps[index]) || observed(scenario.steps[index+1]))
       return refuse('contract-observation-step-mismatch');
     if(!/^sha256:[0-9a-f]{64}$/.test(frozenContractDigest||'') || coverage.subjectDigest!==frozenContractDigest)
@@ -320,7 +322,7 @@ function verifyDispatch(manifest) {
         assert.ok(rejected.reason && rejected.evidence.length);
         assert.ok(rejected.evidence.every(check=>check.reviewedSha===rejected.headSha));
         for(const check of rejected.evidence)console.log('Review result',check.kind,check.outcome,check.detail?.slice(0,320));
-        const visualMismatch=rejected.evidence.some(check=>check.kind===2&&check.detail.includes(';cause=desktop-observation-mismatch;'));
+        const visualMismatch=rejected.evidence.some(check=>check.kind===2&&check.detail.includes('desktop-driver-failed:cause=desktop-observation-mismatch;'));
         const report=reason=>{if(visualMismatch)console.log('Native review repair decision',reason);};
         const permitted=visible[1]==='NeedsRework' && repairMissingCargoRequirements(rejected,sha(contract),plan,
           match=>verifyNativeMismatch(match,scratch,sha(contract),report),report);
