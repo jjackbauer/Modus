@@ -4,10 +4,10 @@ const path = require('node:path');
 
 const source = readFileSync(path.join(__dirname, 'rust-todo-operator-probe.cjs'), 'utf8');
 const start = source.indexOf('      const compilerFailure=');
-const end = source.indexOf('      await retry.click()', start);
+const end = source.indexOf('      // Apply classified recovery outside', start);
 assert.ok(start >= 0 && end > start, 'retry decision fragment not found');
 const decide = new Function('fault', 'deadline', 'reviewedRepairDigest',
-  'do{' + source.slice(start, end) + ' return true;}while(false);return false;');
+  source.slice(start, end) + ' return !!legacyPermitted && !!fault.remaining && Date.now()<deadline;');
 
 const fault = {
   category: 'implementation-agent-failed:ToolFailureLimitReached',

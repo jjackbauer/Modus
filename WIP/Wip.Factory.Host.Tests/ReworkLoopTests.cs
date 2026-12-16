@@ -172,7 +172,7 @@ public sealed class ReworkLoopTests
         var (proposal, _) = await runtime.ContractShowAsync(submit.WorkItemId!);
         Assert.True((await runtime.ContractApproveAsync(submit.WorkItemId!, proposal!.ProposalDigest)).Ok);
 
-        await runtime.RunAsync(32);
+        await runtime.RunAsync(32 + 3 * FactoryStageDispatchHandler.ReworkBudget);
         return (runtime, runner, submit.WorkItemId!);
     }
 

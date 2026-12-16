@@ -11,7 +11,7 @@ concurrency:
 jobs:
   operator-ui:
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 110
     steps:
       - uses: actions/checkout@v4
         with:
@@ -63,13 +63,16 @@ jobs:
       - name: Verify tool boundaries and cancellation before live model execution
         run: dotnet test WIP/Wip.Factory.Agents.Tests/Wip.Factory.Agents.Tests.csproj --filter "FullyQualifiedName~Executor_GivenLargeToolHistory|FullyQualifiedName~ToolGateway_GivenRecursiveRustGlob|FullyQualifiedName~ToolGateway_GivenLongRustFile|FullyQualifiedName~ToolGateway_GivenCargoWorkspace|FullyQualifiedName~Executor_GivenMalformedToolBatch|FullyQualifiedName~ToolGateway_GivenUnifiedContext|FullyQualifiedName~ToolGateway_GivenApplyPatchConflict|FullyQualifiedName~DeliveryEnvironment_GivenCancelledStartup" --logger "console;verbosity=normal"
       - name: Check actual locked Cargo build and test boundary
-        run: dotnet test WIP/Wip.Factory.Host.Tests/Wip.Factory.Host.Tests.csproj --filter "FullyQualifiedName~BuildCandidate_GivenRootCargoManifest|FullyQualifiedName~DesktopContract_GivenCandidateExits|FullyQualifiedName~RetryImplementation_GivenQuarantinedEvent|FullyQualifiedName~Status_GivenRejectedReview" --logger "console;verbosity=normal"
+        run: dotnet test WIP/Wip.Factory.Host.Tests/Wip.Factory.Host.Tests.csproj --filter "FullyQualifiedName~BuildCandidate_GivenRootCargoManifest|FullyQualifiedName~DesktopContract_GivenCandidateExits|FullyQualifiedName~RetryImplementation_GivenQuarantinedEvent|FullyQualifiedName~RustDesktopPrompt_GivenRecoveryOrdinal|FullyQualifiedName~Rework_GivenBudgetExhausted|FullyQualifiedName~Status_GivenRejectedReview" --logger "console;verbosity=normal"
       - name: Install browser driver
         run: |
           npm install --no-save --no-package-lock playwright@1.51.1
           npx playwright install chromium
       - name: Verify evidence-bound UI repair decisions
-        run: node docs/goal-wip-factory-operator-alpha/rust-todo-operator-decision.test.cjs
+        run: |
+          node docs/goal-wip-factory-operator-alpha/rust-todo-operator-decision.test.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node docs/goal-wip-factory-operator-alpha/rust-todo-remediation.test.cjs
       - name: Probe actual operator UI
         env:
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}

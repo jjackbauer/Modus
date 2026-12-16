@@ -1,0 +1,98 @@
+// A CI controller only authorizes another attempt; it never declares acceptance.
+// All counts are per trial, independent of the runtime's per-session token/tool limits.
+const LIMITS = Object.freeze({compile:10, test:10, patch:10, checkpoint:5, transient:5, review:10});
+const TOTAL_LIMIT = 30;
+const STALL_LIMIT = 5;
+
+function safeObservedHistory(observations) {
+  if (!Array.isArray(observations) || !observations.length) return false;
+  return observations.every(o => {
+    const s = o.summary || '';
+    if (o.failureCategory === 'validation-failed') {
+      return o.outcome === 'Failed' && /^revision=[a-f0-9]{40}; Cargo locked build\/test failed; exit=\d+; isolated=True; wall=(?:True|False); memory=False;/.test(s);
+    }
+    if (o.failureCategory === 'no-attributable-change')
+      return o.outcome === 'Failed' && s === 'Host observed no attributable change; no additional model usage.';
+    if (!['Failed','Completed'].includes(o.outcome) ||
+        ![null,'Failed','ToolFailureLimitReached','TokenBudgetExhausted','MaxStepsReached','TimedOut'].includes(o.failureCategory) ||
+        !/^Execution port returned; model identity is requested; steps=\d+(?:;|$)/.test(s) ||
+        /; refusal=/.test(s)) return false;
+    const count = s.match(/; toolErrors=([0-3])(?:;|$)/);
+    const errors = [...s.matchAll(/; (factory\.tool\.[a-z-]+)=([a-z-]+)(?=;|$)/g)];
+    if (!count || errors.length !== Number(count[1])) return false;
+    if (!errors.every(([,tool,category]) =>
+        tool === 'factory.tool.apply-patch' && category === 'patch-context-not-found' ||
+        ['factory.tool.list-files','factory.tool.search-text','factory.tool.read-file'].includes(tool) && category === 'timeout')) return false;
+    const reason=s.match(/; reason=([^;]+)$/)?.[1];
+    return !reason || ['verification-not-ready','closed-inspections','model-transport',
+      'model-http-408','model-http-429','model-http-500','model-http-502','model-http-503','model-http-504'].includes(reason);
+  });
+}
+
+function extraRecoveryClass(fault) {
+  if (!safeObservedHistory(fault.observations)) return null;
+  const last = fault.observations.at(-1);
+  if (last.outcome !== 'Failed') return null;
+  if (['TokenBudgetExhausted','MaxStepsReached'].includes(last.failureCategory) &&
+      fault.category === 'implementation-agent-failed:' + last.failureCategory) return 'checkpoint';
+  if (last.failureCategory === 'TimedOut' && fault.category === 'implementation-agent-failed:TimedOut') return 'transient';
+  if (last.failureCategory === 'Failed' &&
+      /; reason=(?:model-transport|model-http-(?:408|429|500|502|503|504))$/.test(last.summary) &&
+      fault.category === 'implementation-agent-failed:' + last.summary.match(/; reason=([^;]+)$/)[1]) return 'transient';
+  if (last.failureCategory === 'validation-failed' && fault.category === 'validation-failed' &&
+      /; isolated=True; wall=True; memory=False;/.test(last.summary)) return 'transient';
+  if (last.failureCategory === 'Failed' && fault.category === 'implementation-agent-failed:verification-not-ready' &&
+      /; check=wall-limit(?:; check=wall-limit)*; reason=verification-not-ready$/.test(last.summary)) return 'transient';
+  if (['ToolFailureLimitReached','Failed'].includes(last.failureCategory) &&
+      ['implementation-agent-failed:ToolFailureLimitReached','implementation-agent-failed:verification-not-ready'].includes(fault.category) &&
+      /; factory\.tool\.apply-patch=patch-context-not-found(?:;|$)/.test(last.summary)) return 'patch';
+  if (last.failureCategory === 'no-attributable-change' && fault.category === 'no-attributable-change') return 'checkpoint';
+  return null;
+}
+
+function implementationClass(fault, legacyPermitted) {
+  if (!safeObservedHistory(fault.observations)) return null;
+  const extra=extraRecoveryClass(fault);
+  if (extra) return extra;
+  if (!legacyPermitted) return null;
+  const last=fault.observations.at(-1).summary;
+  if (/; failedTests=[A-Za-z0-9_:]|; no-tests$|; check=no-tests(?:;|$)/.test(last)) return 'test';
+  return 'compile';
+}
+
+// A strong fingerprint uses actual diagnostic sites/test names or frozen GUI steps,
+// not random event IDs, SHA changes, elapsed time, or number of tool invocations.
+function implementationFingerprint(fault) {
+  const diagnostic=fault.observations.filter(o=>o.failureCategory==='validation-failed').at(-1)?.summary;
+  if (!diagnostic) return null;
+  const sites=diagnostic.match(/; sites=([^;]+)/)?.[1];
+  const tests=diagnostic.match(/; failedTests=([^;]+)/)?.[1];
+  return sites || tests ? JSON.stringify([sites||'',tests||'']) : null;
+}
+
+function reviewFingerprint(review) {
+  const coverage=review.evidence.find(e=>e.kind===2)?.detail || '';
+  const match=coverage.match(/;scenario=(AC-\d+);step=(\d+);/);
+  return match ? match[1]+':'+match[2] : null;
+}
+
+class RemediationController {
+  constructor() { this.counts={}; this.total=0; this.lastFingerprint=null; this.streak=0; }
+  next(kind, fingerprint=null) {
+    if (!Object.hasOwn(LIMITS,kind)) return {allowed:false,reason:'unclassified'};
+    if (this.total >= TOTAL_LIMIT) return {allowed:false,reason:'total-budget-exhausted'};
+    const used=this.counts[kind] || 0;
+    if (used>=LIMITS[kind]) return {allowed:false,reason:kind+'-budget-exhausted'};
+    const key=fingerprint===null?null:kind+':'+fingerprint;
+    const streak=key!==null && key===this.lastFingerprint ? this.streak+1 : key===null?0:1;
+    if (streak>STALL_LIMIT) return {allowed:false,reason:'repeated-diagnostic-no-observed-progress',kind,streak};
+    this.lastFingerprint=key; this.streak=streak; this.counts[kind]=used+1; this.total++;
+    return {allowed:true,kind,attempt:this.counts[kind],total:this.total,streak,
+      // Fresh bounded host session for every attempt; the host rotates tactics by the durable ordinal.
+      strategy:['targeted','root-cause','vertical-slice-reset'][(this.total-1)%3],
+      backoffMs:kind==='transient'?Math.min(30000,2000*2**used):0};
+  }
+}
+
+module.exports={LIMITS,TOTAL_LIMIT,STALL_LIMIT,safeObservedHistory,extraRecoveryClass,implementationClass,
+  implementationFingerprint,reviewFingerprint,RemediationController};

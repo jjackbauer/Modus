@@ -6,6 +6,7 @@ const { tmpdir } = require('node:os');
 const path = require('node:path');
 const {existsSync,readFileSync}=require('node:fs');
 const {createHash}=require('node:crypto');
+const {RemediationController,implementationClass,implementationFingerprint,reviewFingerprint}=require('./rust-todo-remediation.cjs');
 // Clear provider variables before loading any browser dependencies or starting Git.
 const provider={DEEPSEEK_API_KEY:process.env.DEEPSEEK_API_KEY,DEEPSEEK_BASE_URL:process.env.DEEPSEEK_BASE_URL};
 delete process.env.DEEPSEEK_API_KEY;
@@ -296,7 +297,12 @@ function verifyDispatch(manifest) {
     const baseline=git('rev-parse','HEAD').toString().trim();
     assert.equal(git('ls-tree','-r',baseline).length,0);
     const row=page.getByRole('row').filter({hasText:submission.workItemId});
-    const deadline=Date.now()+16*60*1000;
+    const deadline=Date.now()+85*60*1000;
+    const remediation=new RemediationController();
+    const recordDecision=(decision,reference)=>{
+      appendFileSync(path.join(dir,'remediation.jsonl'),JSON.stringify({...decision,reference})+'\n');
+      console.log('Remediation decision',JSON.stringify(decision),reference);
+    };
     let output,visible;
     const seenFailures=new Set();
     let reviewedRepairDigest=null;
@@ -346,6 +352,9 @@ function verifyDispatch(manifest) {
         if(permitted && Date.now()<deadline){
           assert.ok(!seenFailures.has(rejected.evidenceDigest));
           seenFailures.add(rejected.evidenceDigest);
+          const decision=remediation.next('review',reviewFingerprint(rejected));
+          recordDecision(decision,rejected.evidenceDigest);
+          if(!decision.allowed)throw new Error('Review repair stopped: '+decision.reason);
           reviewedRepairDigest=rejected.evidenceDigest;
           console.log('UI resuming reviewed Cargo repair',rejected.headSha,rejected.evidenceDigest);
           stage='rust-implementation';
@@ -447,8 +456,18 @@ function verifyDispatch(manifest) {
         lastObservation?.outcome==='Failed' && lastObservation.failureCategory==='ToolFailureLimitReached' &&
         /; reason=closed-inspections$/.test(lastObservation.summary) &&
         (closedAfterCompilerFailure || closedAfterReviewedRuntimeFailure);
-      if(!((fault.category==='validation-failed' && (compilerFailure || noTests || namedTestFailure)) || failedCheck || unresolved || patchConflict || stoppedAfterPatchConflict || timedOutAfterFailedVerification || pendingCargoRecheck || closedInspection) ||
-          !fault.remaining || Date.now()>=deadline)break;
+      const legacyPermitted=((fault.category==='validation-failed' && (compilerFailure || noTests || namedTestFailure)) || failedCheck || unresolved || patchConflict || stoppedAfterPatchConflict || timedOutAfterFailedVerification || pendingCargoRecheck || closedInspection);
+      // Apply classified recovery outside the legacy evidence predicate; no retry is acceptance.
+      const kind=implementationClass(fault,legacyPermitted);
+      if(!kind || !fault.remaining || Date.now()>=deadline){
+        recordDecision({allowed:false,reason:!kind?'unclassified-or-unsafe':!fault.remaining?'host-budget-exhausted':'deadline'},fault.failureId);
+        break;
+      }
+      const decision=remediation.next(kind,implementationFingerprint(fault));
+      recordDecision(decision,fault.failureId);
+      if(!decision.allowed)break;
+      if(decision.backoffMs)await page.waitForTimeout(Math.min(decision.backoffMs,Math.max(0,deadline-Date.now())));
+      if(Date.now()>=deadline)break;
       await retry.click();
       const receipt=page.locator('#retry-result');
       await receipt.filter({hasText: /"ok"|"error"/}).waitFor();

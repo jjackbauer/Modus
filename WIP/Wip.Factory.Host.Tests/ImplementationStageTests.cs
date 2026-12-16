@@ -684,14 +684,14 @@ public sealed class ImplementationStageTests
         var (runtime, id) = await ApprovedAsync(Root(out _), null);
         await runtime.RunAsync(16);
         var frozen = Assert.Single(await runtime.StatusAsync()).FrozenContractDigest!;
-        for (var attempt = 0; attempt <= FactoryStageDispatchHandler.ReworkBudget; attempt++)
+        for (var attempt = 0; attempt <= FactoryStageDispatchHandler.ImplementationRetryBudget; attempt++)
         {
             var history = await runtime.EventsAsync(id);
             var failure = history.Last();
             Assert.Equal(OperatorEvents.StageFailed, failure.Type);
             Assert.False((await runtime.RetryImplementationAsync(id, failure.Id, "wrong")).Ok);
             var retry = await runtime.RetryImplementationAsync(id, failure.Id, frozen);
-            if (attempt == FactoryStageDispatchHandler.ReworkBudget)
+            if (attempt == FactoryStageDispatchHandler.ImplementationRetryBudget)
             {
                 Assert.False(retry.Ok);
                 Assert.Equal("rework-budget-exhausted", retry.Reason);
@@ -710,6 +710,32 @@ public sealed class ImplementationStageTests
             await runtime.RunAsync(16);
             Assert.Equal("InImplementation", Assert.Single(await runtime.StatusAsync()).State);
         }
+    }
+
+    [Theory]
+    [InlineData(1, "smallest attributable correction")]
+    [InlineData(2, "Change tactics")]
+    [InlineData(3, "Strategy reset")]
+    public void RustDesktopPrompt_GivenRecoveryOrdinal_ChangesRepairTactic(int ordinal, string expected)
+    {
+        const string requirement = """
+            ---
+            title: Local task manager
+            supportedClass: rust-desktop
+            ---
+
+            Build a native task manager.
+
+            ## Acceptance expectations
+            - Launch a desktop window.
+            """;
+        var request = new ImplementationRequest("work-retry", "repo", requirement, ["Launch"], RecoveryOrdinal: ordinal);
+        var buildPrompt = typeof(RealModelImplementationRunner).GetMethod("BuildPrompt",
+            System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
+        var prompt = Assert.IsType<string>(buildPrompt.Invoke(null, [request]));
+        Assert.Contains("RECOVERY SESSION " + ordinal, prompt, StringComparison.Ordinal);
+        Assert.Contains(expected, prompt, StringComparison.Ordinal);
+        Assert.Contains("Preserve the worktree, tests and frozen contract", prompt, StringComparison.Ordinal);
     }
 
     [Fact]

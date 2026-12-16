@@ -128,7 +128,7 @@ public static class FactoryOperatorUi
                 .Select(t => new { session = t.SessionId.Value, t.Outcome, t.FailureCategory, t.Summary });
             var remaining = int.TryParse(command.Data.GetValueOrDefault("implementationRetryCount", "0"),
                 System.Globalization.CultureInfo.InvariantCulture, out var used) && used >= 0
-                ? Math.Max(0, FactoryStageDispatchHandler.ReworkBudget - used) : 0;
+                ? Math.Max(0, FactoryStageDispatchHandler.ImplementationRetryBudget - used) : 0;
             return Results.Json(new { workItemId = id, failureId = failure.Id.Value,
                 category = failure.Data.GetValueOrDefault("failureCategory"),
                 contractDigest = command.Data.GetValueOrDefault("contractDigest"), observations, remaining });

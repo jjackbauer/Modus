@@ -929,7 +929,7 @@ public sealed class FactoryRuntime
             || LastValue(events, FactoryEventTypes.ContractApproved, "contractDigest") != contractDigest)
             return (false, "contract-digest-mismatch");
         if (!int.TryParse(command.Data.GetValueOrDefault("implementationRetryCount", "0"), System.Globalization.CultureInfo.InvariantCulture,
-            out var used) || used < 0 || used >= FactoryStageDispatchHandler.ReworkBudget)
+            out var used) || used < 0 || used >= FactoryStageDispatchHandler.ImplementationRetryBudget)
             return (false, "rework-budget-exhausted");
 
         var data = new Dictionary<string, string>(command.Data, StringComparer.Ordinal)

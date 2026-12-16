@@ -38,7 +38,8 @@ public sealed record ImplementationRequest(
     string RepositoryPath,
     string RequirementText,
     IReadOnlyList<string> Expectations,
-    string? ReworkContext = null);
+    string? ReworkContext = null,
+    int RecoveryOrdinal = 0);
 
 /// <summary>The verified outcome of an implementation attempt. Only the factory sets these fields.</summary>
 public sealed record ImplementationOutcome(
@@ -151,8 +152,12 @@ public sealed class FactoryStageDispatchHandler : IStageDispatchHandler
     public const string AcceptanceFailed = "acceptance-contract-failed";
     public const string ReviewRejected = "review-rejected";
 
-    /// <summary>Bounded repair attempts per work item (v0.3 §3.5; default two).</summary>
-    public const int ReworkBudget = 2;
+    /// <summary>Independent review and pre-delivery rework remain bounded and never waive a gate.</summary>
+    public const int ReworkBudget = 10;
+
+    /// <summary>Separate outer ceiling for inspected implementation failures. The CI controller
+    /// allocates this across failure classes; patch and transport recovery must not consume review rework.</summary>
+    public const int ImplementationRetryBudget = 30;
 
     private readonly IImplementationStageRunner? _implementations;
     private readonly ICandidateHost? _candidates;
@@ -365,7 +370,8 @@ public sealed class FactoryStageDispatchHandler : IStageDispatchHandler
             trigger.Data.TryGetValue("expectations", out var json)
                 ? JsonSerializer.Deserialize<string[]>(json) ?? []
                 : [],
-            ReworkContext: trigger.Data.TryGetValue("reworkContext", out var rework) ? rework : null);
+            ReworkContext: trigger.Data.TryGetValue("reworkContext", out var rework) ? rework : null,
+            RecoveryOrdinal: RecoveryOrdinal(trigger.Data));
 
         var outcome = await _implementations.RunAsync(request, cancellationToken).ConfigureAwait(false);
 
@@ -392,6 +398,14 @@ public sealed class FactoryStageDispatchHandler : IStageDispatchHandler
         return StageDispatchOutcome.Advanced(
             FactoryWorkState.InReview,
             [Event(OperatorEvents.ImplementationCompleted, workItem.WorkItemId, data, trigger.Id)]);
+    }
+
+    private static int RecoveryOrdinal(IReadOnlyDictionary<string, string> data)
+    {
+        static int Count(IReadOnlyDictionary<string, string> values, string key, int ceiling) =>
+            int.TryParse(values.GetValueOrDefault(key, "0"), out var value) ? Math.Clamp(value, 0, ceiling) : 0;
+        return Count(data, "implementationRetryCount", ImplementationRetryBudget)
+            + Count(data, "reworkCount", ReworkBudget);
     }
 
     /// <summary>

@@ -821,6 +821,19 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
             }
         }
 
+        if (document?.SupportedClassId == SupportedAppClass.RustDesktop && request.RecoveryOrdinal > 0)
+        {
+            // Every retry starts a new bounded runtime session on the retained worktree.
+            // Periodically change the repair tactic instead of replaying the same failing tool sequence.
+            prompt += "\n\nRECOVERY SESSION " + request.RecoveryOrdinal + ": Preserve the worktree, tests and frozen contract. "
+                + ((request.RecoveryOrdinal % 3) switch
+                {
+                    1 => "Use the most recent compiler or native review counterexample. Make the smallest attributable correction, then run cargo test.",
+                    2 => "Change tactics: resolve one root cause, not every symptom. Refresh exact source evidence before editing; simplify incompatible APIs rather than retrying the rejected patch.",
+                    _ => "Strategy reset: inspect only the actual Cargo target and failing behavioral path, then repair the smallest complete vertical slice. Do not repeat prior discovery, discard working behavior, or weaken tests."
+                });
+        }
+
         return prompt;
     }
     internal static RunCommandTool CreateCommandTool(bool rustDesktop) => rustDesktop ? RunCommandTool.ForCargo() : new();
