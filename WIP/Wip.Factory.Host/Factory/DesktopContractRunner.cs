@@ -33,11 +33,20 @@ internal static class DesktopContractRunner
             const string openGlFailure = "Error: OpenGL(PainterError(\"egui_glow requires opengl 2.0+. \"))";
             const string wgpuFailure = "Error: Wgpu(NoSuitableAdapterFound)";
             var stderr = System.Text.Encoding.UTF8.GetString(stderrBytes);
+            // A zero exit is not GUI evidence. Distinguish the observed initial clean exit
+            // from a later shutdown or an unknown driver failure; the operator may rework it,
+            // but it can never satisfy the coverage check.
+            var driverLog = Path.Combine(evidence, "driver.log");
+            var cleanInitialExit = code == 0 && suffix == "0" && stderrBytes.Length == 0
+                && !Directory.EnumerateFiles(evidence, "AC-*.png").Any()
+                && File.Exists(driverLog)
+                && File.ReadLines(driverLog).LastOrDefault(static line => !string.IsNullOrWhiteSpace(line))
+                    == $"RuntimeError: desktop-process-exited:0:stderr-sha256={digest}";
             var cause = stderr is openGlFailure or openGlFailure + "\n" or openGlFailure + "\r\n"
                 ? ";cause=opengl-2-unavailable"
                 : stderr is wgpuFailure or wgpuFailure + "\n" or wgpuFailure + "\r\n"
                     ? ";cause=wgpu-adapter-unavailable"
-                    : string.Empty;
+                    : cleanInitialExit ? ";cause=clean-exit-before-first-observation" : string.Empty;
             return $"desktop-driver-failed:candidate-exit={code};stderr=sha256:{digest}{cause};evidence={evidence}";
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException

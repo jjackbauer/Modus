@@ -11,7 +11,7 @@ const provider={DEEPSEEK_API_KEY:process.env.DEEPSEEK_API_KEY,DEEPSEEK_BASE_URL:
 delete process.env.DEEPSEEK_API_KEY;
 delete process.env.DEEPSEEK_BASE_URL;
 
-function repairMissingCargoRequirements({headSha,evidenceDigest,evidence}){
+function repairMissingCargoRequirements({headSha,evidenceDigest,evidence},frozenContractDigest){
   if(!/^[0-9a-f]{40}$/.test(headSha) || !/^sha256:[0-9a-f]{64}$/.test(evidenceDigest) ||
      evidence.length!==4 || evidence.some(e=>e.reviewedSha!==headSha))return false;
   const [build,coverage,architecture,security]=evidence;
@@ -21,6 +21,17 @@ function repairMissingCargoRequirements({headSha,evidenceDigest,evidence}){
     /^cargo --release --locked --workspace;build=passed;regressions=no-tests;repository=(?:passed|not-applicable)$/.test(build.detail);
   if(build.outcome==='passed' && architecture.outcome==='passed' && coverage.outcome==='failed' &&
      /^scenarios=desktop=fail;platform=Win32NT;failures=desktop:desktop-driver-failed:candidate-exit=1;stderr=sha256:[0-9a-f]{64};cause=(?:opengl-2-unavailable|wgpu-adapter-unavailable);evidence=.+$/.test(coverage.detail))return true;
+  if(build.outcome==='passed' && architecture.outcome==='passed' && coverage.outcome==='failed' &&
+     /^scenarios=desktop=fail;platform=Win32NT;failures=desktop:desktop-driver-failed:candidate-exit=0;stderr=sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855;cause=clean-exit-before-first-observation;evidence=.+$/.test(coverage.detail)){
+    const sha=s=>'sha256:'+createHash('sha256').update(s).digest('hex');
+    const kinds=['Validation','RequirementCoverage','ArchitecturalConformance','Security'];
+    return /^sha256:[0-9a-f]{64}$/.test(frozenContractDigest||'') &&
+      coverage.subjectDigest===frozenContractDigest &&
+      /^cargo --release --locked --workspace;build=passed;regressions=passed;repository=(?:passed|not-applicable)$/.test(build.detail) &&
+      evidence.every(e=>/^sha256:[0-9a-f]{64}$/.test(e.artifactDigest||'')) &&
+      coverage.artifactDigest===sha(frozenContractDigest+'|'+coverage.detail+'|') &&
+      evidenceDigest===sha('review-evidence|'+evidence.map((e,i)=>kinds[i]+':'+e.artifactDigest).join('|'));
+  }
   return build.outcome==='passed' &&
     coverage.outcome==='failed' && coverage.detail.endsWith(';failures=desktop:expected-one-native-binary') &&
     architecture.outcome==='failed' &&
@@ -250,7 +261,7 @@ function verifyDispatch(manifest) {
         assert.ok(rejected.reason && rejected.evidence.length);
         assert.ok(rejected.evidence.every(check=>check.reviewedSha===rejected.headSha));
         for(const check of rejected.evidence)console.log('Review result',check.kind,check.outcome,check.detail?.slice(0,320));
-        if(visible[1]==='NeedsRework' && repairMissingCargoRequirements(rejected) && Date.now()<deadline){
+        if(visible[1]==='NeedsRework' && repairMissingCargoRequirements(rejected,sha(contract)) && Date.now()<deadline){
           assert.ok(!seenFailures.has(rejected.evidenceDigest));
           seenFailures.add(rejected.evidenceDigest);
           reviewedRepairDigest=rejected.evidenceDigest;

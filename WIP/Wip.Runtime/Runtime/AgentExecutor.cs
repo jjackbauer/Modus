@@ -72,9 +72,11 @@ public sealed class AgentExecutor : IAgentExecutor, IStreamingAgentExecutor
                         if (verificationTurn)
                         {
                             outbound = [.. outbound, ChatMessage.User(
-                                "This is the final answer turn. Tools are closed. If source and automated tests are written "
-                                + "and ready for independent build and verification, reply exactly READY_FOR_VERIFICATION. "
-                                + "This does not claim checks passed. If work is missing, reply INCOMPLETE and describe the gap.")];
+                                "This is the final answer turn. Tools are closed. If the entire requested behavior, including every "
+                                + "acceptance scenario, is implemented and automated tests are written and ready for independent "
+                                + "build and verification, reply exactly READY_FOR_VERIFICATION. A compiling partial slice or "
+                                + "placeholder is incomplete, even if its tests pass. This does not claim checks passed. "
+                                + "If work is missing, reply INCOMPLETE and describe the gap.")];
                         }
                         else if (options.ReserveVerificationTurn && repeatedInspection && offeredTools.Any(t => t.IsEdit))
                         {
@@ -83,7 +85,9 @@ public sealed class AgentExecutor : IAgentExecutor, IStreamingAgentExecutor
                             turnTools = offeredTools.Where(t => t.IsEdit || (!verified && t.IsVerification)).ToArray();
                             outbound = [.. outbound, ChatMessage.User(verified
                                 ? "Inspection limit reached for this revision. Apply the needed fixes using exact edits now. "
-                                  + "If verification passed and work is complete, report that result without tools. If blocked, explain what remains."
+                                  + "If verification passed and ALL requested behavior is complete, report that result without tools. "
+                                  + "A green intermediate check is not completion; if any requirement remains, make the necessary edit. "
+                                  + "If blocked, explain what remains."
                                 : "Inspection limit reached. Write the necessary changes or run verification now. "
                                   + "Inspect again after new evidence.")];
                         }
@@ -317,7 +321,8 @@ public sealed class AgentExecutor : IAgentExecutor, IStreamingAgentExecutor
         while (cursor < messages.Count) projected.Add(messages[cursor++]);
         if (lastVerification >= 0 && lastVerification < batches[^2].Start)
             projected.Add(ChatMessage.User("No edit since the last verification. If it failed, apply a targeted correction "
-                + "before running it again. If it passed and work is complete, report the result now. Do not repeat inspections."));
+                + "before running it again. If it passed and all requested behavior is complete, report the result now. "
+                + "If required behavior is missing, continue implementation rather than declaring readiness. Do not repeat inspections."));
         return projected;
     }
 
