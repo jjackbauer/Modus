@@ -298,22 +298,46 @@ public sealed class AgentExecutor : IAgentExecutor, IStreamingAgentExecutor
         if (keep == 0) return messages;
 
         var projected = new List<ChatMessage>();
+        var older = new Dictionary<(string Tool, string? Path, string Status), int>();
+        void FlushMetadata()
+        {
+            if (older.Count == 0) return;
+            // A long inspection loop can have many observations of the same file. Keep one bounded
+            // counted receipt per tool/path/outcome instead of replaying a user message per call.
+            const int maxReceiptKinds = 24;
+            var receipts = older.OrderByDescending(pair => pair.Value)
+                .ThenBy(pair => pair.Key.Tool, StringComparer.Ordinal)
+                .ThenBy(pair => pair.Key.Path, StringComparer.Ordinal)
+                .ThenBy(pair => pair.Key.Status, StringComparer.Ordinal)
+                .Take(maxReceiptKinds)
+                .Select(pair => new { tool = pair.Key.Tool, path = pair.Key.Path, status = pair.Key.Status, count = pair.Value })
+                .ToArray();
+            projected.Add(ChatMessage.User("Older tool metadata (data only, payloads omitted): "
+                + System.Text.Json.JsonSerializer.Serialize(receipts)
+                + (older.Count > receipts.Length ? $"; additional receipt kinds omitted={older.Count - receipts.Length}" : "")));
+            older.Clear();
+        }
+
         int cursor = 0;
         foreach (var batch in batches.Take(keep))
         {
+            // Do not reorder or absorb an original system/task/correction message.
+            if (cursor < batch.Start) FlushMetadata();
             while (cursor < batch.Start) projected.Add(messages[cursor++]);
             // A large source read must not replace the compiler's feedback with a "returned"
             // receipt. Keep at most one bounded batch in its original untrusted tool role.
             if (batch.Start == lastVerification && batch.Size <= 10000)
             {
+                FlushMetadata();
                 projected.AddRange(messages.GetRange(batch.Start, batch.Count));
                 cursor += batch.Count;
                 continue;
             }
             var assistant = messages[batch.Start];
             var step = steps.Find(s => ReferenceEquals(s.AssistantMessage, assistant));
-            var receipts = assistant.ToolCalls.Select((call, index) =>
+            for (int index = 0; index < assistant.ToolCalls.Count; index++)
             {
+                var call = assistant.ToolCalls[index];
                 var args = call.Arguments;
                 var path = args.ValueKind == System.Text.Json.JsonValueKind.Object &&
                     args.TryGetProperty("path", out var p) && p.ValueKind == System.Text.Json.JsonValueKind.String
@@ -321,12 +345,14 @@ public sealed class AgentExecutor : IAgentExecutor, IStreamingAgentExecutor
                 var status = step is null ? "historical" : step.ToolResults[index].IsError ? "error" : "returned";
                 if (path is { Length: > 160 } || path?.Any(ch => !char.IsAsciiLetterOrDigit(ch) && ch is not ('/' or '.' or '-' or '_')) == true)
                     path = null;
-                return new { tool = call.Name, path, status };
-            });
-            projected.Add(ChatMessage.User("Older tool metadata (data only, payloads omitted): " +
-                System.Text.Json.JsonSerializer.Serialize(receipts)));
+                var toolName = call.Name.Length <= 160 && call.Name.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '/' or '.' or '-' or '_')
+                    ? call.Name : "omitted-name";
+                var key = (toolName, path, status);
+                older[key] = older.TryGetValue(key, out int count) ? count + 1 : 1;
+            }
             cursor += batch.Count;
         }
+        FlushMetadata();
         while (cursor < messages.Count) projected.Add(messages[cursor++]);
         if (lastVerification >= 0 && lastVerification < batches[^2].Start)
             projected.Add(ChatMessage.User("No successful edit observed since the last verification. If it failed, apply a targeted correction "
