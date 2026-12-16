@@ -1054,6 +1054,49 @@ public sealed class DispatcherTests : IDisposable
         Assert.Equal(7, result.Usage?.OutputTokens);
     }
 
+    [Fact]
+    public async Task Executor_GivenLargeToolHistory_CompactsRepeatedReadReceiptsWithoutLosingLatestEvidence()
+    {
+        // Live trial 49758256951 accumulated dozens of reads on each repair. Replaying one
+        // metadata message per old call still spends unbounded repeated-input tokens.
+        using var wire = new MalformedBatch();
+        using var client = new HttpClient(wire);
+        var model = new DeepSeekChatModel(client,
+            new DeepSeekModelProviderOptions(new Uri("https://example.invalid/"), "unused", TimeSpan.FromSeconds(5)));
+        var history = new List<ChatMessage>();
+        for (int index = 0; index < 60; index++)
+        {
+            var id = "read-" + index;
+            var call = new ToolCall(id, "tool.repo-read",
+                JsonSerializer.SerializeToElement(new { path = "src/app.rs", startLine = index + 1 }));
+            history.Add(ChatMessage.Assistant("", [call]));
+            history.Add(ChatMessage.Tool(id, new string('x', 22000)));
+        }
+        var latest = new ToolCall("fresh", "tool.repo-read", JsonSerializer.SerializeToElement(new { path = "src/main.rs" }));
+        history.Add(ChatMessage.Assistant("", [latest]));
+        history.Add(ChatMessage.Tool("fresh", "latest-source-evidence"));
+        var request = new AgentExecutionRequest(Session, "preserve-frozen-task", "deepseek-chat", systemPrompt: "preserve-system",
+            tools: [OfferedRead()], initialMessages: history, options: new AgentLoopOptions
+            {
+                EnforceToolAllowlist = true, MaxSteps = 1, MaxTotalTokens = 120000
+            });
+        await new AgentExecutor(model, new CountingToolInvoker()).ExecuteAsync(request,
+            new CapabilityContext(Session, WorktreePath: string.Empty), CancellationToken.None);
+        using var body = JsonDocument.Parse(wire.LastRequest);
+        var metadata = body.RootElement.GetProperty("messages").EnumerateArray()
+            .Where(message => message.TryGetProperty("content", out var content) && content.ValueKind == JsonValueKind.String
+                && content.GetString()!.StartsWith("Older tool metadata", StringComparison.Ordinal)).ToArray();
+        var receipt = Assert.Single(metadata).GetProperty("content").GetString()!;
+        Assert.Contains("src/app.rs", receipt, StringComparison.Ordinal);
+        Assert.Contains("\"count\":60", receipt, StringComparison.Ordinal);
+        Assert.Contains("latest-source-evidence", wire.LastRequest, StringComparison.Ordinal);
+        Assert.Contains("preserve-frozen-task", wire.LastRequest, StringComparison.Ordinal);
+        Assert.Contains("preserve-system", wire.LastRequest, StringComparison.Ordinal);
+        Assert.True(wire.LastRequest.Length < 6000, $"Replayed {wire.LastRequest.Length} characters.");
+        Assert.Equal(122, history.Count);
+        Assert.Equal(22000, history[1].Content.Length);
+    }
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]
