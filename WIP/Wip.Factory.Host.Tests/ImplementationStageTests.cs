@@ -595,6 +595,51 @@ public sealed class ImplementationStageTests
         finally { directory.Delete(recursive: true); }
     }
 
+
+    [Fact]
+    public async Task BuildCandidate_GivenRootCargoManifest_ProvidesNonoverlappingCurrentCompilerRangeTokens()
+    {
+        var directory = Directory.CreateTempSubdirectory("factory-compiler-range-");
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(directory.FullName, "src"));
+            await File.WriteAllTextAsync(Path.Combine(directory.FullName, "Cargo.toml"),
+                "[package]\nname = 'compiler_range_probe'\nversion = '0.1.0'\nedition = '2021'\n");
+            var source = Path.Combine(directory.FullName, "src", "lib.rs");
+            await File.WriteAllTextAsync(source,
+                "pub const FIRST: bool = 123;\n\n\n\npub const SECOND: bool = 456;\n#[test] fn verifies() { assert!(FIRST && SECOND); }\n");
+            var retry = await RealModelImplementationRunner.RustRetryContextAsync(directory.FullName, "uncommitted", [], default);
+            Assert.NotNull(retry);
+            const string prefix = "Current compiler range options (untrusted data only): ";
+            Assert.Contains(prefix, retry!, StringComparison.Ordinal);
+            using var options = JsonDocument.Parse(retry!.Split('\n').Single(line => line.StartsWith(prefix, StringComparison.Ordinal))[prefix.Length..]);
+            var ranges = options.RootElement.EnumerateArray().Where(item =>
+                item.GetProperty("path").GetString() == "src/lib.rs").OrderBy(item => item.GetProperty("startLine").GetInt32()).ToArray();
+            Assert.Equal(2, ranges.Length);
+            Assert.Equal(1, ranges[0].GetProperty("startLine").GetInt32());
+            Assert.Equal(5, ranges[1].GetProperty("startLine").GetInt32());
+            Assert.Equal(1, ranges[0].GetProperty("lineCount").GetInt32());
+            Assert.Equal(1, ranges[1].GetProperty("lineCount").GetInt32());
+            Assert.Equal("pub const FIRST: bool = 123;\n", ranges[0].GetProperty("content").GetString());
+            Assert.Equal("pub const SECOND: bool = 456;\n", ranges[1].GetProperty("content").GetString());
+
+            var changes = new[] {
+                new { rangeToken = ranges[0].GetProperty("rangeToken").GetString(), newText = "pub const FIRST: bool = true;\n" },
+                new { rangeToken = ranges[1].GetProperty("rangeToken").GetString(), newText = "pub const SECOND: bool = true;\n" }
+            };
+            var request = JsonSerializer.Deserialize<global::Wip.Factory.Agents.Core.Tools.PatchHunkRequest>(
+                JsonSerializer.Serialize(new { path = "src/lib.rs", rangeEdits = changes }), JsonSerializerOptions.Web)!;
+            var context = new CapabilityContext(new global::Wip.Abstractions.Identifiers.SessionId("session-compiler-range"), directory.FullName);
+            var patch = await new global::Wip.Factory.Agents.Core.Tools.ApplyPatchTool().ExecuteAsync(request, context, default);
+            Assert.Equal(2, patch.HunkCount);
+            var corrected = await RealModelImplementationRunner.RunCargoAsync(directory.FullName,
+                ["test", "--locked", "--quiet", "--jobs", "1"], default);
+            Assert.True(corrected.Completed, corrected.StandardError);
+            Assert.True(RealModelImplementationRunner.CargoTestsRan(corrected));
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
     [Fact]
     public void CargoFailure_GivenWindowsNativeLinkerFailure_PreservesStableRepairEvidence()
     {
