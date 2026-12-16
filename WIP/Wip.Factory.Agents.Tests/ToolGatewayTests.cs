@@ -68,10 +68,11 @@ public sealed class ToolGatewayTests
             await tool.ExecuteAsync(Patch(5, "    fixed();\r\n") with { Path = "other.rs" }, context, CancellationToken.None));
         Assert.Contains(ApplyPatchTool.ContextNotFoundCategory, differentFile.Message, StringComparison.Ordinal);
         Assert.Equal(original, await File.ReadAllTextAsync(Path.Combine(root, "other.rs")));
-        // Refuse a truncated read and a mixed edit format rather than inventing an observation.
-        var truncated = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-            await new ReadFileTool().ExecuteAsync(read with { MaxCharacters = 2 }, context, CancellationToken.None));
-        Assert.Contains(ApplyPatchTool.ContextNotFoundCategory, truncated.Message, StringComparison.Ordinal);
+        // A read may be shorter than requested. A partial line must never carry an edit digest.
+        var truncated = await new ReadFileTool().ExecuteAsync(read with { MaxCharacters = 2 }, context, CancellationToken.None);
+        Assert.Equal("  ", truncated.Content);
+        Assert.True(truncated.Truncated);
+        Assert.False(System.Text.Json.JsonSerializer.SerializeToElement(truncated, options).TryGetProperty("rangeSha256", out _));
         var mixed = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
             await tool.ExecuteAsync(Patch(5, "    fixed();\r\n") with { OldText = "duplicate();" }, context, CancellationToken.None));
         Assert.Contains(ApplyPatchTool.UnsupportedFormCategory, mixed.Message, StringComparison.Ordinal);
@@ -88,6 +89,42 @@ public sealed class ToolGatewayTests
             await tool.ExecuteAsync(Patch(5, "    stale();\r\n"), context, CancellationToken.None));
         Assert.Contains(ApplyPatchTool.ContextNotFoundCategory, stale.Message, StringComparison.Ordinal);
         Assert.Equal(expected, await File.ReadAllTextAsync(path));
+    }
+
+    [Fact]
+    public async Task ToolGateway_GivenLongRustFile_RequestedRangeNearEofReturnsActualDigestBoundLines()
+    {
+        var (root, context) = Worktree();
+        var file = Path.Combine(root, "short.rs");
+        const string original = "mod store;\r\nmod task_model;\r\npub use store::*;\r\n";
+        await File.WriteAllTextAsync(file, original);
+        var read = new ReadFileTool();
+        var observed = await read.ExecuteAsync(new ReadFileRequest("short.rs", 200, 2, 20), context, CancellationToken.None);
+        Assert.Equal("mod task_model;\r\npub use store::*;\r\n", observed.Content);
+        Assert.Equal(2, observed.StartLine);
+        Assert.Equal(2, observed.LineCount);
+        Assert.False(observed.Truncated);
+        Assert.Matches("^sha256:[0-9a-f]{64}$", observed.RangeSha256!);
+        var tool = new ApplyPatchTool();
+        var wrong = new PatchHunkRequest("short.rs", null)
+        {
+            StartLine = 2, LineCount = 20, RangeSha256 = observed.RangeSha256, NewText = "mod other;\r\n"
+        };
+        var refused = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await tool.ExecuteAsync(wrong, context, CancellationToken.None));
+        Assert.Contains(ApplyPatchTool.ContextNotFoundCategory, refused.Message, StringComparison.Ordinal);
+        Assert.Equal(original, await File.ReadAllTextAsync(file));
+        await tool.ExecuteAsync(wrong with { LineCount = observed.LineCount }, context, CancellationToken.None);
+        Assert.Equal("mod store;\r\nmod other;\r\n", await File.ReadAllTextAsync(file));
+
+        var eof = await read.ExecuteAsync(new ReadFileRequest("short.rs", 200, 10, 20), context, CancellationToken.None);
+        Assert.Empty(eof.Content);
+        Assert.Null(eof.RangeSha256);
+        var bounded = await read.ExecuteAsync(new ReadFileRequest("short.rs", 14, 1, 20), context, CancellationToken.None);
+        Assert.Equal("mod store;\r\n", bounded.Content);
+        Assert.Equal(1, bounded.LineCount);
+        Assert.NotNull(bounded.RangeSha256);
+        Assert.True(bounded.Truncated);
     }
 
     [Fact]
