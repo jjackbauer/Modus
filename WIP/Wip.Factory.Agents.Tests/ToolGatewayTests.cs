@@ -147,6 +147,35 @@ public sealed class ToolGatewayTests
         Assert.DoesNotContain("target/generated.rs", listed.Entries);
     }
 
+    // Trial 49780449747 disabled the library test target, so Cargo exited zero
+    // without executing the model's unit tests. Preserve the true process exit
+    // while making the absence of tests explicit to the implementing agent.
+    [Theory]
+    [InlineData(false, "no-tests")]
+    [InlineData(true, "passed")]
+    public async Task ToolGateway_GivenCargoWorkspace_DistinguishesZeroTestsFromSuccessfulTests(bool enabled, string expected)
+    {
+        var (root, context) = Worktree();
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(root, "Cargo.toml"),
+                "[package]\nname = \"test-observation\"\nversion = \"0.1.0\"\nedition = \"2021\"\n[lib]\ntest = "
+                + (enabled ? "true" : "false") + "\n");
+            Directory.CreateDirectory(Path.Combine(root, "src"));
+            await File.WriteAllTextAsync(Path.Combine(root, "src", "lib.rs"),
+                "#[test] fn actual_test() { assert_eq!(2 + 2, 4); }\n");
+            await File.WriteAllTextAsync(Path.Combine(root, "src", "main.rs"), "fn main() {}\n");
+            var result = await RunCommandTool.ForCargo().ExecuteAsync(new RunCommandRequest("test", []), context, default);
+            var wire = System.Text.Json.JsonSerializer.SerializeToElement(result, System.Text.Json.JsonSerializerOptions.Web);
+            Assert.Equal(0, wire.GetProperty("exitCode").GetInt32());
+            Assert.Equal(expected, wire.GetProperty("cargoTestOutcome").GetString());
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     [Fact]
     public async Task ToolGateway_GivenCargoWorkspace_KeepsLargeCompilerFailureAsValidBoundedJson()
     {
