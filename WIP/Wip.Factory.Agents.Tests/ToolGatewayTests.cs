@@ -377,6 +377,22 @@ public sealed class ToolGatewayTests
     }
 
     [Fact]
+    public void CompilerContext_GivenAmbiguousPartialEq_ReportsCompetingImplementationsAndRequiredType()
+    {
+        using var diagnostic = System.Text.Json.JsonDocument.Parse("""
+            {"children":[
+              {"level":"note","message":"multiple `impl`s satisfying `usize: PartialEq<_>` found in the following crates: `core`, `serde_json`:\n- impl PartialEq for usize;\n- impl PartialEq<Value> for usize;","spans":[]},
+              {"level":"note","message":"required for `Vec<usize>` to implement `PartialEq<Vec<_>>`","spans":[]},
+              {"level":"note","message":"unrelated arbitrary note /private/path","spans":[]}
+            ]}
+            """);
+        var context = RunCommandTool.RelatedCompilerContext(diagnostic.RootElement);
+        Assert.Contains("multiple `impl`s satisfying `usize: PartialEq<_>`", context, StringComparison.Ordinal);
+        Assert.Contains("required for `Vec<usize>` to implement `PartialEq<Vec<_>>`", context, StringComparison.Ordinal);
+        Assert.DoesNotContain("/private/path", context, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task ToolGateway_GivenCargoWorkspace_PreservesCompilerTypeContextWithoutSourceComments()
     {
         var (root, context) = Worktree();

@@ -261,7 +261,11 @@ public sealed class RunCommandTool : ITool<RunCommandRequest, RunCommandResult>
             if (result.Count >= 4) break;
             if (!child.TryGetProperty("level", out var level) || level.GetString() != "note") continue;
             var message = child.GetProperty("message").GetString() ?? "";
-            if (message.StartsWith("expected ", StringComparison.Ordinal) && message.Contains("found ", StringComparison.Ordinal))
+            if (message.StartsWith("expected ", StringComparison.Ordinal) && message.Contains("found ", StringComparison.Ordinal) ||
+                message.StartsWith("multiple `impl`s satisfying `", StringComparison.Ordinal) &&
+                    message.Contains("found in the following crates:", StringComparison.Ordinal) ||
+                message.StartsWith("required for `", StringComparison.Ordinal) &&
+                    message.Contains(" to implement `", StringComparison.Ordinal))
                 result.Add(BoundedCompilerText(message, 240));
             if (message != "function defined here" && message != "method defined here" && message != "arguments to this function are incorrect")
                 continue;
