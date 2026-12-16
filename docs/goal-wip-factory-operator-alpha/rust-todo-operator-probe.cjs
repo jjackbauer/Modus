@@ -13,29 +13,42 @@ delete process.env.DEEPSEEK_BASE_URL;
 
 // The path originates in review detail; confine it to this trial's driver scratch
 // and independently verify the frame and OCR digests before permitting rework.
-function verifyNativeMismatch(match,scratch,contractDigest){
+function verifyNativeMismatch(match,scratch,contractDigest,report=()=>{}){
+  const refuse=reason=>{report(reason);return false;};
+  let phase='path';
   try{
     const fs=require('node:fs');
     const [,scenario,step,binary,frame,ocr,folder]=match;
-    const root=fs.realpathSync(scratch), absolute=fs.realpathSync(folder);
+    // Require both the lexical and OS-native canonical location to be an
+    // immediate child of this trial's scratch directory. Never infer an
+    // evidence path from the candidate's contents or follow a foreign link.
+    const lexical=path.relative(path.resolve(scratch),path.resolve(folder));
+    if(!/^factory-gui-[a-z0-9.]+$/i.test(lexical))return refuse('evidence-path-not-trial-child');
+    const root=fs.realpathSync.native(scratch), absolute=fs.realpathSync.native(folder);
     const relative=path.relative(root,absolute);
-    if(!/^factory-gui-[a-z0-9.]+$/i.test(relative) || fs.lstatSync(folder).isSymbolicLink())return false;
+    if(!/^factory-gui-[a-z0-9.]+$/i.test(relative) || relative.toLowerCase()!==lexical.toLowerCase() ||
+       fs.lstatSync(folder).isSymbolicLink() || !fs.lstatSync(absolute).isDirectory())
+      return refuse('evidence-canonical-path-mismatch');
     const read=(name,max)=>{
+      phase=name==='identity.json'?'identity':name==='driver.log'?'driver-log':name.endsWith('.png')?'frame':'ocr';
       const file=path.join(absolute,name),stat=fs.lstatSync(file);
       if(!stat.isFile()||stat.isSymbolicLink()||stat.size>max)throw new Error('invalid evidence');
       return fs.readFileSync(file);
     };
     const identity=JSON.parse(read('identity.json',8192).toString('utf8'));
-    if(identity.contractDigest!==contractDigest||identity.sha256!==binary||identity.platform!=='Win32NT')return false;
+    if(identity.contractDigest!==contractDigest)return refuse('evidence-contract-mismatch');
+    if(identity.sha256!==binary)return refuse('evidence-binary-mismatch');
+    if(identity.platform!=='Win32NT')return refuse('evidence-platform-mismatch');
     const log=read('driver.log',65536).toString('utf8').trimEnd().split(/\r?\n/).at(-1);
-    if(log!=='RuntimeError: desktop-observation-mismatch')return false;
+    if(log!=='RuntimeError: desktop-observation-mismatch')return refuse('driver-mismatch-not-observed');
     const hash=b=>createHash('sha256').update(b).digest('hex');
-    return hash(read(scenario+'-'+step+'.png',16777216))===frame &&
-      hash(read(scenario+'-'+step+'.txt',65536))===ocr;
-  }catch{return false;}
+    if(hash(read(scenario+'-'+step+'.png',16777216))!==frame)return refuse('frame-digest-mismatch');
+    if(hash(read(scenario+'-'+step+'.txt',65536))!==ocr)return refuse('ocr-digest-mismatch');
+    report('retained-observation-verified');return true;
+  }catch{return refuse('evidence-'+phase+'-unreadable');}
 }
 
-function repairMissingCargoRequirements({headSha,evidenceDigest,evidence},frozenContractDigest,plan,verifyObservation){
+function repairMissingCargoRequirements({headSha,evidenceDigest,evidence},frozenContractDigest,plan,verifyObservation,report=()=>{}){
   if(!/^[0-9a-f]{40}$/.test(headSha) || !/^sha256:[0-9a-f]{64}$/.test(evidenceDigest) ||
      evidence.length!==4 || evidence.some(e=>e.reviewedSha!==headSha))return false;
   const [build,coverage,architecture,security]=evidence;
@@ -63,14 +76,20 @@ function repairMissingCargoRequirements({headSha,evidenceDigest,evidence},frozen
     const kinds=['Validation','RequirementCoverage','ArchitecturalConformance','Security'];
     const scenario=plan?.desktop?.find(s=>s.id===mismatch[1]);
     const index=Number(mismatch[2]), observed=s=>/^(?:see|absent):/.test(s||'');
-    return !!scenario && Number.isSafeInteger(index) && observed(scenario.steps[index]) && !observed(scenario.steps[index+1]) &&
-      /^sha256:[0-9a-f]{64}$/.test(frozenContractDigest||'') &&
-      coverage.subjectDigest===frozenContractDigest &&
-      /^cargo --release --locked --workspace;build=passed;regressions=passed;repository=(?:passed|not-applicable)$/.test(build.detail) &&
-      evidence.every(e=>/^sha256:[0-9a-f]{64}$/.test(e.artifactDigest||'')) &&
-      coverage.artifactDigest===sha(frozenContractDigest+'|'+coverage.detail+'|') &&
-      evidenceDigest===sha('review-evidence|'+evidence.map((e,i)=>kinds[i]+':'+e.artifactDigest).join('|')) &&
-      typeof verifyObservation==='function' && verifyObservation(mismatch)===true;
+    const refuse=reason=>{report(reason);return false;};
+    if(!scenario || !Number.isSafeInteger(index) || !observed(scenario.steps[index]) || observed(scenario.steps[index+1]))
+      return refuse('contract-observation-step-mismatch');
+    if(!/^sha256:[0-9a-f]{64}$/.test(frozenContractDigest||'') || coverage.subjectDigest!==frozenContractDigest)
+      return refuse('frozen-contract-digest-mismatch');
+    if(!/^cargo --release --locked --workspace;build=passed;regressions=passed;repository=(?:passed|not-applicable)$/.test(build.detail))
+      return refuse('locked-validation-mismatch');
+    if(!evidence.every(e=>/^sha256:[0-9a-f]{64}$/.test(e.artifactDigest||'')) ||
+       coverage.artifactDigest!==sha(frozenContractDigest+'|'+coverage.detail+'|') ||
+       evidenceDigest!==sha('review-evidence|'+evidence.map((e,i)=>kinds[i]+':'+e.artifactDigest).join('|')))
+      return refuse('review-evidence-digest-mismatch');
+    if(typeof verifyObservation!=='function'||verifyObservation(mismatch)!==true)
+      return refuse('retained-observation-refused');
+    report('native-observation-rework-proved');return true;
   }
   return build.outcome==='passed' &&
     coverage.outcome==='failed' && coverage.detail.endsWith(';failures=desktop:expected-one-native-binary') &&
@@ -301,7 +320,12 @@ function verifyDispatch(manifest) {
         assert.ok(rejected.reason && rejected.evidence.length);
         assert.ok(rejected.evidence.every(check=>check.reviewedSha===rejected.headSha));
         for(const check of rejected.evidence)console.log('Review result',check.kind,check.outcome,check.detail?.slice(0,320));
-        if(visible[1]==='NeedsRework' && repairMissingCargoRequirements(rejected,sha(contract),plan,match=>verifyNativeMismatch(match,scratch,sha(contract))) && Date.now()<deadline){
+        const visualMismatch=rejected.evidence.some(check=>check.kind===2&&check.detail.includes(';cause=desktop-observation-mismatch;'));
+        const report=reason=>{if(visualMismatch)console.log('Native review repair decision',reason);};
+        const permitted=visible[1]==='NeedsRework' && repairMissingCargoRequirements(rejected,sha(contract),plan,
+          match=>verifyNativeMismatch(match,scratch,sha(contract),report),report);
+        if(visualMismatch)console.log('Native review repair state',visible[1],'permitted',permitted,'remainingMs',deadline-Date.now());
+        if(permitted && Date.now()<deadline){
           assert.ok(!seenFailures.has(rejected.evidenceDigest));
           seenFailures.add(rejected.evidenceDigest);
           reviewedRepairDigest=rejected.evidenceDigest;
