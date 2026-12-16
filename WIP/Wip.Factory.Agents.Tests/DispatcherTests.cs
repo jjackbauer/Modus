@@ -1099,6 +1099,74 @@ public sealed class DispatcherTests : IDisposable
         Assert.Equal(edit || distinctRange, offered.Contains("tool_repo-read"));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Executor_GivenRejectedEdit_RetainsCompilerObservationWithoutChangingToolBudget(bool rejected)
+    {
+        // Actual trial 49704421855 stopped after repeated patch-context-not-found results.
+        // The projected transcript must keep the compiler counterexample until a real edit succeeds.
+        var verify = new ToolDefinition("tool.verify", "verify", JsonSerializer.SerializeToElement(new { })) { IsVerification = true };
+        var edit = new ToolDefinition("tool.edit", "edit", JsonSerializer.SerializeToElement(new { })) { IsEdit = true };
+        var read = OfferedRead();
+        var model = new RepairReplayModel([
+            new ToolCall("verify", verify.Name, JsonSerializer.SerializeToElement(new { })),
+            new ToolCall("edit", edit.Name, JsonSerializer.SerializeToElement(new { })),
+            new ToolCall("large", read.Name, JsonSerializer.SerializeToElement(new { path = "src/app.rs", startLine = 1 })),
+            new ToolCall("fresh", read.Name, JsonSerializer.SerializeToElement(new { path = "src/app.rs", startLine = 80 }))
+        ]);
+        var invoker = new RepairReplayInvoker(rejected);
+        var request = new AgentExecutionRequest(Session, "resolve diagnostics", "deepseek-chat", tools: [verify, edit, read],
+            options: new AgentLoopOptions
+            {
+                EnforceToolAllowlist = true, ReserveVerificationTurn = true, MaxSteps = 5,
+                MaxTotalTokens = 120000, MaxConsecutiveToolFailures = 2
+            });
+        var result = await new AgentExecutor(model, invoker).ExecuteAsync(request,
+            new CapabilityContext(Session, WorktreePath: string.Empty), CancellationToken.None);
+        Assert.Equal(5, model.Requests.Count);
+        Assert.Equal(rejected, Assert.Single(result.Steps[1].ToolResults).IsError);
+        var last = model.Requests[^1];
+        Assert.Contains(last.Messages, m => m.Role == ChatRole.Tool && m.Content == "fresh-observation");
+        Assert.Equal(rejected, last.Messages.Any(m => m.Role == ChatRole.Tool && m.Content == "compiler-counterexample"));
+        Assert.DoesNotContain(last.Messages, m => m.Content.Length > 10000);
+        Assert.Equal(3, last.Tools.Count);
+    }
+
+    private sealed class RepairReplayModel(IReadOnlyList<ToolCall> calls) : IChatModel
+    {
+        public List<ChatRequest> Requests { get; } = [];
+        public ValueTask<ChatResponse> CompleteAsync(ChatRequest request, CapabilityContext context,
+            CancellationToken cancellationToken)
+        {
+            var index = Requests.Count;
+            Requests.Add(request);
+            var message = index < calls.Count ? ChatMessage.Assistant("", [calls[index]]) : ChatMessage.Assistant("fixture-end");
+            return ValueTask.FromResult(new ChatResponse(message, "deepseek-chat", "fixture"));
+        }
+
+        public async IAsyncEnumerable<StreamingChunk> StreamAsync(ChatRequest request, CapabilityContext context,
+            [EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            await Task.CompletedTask;
+            yield break;
+        }
+    }
+
+    private sealed class RepairReplayInvoker(bool rejected) : IToolInvoker
+    {
+        public ValueTask<ToolResult> InvokeAsync(ToolCall call, CapabilityContext context, CancellationToken cancellationToken)
+            => ValueTask.FromResult(call.Id switch
+            {
+                "verify" => ToolResult.Success(call.Id, "compiler-counterexample"),
+                "edit" when rejected => ToolResult.Error(call.Id, "tool-error: InvalidOperationException: patch-context-not-found: stale range"),
+                "edit" => ToolResult.Success(call.Id, "edited"),
+                "large" => ToolResult.Success(call.Id, new string('x', 22000)),
+                "fresh" => ToolResult.Success(call.Id, "fresh-observation"),
+                _ => throw new InvalidOperationException("Unexpected fixture call.")
+            });
+    }
+
     [Fact]
     public async Task Executor_GivenLargeToolHistory_WithDistinctInspectionRanges_RequiresEditOrVerification()
     {
