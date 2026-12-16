@@ -256,9 +256,16 @@ public sealed class AgentExecutor : IAgentExecutor, IStreamingAgentExecutor
                 size += (long)reply.Content.Length + calls[index].Arguments.GetRawText().Length;
             }
             if (index != calls.Count) continue;
-            foreach (var call in calls)
+            // The original invocation step (not model text or the projected tool message) carries
+            // the actual tool error bit. A rejected patch must not erase the last compiler evidence.
+            var observedStep = steps.Find(s => ReferenceEquals(s.AssistantMessage, message));
+            for (int callIndex = 0; callIndex < calls.Count; callIndex++)
             {
+                var call = calls[callIndex];
                 var tool = Array.Find(tools, t => t.Name == call.Name);
+                var rejected = observedStep is not null && callIndex < observedStep.ToolResults.Count
+                    && observedStep.ToolResults[callIndex].ToolCallId == call.Id
+                    && observedStep.ToolResults[callIndex].IsError;
                 if (tool is { IsEdit: true } or { IsVerification: true })
                 {
                     inspected.Clear();
@@ -272,7 +279,9 @@ public sealed class AgentExecutor : IAgentExecutor, IStreamingAgentExecutor
                         || inspectionCount >= maxInspectionsWithoutAction)
                         repeatedInspection = true;
                 }
-                if (tool?.IsEdit == true) lastVerification = -1;
+                // Keep the prior diagnostic after an observed failed edit; a successful change
+                // invalidates it. Historical initial messages keep their existing conservative behavior.
+                if (tool?.IsEdit == true && !rejected) lastVerification = -1;
                 if (tool?.IsVerification == true) lastVerification = i;
             }
             batches.Add((i, 1 + calls.Count, size));
@@ -320,7 +329,7 @@ public sealed class AgentExecutor : IAgentExecutor, IStreamingAgentExecutor
         }
         while (cursor < messages.Count) projected.Add(messages[cursor++]);
         if (lastVerification >= 0 && lastVerification < batches[^2].Start)
-            projected.Add(ChatMessage.User("No edit since the last verification. If it failed, apply a targeted correction "
+            projected.Add(ChatMessage.User("No successful edit observed since the last verification. If it failed, apply a targeted correction "
                 + "before running it again. If it passed and all requested behavior is complete, report the result now. "
                 + "If required behavior is missing, continue implementation rather than declaring readiness. Do not repeat inspections."));
         return projected;
