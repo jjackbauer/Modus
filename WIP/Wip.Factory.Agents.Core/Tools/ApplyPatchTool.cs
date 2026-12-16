@@ -82,9 +82,7 @@ public sealed class ApplyPatchTool : ITool<PatchHunkRequest, PatchHunkResult>
             var (startLine, count, expected) = WorkspacePatchRange.ParseToken(edit.RangeToken);
             var (start, length) = WorkspacePatchRange.Locate(original, startLine, count);
             var actual = WorkspacePatchRange.Digest(relativePath, original, startLine, count);
-            if (!StringComparer.Ordinal.Equals(actual, expected) || original.Substring(start, length) == edit.NewText
-                || edit.NewText.Length > WorkspacePatchRange.MaxCharacters)
-                throw new InvalidOperationException($"{ContextNotFoundCategory}: range token is stale, unchanged or oversized.");
+            ValidateRangeChange(actual, expected, original.Substring(start, length), edit.NewText);
             changes.Add((start, length, edit.NewText));
         }
         if (changes.Sum(change => change.After.Length) > 32000)
@@ -101,14 +99,23 @@ public sealed class ApplyPatchTool : ITool<PatchHunkRequest, PatchHunkResult>
             changes.Sum(change => Lines(original.Substring(change.Start, change.Length))));
     }
 
+    private static void ValidateRangeChange(string actual, string expected, string before, string after)
+    {
+        if (!StringComparer.Ordinal.Equals(actual, expected))
+            throw new InvalidOperationException($"{ContextNotFoundCategory}: range-stale. Read the exact current range; any edit invalidates earlier tokens for that file.");
+        if (before == after)
+            throw new InvalidOperationException($"{ContextNotFoundCategory}: range-unchanged. Supply a replacement that actually changes the selected range.");
+        if (after.Length > WorkspacePatchRange.MaxCharacters)
+            throw new InvalidOperationException($"{ContextNotFoundCategory}: range-oversized. Split the replacement into smaller non-overlapping ranges.");
+    }
+
     private static (string, int, int, int) ReplaceRange(string original, string relativePath,
         int startLine, int lineCount, string expected, string after)
     {
         var (start, length) = WorkspacePatchRange.Locate(original, startLine, lineCount);
         var actual = WorkspacePatchRange.Digest(relativePath, original, startLine, lineCount);
         var before = original.Substring(start, length);
-        if (!StringComparer.Ordinal.Equals(actual, expected) || before == after || after.Length > WorkspacePatchRange.MaxCharacters)
-            throw new InvalidOperationException($"{ContextNotFoundCategory}: range evidence is stale, unchanged or oversized. Read the exact fresh range before retrying.");
+        ValidateRangeChange(actual, expected, before, after);
         static int Lines(string text) => text.Count(ch => ch == '\n') + (text.Length == 0 || text.EndsWith('\n') ? 0 : 1);
         return (original.Remove(start, length).Insert(start, after), 1, Lines(after), Lines(before));
     }
@@ -116,8 +123,12 @@ public sealed class ApplyPatchTool : ITool<PatchHunkRequest, PatchHunkResult>
     private static (string, int, int, int) ReplaceUnique(string original, string before, string after)
     {
         var index = original.IndexOf(before, StringComparison.Ordinal);
-        if (index < 0 || before == after || original.IndexOf(before, index + 1, StringComparison.Ordinal) >= 0)
-            throw new InvalidOperationException($"{ContextNotFoundCategory}: oldText must match exactly once and change. Include unique surrounding text.");
+        if (index < 0)
+            throw new InvalidOperationException($"{ContextNotFoundCategory}: old-text-not-found. Read the exact current range and copy its rangeToken instead of reconstructing oldText.");
+        if (before == after)
+            throw new InvalidOperationException($"{ContextNotFoundCategory}: old-text-unchanged. Supply a replacement that actually changes the selected text.");
+        if (original.IndexOf(before, index + 1, StringComparison.Ordinal) >= 0)
+            throw new InvalidOperationException($"{ContextNotFoundCategory}: old-text-ambiguous. Read the specific line range and use its rangeToken.");
 
         static int Lines(string text) => text.Count(ch => ch == '\n') + (text.Length == 0 || text.EndsWith('\n') ? 0 : 1);
         return (original.Remove(index, before.Length).Insert(index, after), 1, Lines(after), Lines(before));

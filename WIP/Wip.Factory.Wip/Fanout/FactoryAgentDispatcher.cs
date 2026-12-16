@@ -223,7 +223,14 @@ public sealed class FactoryAgentDispatcher
             var names = offeredTools.Select(static t => t.Name).ToHashSet(StringComparer.Ordinal);
             var calls = result.Steps.SelectMany(step => step.AssistantMessage.ToolCalls.Zip(step.ToolResults))
                 .Where(pair => pair.First.Id == pair.Second.ToolCallId && names.Contains(pair.First.Name)).ToArray();
-            var summary = $"Execution port returned; model identity is requested; steps={result.Steps.Count}; toolErrors={calls.Count(p => p.Second.IsError)}";
+            var patchAttempts = calls.Where(static p => p.First.Name == "factory.tool.apply-patch")
+                .Select(p => PatchAttemptCategory(p.First.Arguments, p.Second.IsError, p.Second.Content))
+                .GroupBy(static category => category, StringComparer.Ordinal)
+                .OrderBy(static group => group.Key, StringComparer.Ordinal)
+                .Select(group => $"{group.Key}:{group.Count()}")
+                .ToArray();
+            var patchSummary = patchAttempts.Length == 0 ? "" : "; patchAttempts=" + string.Join(",", patchAttempts);
+            var summary = $"Execution port returned; model identity is requested; steps={result.Steps.Count}{patchSummary}; toolErrors={calls.Count(p => p.Second.IsError)}";
             foreach (var pair in calls.Where(static p => p.Second.IsError).Take(3))
             {
                 // Preserve the failing operation without copying paths, hunks, or provider arguments.
@@ -296,6 +303,44 @@ public sealed class FactoryAgentDispatcher
     }
 
     // Only fixed categories may cross this boundary. Exception text can contain provider data.
+    // Only fixed categories and counts are retained. Never retain a patch path, token,
+    // replacement text, provider-supplied property name, or raw failure message.
+    private static string PatchAttemptCategory(System.Text.Json.JsonElement arguments, bool isError, string content)
+    {
+        bool Has(string name) => arguments.ValueKind == System.Text.Json.JsonValueKind.Object
+            && arguments.EnumerateObject().Any(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase)
+                && p.Value.ValueKind is not (System.Text.Json.JsonValueKind.Null or System.Text.Json.JsonValueKind.Undefined));
+        var formats = new string?[]
+        {
+            Has("rangeToken") ? "token" : null,
+            Has("rangeEdits") ? "batch" : null,
+            Has("rangeSha256") || Has("startLine") || Has("lineCount") ? "coordinates" : null,
+            Has("oldText") ? "old-text" : null,
+            Has("unifiedDiff") ? "unified" : null
+        }.Where(static mode => mode is not null).ToArray();
+        var format = formats.Length == 1 ? formats[0] : formats.Length == 0 ? "unknown" : "mixed";
+        if (!isError) return format + ":ok";
+        const string prefix = "tool-error: InvalidOperationException: patch-context-not-found: ";
+        var reason = "rejected";
+        if (content.StartsWith(prefix, StringComparison.Ordinal))
+        {
+            var detail = content[prefix.Length..];
+            reason = detail switch
+            {
+                string s when s.StartsWith("old-text-not-found.", StringComparison.Ordinal) => "not-found",
+                string s when s.StartsWith("old-text-ambiguous.", StringComparison.Ordinal) => "ambiguous",
+                string s when s.StartsWith("old-text-unchanged.", StringComparison.Ordinal) => "unchanged",
+                string s when s.StartsWith("range-stale.", StringComparison.Ordinal) => "stale",
+                string s when s.StartsWith("range-unchanged.", StringComparison.Ordinal) => "unchanged",
+                string s when s.StartsWith("range-oversized.", StringComparison.Ordinal) => "oversized",
+                string s when s.StartsWith("invalid range token;", StringComparison.Ordinal) => "invalid-token",
+                string s when s.StartsWith("range edits overlap.", StringComparison.Ordinal) => "overlap",
+                _ => "context"
+            };
+        }
+        return format + ":" + reason;
+    }
+
     private static string SafeFailure(string? error)
     {
         if (error == "verification-not-ready") return "verification-not-ready";
