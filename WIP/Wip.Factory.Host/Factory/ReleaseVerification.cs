@@ -208,6 +208,9 @@ public sealed class PostMergeReleaseVerifier : IReleaseVerifier
 
         var treeSha = await _merges.ResolveTreeAsync(request.Repository, request.MergedSha, cancellationToken).ConfigureAwait(false);
 
+        if (request.Contract is { Desktop: not null, SupportedClass: SupportedAppClass.RustDesktop })
+            return await VerifyRustDesktopAsync(request, revisionPath, treeSha, cancellationToken).ConfigureAwait(false);
+
         var (buildOk, buildDetail) = await _builds.VerifyAsync(revisionPath, cancellationToken).ConfigureAwait(false);
         var buildDigest = FactoryStageDispatchHandler.Digest("build|" + buildOk + "|" + buildDetail);
 
@@ -293,6 +296,47 @@ public sealed class PostMergeReleaseVerifier : IReleaseVerifier
         {
             await session.Stop().ConfigureAwait(false);
         }
+    }
+    private async ValueTask<ReleaseVerificationResult> VerifyRustDesktopAsync(
+        ReleaseVerificationRequest request, string revisionPath, string? treeSha, CancellationToken cancellationToken)
+    {
+        const string version = "post-merge-desktop-verifier@1";
+        if (string.IsNullOrWhiteSpace(treeSha))
+            return ReleaseVerificationResult.Failed("merged-tree-unavailable", version);
+
+        var build = await RealModelImplementationRunner.RunCargoAsync(revisionPath,
+            ["build", "--release", "--locked", "--workspace", "--jobs", "1", "--message-format", "short"],
+            cancellationToken).ConfigureAwait(false);
+        var buildDigest = ReleaseEvidence.Digest(string.Join('|', "cargo-release-build", request.MergedSha,
+            treeSha, build.Completed.ToString(), Convert.ToString(build.ExitCode, System.Globalization.CultureInfo.InvariantCulture), build.StandardOutput, build.StandardError));
+        if (!build.Completed)
+            return new ReleaseVerificationResult(false, RealModelImplementationRunner.CargoFailure("post-merge release build", build),
+                buildDigest, string.Empty, string.Empty, string.Empty, version, treeSha);
+
+        var existing = await _regressions.RunAsync(revisionPath, cancellationToken).ConfigureAwait(false);
+        var tests = await RealModelImplementationRunner.RunCargoAsync(revisionPath,
+            ["test", "--release", "--locked", "--workspace", "--jobs", "1", "--message-format", "short"],
+            cancellationToken).ConfigureAwait(false);
+        var regressionDigest = ReleaseEvidence.Digest(string.Join('|', "cargo-release-tests", request.MergedSha,
+            existing.ArtifactDigest, existing.Passed.ToString(), tests.Completed.ToString(), Convert.ToString(tests.ExitCode, System.Globalization.CultureInfo.InvariantCulture), tests.StandardOutput, tests.StandardError));
+        if (!tests.Completed || !RealModelImplementationRunner.CargoTestsRan(tests) || !existing.Passed)
+        {
+            var reason = !existing.Passed ? "repository-regression-failed:" + existing.Detail
+                : tests.Completed && !RealModelImplementationRunner.CargoTestsRan(tests) ? "post-merge release test failed:no-tests"
+                : RealModelImplementationRunner.CargoFailure("post-merge release test", tests);
+            return new ReleaseVerificationResult(false, reason,
+                buildDigest, regressionDigest, string.Empty, string.Empty, version, treeSha);
+        }
+
+        var run = await DesktopContractRunner.RunAsync(request.Contract, revisionPath, cancellationToken)
+            .ConfigureAwait(false);
+        var scenarios = string.Join(",", run.Scenarios.Select(static s => s.Id + "=" + (s.Passed ? "pass" : "fail")));
+        var contractDigest = ReleaseEvidence.Digest(request.Contract.Digest + "|" + request.MergedSha + "|" +
+            Environment.OSVersion.Platform + "|" + scenarios + "|" +
+            string.Join("|", run.Scenarios.Select(static s => s.ResponseDigest)));
+        return new ReleaseVerificationResult(run.Passed,
+            run.Passed ? "post-merge-contract-passed" : "post-merge-contract-failed:" + run.FailureSummary,
+            buildDigest, regressionDigest, contractDigest, scenarios, version, treeSha);
     }
 }
 

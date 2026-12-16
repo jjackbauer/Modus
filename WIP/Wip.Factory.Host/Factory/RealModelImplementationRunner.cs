@@ -328,8 +328,24 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
     internal static async ValueTask<ImplementationOutcome> BuildCommittedOutcomeAsync(
         string worktree, string attemptBaseSha, string headSha, int changed, CancellationToken cancellationToken)
     {
-        var diff = await GitAsync(worktree, cancellationToken, "diff", attemptBaseSha + ".." + headSha).ConfigureAwait(false);
-        return ImplementationOutcome.Ok(attemptBaseSha, headSha, changed, FactoryStageDispatchHandler.Digest(diff), worktree);
+        // An attempt starts at the previous candidate commit, not necessarily at main.
+        // Bind review to the common target ancestry; never silently adopt a divergent target.
+        // The approval gate still compares this baseline against the actual target head.
+        var attemptAncestor = (await GitAsync(worktree, cancellationToken,
+            "merge-base", attemptBaseSha, headSha).ConfigureAwait(false)).Trim();
+        if (changed <= 0 || !string.Equals(attemptAncestor, attemptBaseSha, StringComparison.Ordinal))
+            return ImplementationOutcome.Failed(ImplementationOutcome.NoAttributableChange);
+
+        var targetBase = (await GitAsync(worktree, cancellationToken,
+            "merge-base", "refs/heads/main", headSha).ConfigureAwait(false)).Trim();
+        var completeDiff = await GitAsync(worktree, cancellationToken, "diff", targetBase + ".." + headSha).ConfigureAwait(false);
+        var paths = await GitAsync(worktree, cancellationToken,
+            "diff", "--name-only", "-z", targetBase + ".." + headSha).ConfigureAwait(false);
+        int completeCount = paths.Split('\0', StringSplitOptions.RemoveEmptyEntries).Length;
+        if (completeCount == 0 || string.IsNullOrWhiteSpace(completeDiff))
+            return ImplementationOutcome.Failed(ImplementationOutcome.NoAttributableChange);
+        return ImplementationOutcome.Ok(targetBase, headSha, completeCount,
+            FactoryStageDispatchHandler.Digest(completeDiff), worktree);
     }
 
     internal static bool CargoTestsRan(BoundedExecutionResult tests) =>
@@ -494,11 +510,11 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
         var instructions = document?.SupportedClassId == SupportedAppClass.RustDesktop
             ? "- The six possible Factory wire names are list_files, read_file, search_text, apply_patch, write_file, run_command. Call only the exact names in the current tool list; repair and verification turns can omit tools. Never invent an alias or call a tool after it is closed.\n"
               + "- Use a root Cargo.toml with exactly one runnable desktop binary target, Rust source and meaningful automated tests. A library alone cannot launch. Ignore target/ in Git.\n"
-              + "- Only after writing Cargo.toml, code and tests, call run_command with exactly subcommand=test and arguments=[] as a standalone tool call. It runs cargo test. Do not supply another Cargo subcommand, flags or a shell command. If terminatedByWallTime is true, no result is available. Retry the incremental build immediately. Fix compiler or test failures before rerunning. Do not use a .NET project.\n"
+              + "- After writing Cargo.toml, a native entry point and a focused automated test, immediately call run_command with exactly subcommand=test and arguments=[] as a standalone tool call. It runs cargo test. Establish a small compiling vertical slice before adding more behavior, then test each substantive increment. A successful intermediate test is NOT readiness until the whole frozen contract is implemented and tested. Do not supply another Cargo subcommand, flags or a shell command. If terminatedByWallTime is true, no result is available. Retry the incremental build immediately. Fix compiler or test failures before rerunning. Do not use a .NET project.\n"
               + "- Native desktop verification can run on interactive Windows or Linux systems without an accelerated graphics adapter. "
               + "Use native widgets or a genuine software-rendered GUI path that does not require hardware OpenGL or WGPU adapter initialization. "
-              + "The default accelerated eframe/glow or WGPU path alone does not satisfy this; merely disabling a backend does not supply software rendering. Consider a native widget toolkit such as FLTK or a CPU framebuffer such as minifb, or another verified cross-platform software rendering path. Check dependency features and platform support before writing the GUI. Do not substitute a console interface, fake the GUI, or assume Cargo success proves launch.\n"
-              + "- Create the real runnable native entry point and a minimal working vertical slice before expanding domain modules or the test suite. Use simple code for the frozen contract; omit speculative abstractions and unrequested features. Do not spend most of the budget on large modules or tests while the Cargo binary path is absent. Separate UI, input handling and persistence modules rather than creating hundreds of lines in one file. Every prior file read and write consumes context again. Search for symbols or use compiler locations; read only short ranges. Do not re-read unchanged files.\n"
+              + "The default accelerated eframe/glow or WGPU path alone does not satisfy this; merely disabling a backend does not supply software rendering. Consider a native widget toolkit such as FLTK or a CPU framebuffer such as minifb, or another verified cross-platform software rendering path. Check dependency features and platform support before writing the GUI. Prefer only a few simple, established widget/input APIs; do not guess obscure toolkit extensions. Resolve import or method errors by simplifying to available primitives rather than repeatedly replacing an entire GUI module with new guesses. Do not substitute a console interface, fake the GUI, or assume Cargo success proves launch.\n"
+              + "- Create the real runnable native entry point and a minimal working vertical slice before expanding domain modules or the test suite. Use simple code for the frozen contract; omit speculative abstractions and unrequested features. Do not spend most of the budget on large modules or tests while the Cargo binary path is absent. Separate UI, input handling and persistence modules rather than creating hundreds of lines in one file. Never create backup copies of Rust source in the product; Git already records revisions. Every prior file read and write consumes context again. Search for symbols or use compiler locations; read only short ranges. Do not re-read unchanged files.\n"
               + "- Prefer digest-bound range repairs: read_file with path, startLine, lineCount (usually 5-30), maxCharacters (usually 4000). Copy the returned rangeSha256, startLine and actual lineCount (which may be shorter than requested) into apply_patch with path and newText replacing just that range. If no digest is returned, use a smaller complete range or exact unique oldText. Preserve surrounding code and line endings. Do not send oldText in this mode. If stale, read the range again; do not guess or repeatedly submit mismatched context. Exact unique oldText/newText is also supported.\n"
               + "- Write automated tests before reviewing files. Reserve the last quarter of the budget for a tool-free readiness decision. An exit code of zero with zero tests is incomplete. Ensure Cargo runs the tests and the executable starts the actual GUI, with no placeholder entry point. Stop when cargo test succeeds and the implementation is complete. Report any unverified checks honestly.\n"
             : "- The repository may be empty. Create the project (.csproj) and source as needed.\n"

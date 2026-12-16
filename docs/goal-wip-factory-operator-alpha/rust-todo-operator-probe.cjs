@@ -27,6 +27,31 @@ function repairMissingCargoRequirements({headSha,evidenceDigest,evidence}){
     architecture.detail.split(';').filter(rule=>!rule.endsWith('=pass')).join(';')==='cargo-binary-count=fail:0';
 }
 
+function inspectAcceptedReview(payload, proposal, baseline, contract, plan, platform) {
+  const assert=require('node:assert/strict');
+  const sha=s=>'sha256:'+createHash('sha256').update(s).digest('hex');
+  const digest=/^sha256:[0-9a-f]{64}$/;
+  const {review,evidence}=payload;
+  assert.ok(review && Array.isArray(evidence) && evidence.length===4);
+  assert.match(review.headSha,/^[0-9a-f]{40}$/);
+  assert.equal(review.reviewedSha,review.headSha);
+  assert.equal(review.baseSha,baseline);
+  assert.equal(review.requirementDigest,proposal.requirementDigest);
+  assert.equal(review.contractDigest,sha(contract));
+  assert.equal(review.acceptanceContractDigest,sha(contract));
+  assert.match(review.reviewDigest,digest);
+  assert.ok(evidence.every((check,i)=>check.kind===i+1 && check.outcome==='passed' &&
+    check.reviewedSha===review.headSha && digest.test(check.artifactDigest)));
+  const kinds=['Validation','RequirementCoverage','ArchitecturalConformance','Security'];
+  assert.equal(review.evidenceDigest,sha('review-evidence|'+
+    evidence.map((e,i)=>kinds[i]+':'+e.artifactDigest).join('|')));
+  assert.match(evidence[0].detail,/^cargo --release --locked --workspace;build=passed;regressions=passed;repository=(?:passed|not-applicable)$/);
+  const scenarios=plan.desktop.map(s=>s.id+'=pass').join(',');
+  assert.equal(evidence[1].detail,'scenarios='+scenarios+';platform='+platform+';failures=');
+  assert.equal(evidence[1].subjectDigest,sha(contract));
+  assert.equal(review.scenarios,scenarios);
+  return review;
+}
 function verifyDispatch(manifest) {
   const assert = require('node:assert/strict');
   for (const trace of manifest.dispatch) {
@@ -323,8 +348,115 @@ function verifyDispatch(manifest) {
     await page.locator('#evidence').filter({hasText: /"review"|"error"/}).waitFor();
     const evidence=await page.locator('#evidence').innerText();
     writeFileSync(path.join(dir,'review.json'),evidence);
-    if(visible[1]!=='Delivered')throw new Error('Merge requires review of the generated candidate: '+visible.join(' | '));
-    assert.fail('Delivery without inspected merge approval');
+    const {readdirSync,lstatSync}=require('node:fs');
+    const shaByte=buf=>createHash('sha256').update(buf).digest('hex');
+    const review=inspectAcceptedReview(JSON.parse(evidence),proposal,baseline,contract,plan,'Win32NT');
+    assert.equal(visible[1],'ReadyForDelivery','Merge must require explicit approval');
+    assert.equal(git('rev-parse','HEAD').toString().trim(),baseline,'Target moved before approval');
+    assert.ok(git('diff','--name-only',baseline,review.headSha).length>0,'No attributable candidate changes');
+    const reviewedTree=git('rev-parse',review.headSha+'^{tree}').toString().trim();
+    const beforeDrivers=new Set(readdirSync(scratch));
+    stage='merge-approval';
+    await page.getByLabel('Exact inspected digest').fill(review.reviewDigest);
+    const approvalResponse=page.waitForResponse(r=>r.request().method()==='POST' && new URL(r.url()).pathname==='/api/review/approve');
+    await page.getByRole('button',{name:'Approve merge',exact:true}).click();
+    const mergeResponse=await approvalResponse;
+    assert.equal(mergeResponse.status(),200);
+    assert.equal((await mergeResponse.json()).ok,true);
+    await row.getByRole('cell').nth(2).filter({hasText:new RegExp('^'+(Number(visible[2])+1)+'$')}).waitFor();
+    const mergeReceipt=await approval.innerText();
+    assert.equal(JSON.parse(mergeReceipt).ok,true,mergeReceipt);
+    writeFileSync(path.join(dir,'merge-approval.json'),mergeReceipt);
+    await page.screenshot({path:path.join(dir,'merge-approval.png'),fullPage:true});
+    stage='release';
+    await page.getByRole('button',{name:'Run until idle',exact:true}).click();
+    const mergeDeadline=Date.now()+13*60*1000;
+    let lastReleaseState='';
+    while(Date.now()<mergeDeadline){
+      const state=await row.innerText();
+      if(state!==lastReleaseState){
+        appendFileSync(path.join(dir,'states.jsonl'),JSON.stringify({at:new Date().toISOString(),state})+'\n');
+        console.log('UI release state',state);
+        lastReleaseState=state;
+      }
+      if(await page.locator('#run').isEnabled())break;
+      await page.waitForTimeout(1000);
+    }
+    assert.ok(await page.locator('#run').isEnabled(),'Release observation deadline expired');
+    await page.getByRole('button',{name:'Refresh status'}).click();
+    const releaseOutput=await page.locator('#run-result').innerText();
+    writeFileSync(path.join(dir,'release-run.json'),releaseOutput);
+    const terminalState=await row.getByRole('cell').allTextContents();
+    assert.equal(JSON.parse(releaseOutput).exitCode,0,releaseOutput);
+    assert.equal(terminalState[1],'Released',terminalState.join(' | '));
+    const mergedSha=git('rev-parse','HEAD').toString().trim();
+    const mergedTreeSha=git('rev-parse','HEAD^{tree}').toString().trim();
+    assert.notEqual(mergedSha,baseline);
+    git('merge-base','--is-ancestor',review.headSha,mergedSha);
+    assert.equal(mergedTreeSha,reviewedTree,'Merged source differs from reviewed source');
+    assert.equal(git('status','--porcelain').toString(),'');
+    const verifyRoot=path.join(workspace,'control','verify');
+    const journal=readFileSync(path.join(verifyRoot,'release-verifications.log'),'utf8');
+    const records=journal.split('\n').filter(l=>l.trim()).map(l=>{
+      const m=l.trim().match(/^\{"checksum":"(sha256:[0-9a-f]{64})","payload":(.*)\}$/);
+      assert.ok(m,'Malformed release journal');
+      assert.equal(m[1],sha(m[2]),'Release journal checksum mismatch');
+      return JSON.parse(m[2]);
+    });
+    const release=records.at(-1);
+    assert.equal(release.WorkItemId,submission.workItemId);
+    assert.equal(release.Outcome,'verified');
+    assert.equal(release.MergedSha,mergedSha);
+    assert.equal(release.MergedTreeSha,mergedTreeSha);
+    assert.equal(release.ApprovedHeadSha,review.headSha);
+    assert.equal(release.BaseSha,baseline);
+    assert.equal(release.ContractDigest,sha(contract));
+    assert.equal(release.ScenarioSummary,plan.desktop.map(s=>s.id+'=pass').join(','));
+    assert.equal(release.VerifierVersion,'post-merge-desktop-verifier@1');
+    for(const field of ['BuildEvidenceDigest','RegressionEvidenceDigest','ContractEvidenceDigest','RecordDigest'])
+      assert.match(release[field],/^sha256:[0-9a-f]{64}$/);
+    writeFileSync(path.join(dir,'release-verifications.log'),journal);
+    const releaseDirectory=path.join(verifyRoot,'merged-'+mergedSha.slice(0,12),'target','release');
+    const exes=readdirSync(releaseDirectory,{withFileTypes:true}).filter(e=>e.isFile() && /\.exe$/i.test(e.name));
+    assert.equal(exes.length,1);
+    const exe=path.join(releaseDirectory,exes[0].name);
+    assert.ok(lstatSync(exe).isFile() && !lstatSync(exe).isSymbolicLink());
+    const binary=readFileSync(exe);
+    assert.equal(binary.subarray(0,2).toString(),'MZ');
+    const binarySha256=shaByte(binary);
+    const matching=readdirSync(scratch,{withFileTypes:true}).filter(e=>e.isDirectory() && !beforeDrivers.has(e.name) &&
+      /^factory-gui-[a-z0-9.]+$/i.test(e.name)).filter(e=>{
+        const folder=path.join(scratch,e.name);
+        if(!existsSync(path.join(folder,'identity.json')) || !existsSync(path.join(folder,'frames.log')))return false;
+        const identity=JSON.parse(readFileSync(path.join(folder,'identity.json'),'utf8'));
+        const frames=readFileSync(path.join(folder,'frames.log'),'utf8').trim().split(/\r?\n/);
+        return identity.binary===exes[0].name && identity.sha256===binarySha256 &&
+          identity.contractDigest===sha(contract) && identity.platform==='Win32NT' &&
+          frames.length===plan.desktop.length &&
+          frames.every((line,i)=>line.startsWith(plan.desktop[i].id+' '+binarySha256+' '));
+      });
+    assert.equal(matching.length,1,'Missing post-merge native frame evidence');
+    const bundlePath=path.join(workspace,'delivered.bundle');
+    git('bundle','create',bundlePath,'main');
+    git('bundle','verify',bundlePath);
+    const bundle=readFileSync(bundlePath);
+    for(const bytes of [binary,bundle])if([provider.DEEPSEEK_API_KEY,provider.DEEPSEEK_BASE_URL].some(v=>v && bytes.includes(v)))
+      throw Error('Refused sensitive delivery artifact');
+    const windowsPath=path.join(dir,'native-executable','windows');
+    mkdirSync(windowsPath,{recursive:true});
+    writeFileSync(path.join(windowsPath,exes[0].name),binary);
+    writeFileSync(path.join(dir,'delivered.bundle'),bundle);
+    const delivery={factorySha:process.env.GITHUB_SHA,runId:process.env.GITHUB_RUN_ID,
+      attempt:process.env.GITHUB_RUN_ATTEMPT,workItemId:submission.workItemId,baseSha:baseline,
+      reviewedSha:review.headSha,mergedSha,mergedTreeSha,contractDigest:sha(contract),
+      reviewDigest:review.reviewDigest,bundleSha256:shaByte(bundle),windowsBinary:exes[0].name,
+      windowsBinarySha256:binarySha256,releaseRecordDigest:release.RecordDigest,windowsEvidence:matching[0].name};
+    writeFileSync(path.join(dir,'delivery.json'),JSON.stringify(delivery,null,2));
+    stage='windows-release-verified';
+    writeFileSync(path.join(dir,'result.json'),JSON.stringify({stage,status:'windows-release-verified'},null,2));
+    await page.screenshot({path:path.join(dir,'released.png'),fullPage:true});
+    console.log('Verified Windows release',JSON.stringify(delivery));
+
   } catch(error) {
     writeFileSync(path.join(dir, 'result.json'), JSON.stringify({stage, status:'failed', error:String(error)}, null, 2));
     console.error(error);

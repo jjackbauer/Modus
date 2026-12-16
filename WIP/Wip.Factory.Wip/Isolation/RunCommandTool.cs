@@ -100,7 +100,7 @@ public sealed class RunCommandTool : ITool<RunCommandRequest, RunCommandResult>
         var standardOutput = Redact(result.StandardOutput, ref redactions);
         var standardError = Redact(result.StandardError, ref redactions);
 
-        return new RunCommandResult(
+        var observation = new RunCommandResult(
             request.Subcommand,
             result.ExitCode,
             Trim(standardOutput),
@@ -108,6 +108,51 @@ public sealed class RunCommandTool : ITool<RunCommandRequest, RunCommandResult>
             result.TerminatedByWallTime,
             result.IsolationApplied,
             redactions);
+        // The generic runtime truncates after JSON serialization. Cargo diagnostics can exceed
+        // that limit even when each raw stream is bounded: JSON escaping can expand each line.
+        // Keep the real exit/isolation/timeout facts and a bounded diagnostic excerpt parseable.
+        return Cargo ? CompactCargoObservation(observation) : observation;
+    }
+
+    private static readonly System.Text.Json.JsonSerializerOptions ObservationJson =
+        System.Text.Json.JsonSerializerOptions.Web;
+
+    private static RunCommandResult CompactCargoObservation(RunCommandResult observation)
+    {
+        const int maxJson = 5200;
+        if (System.Text.Json.JsonSerializer.Serialize(observation, ObservationJson).Length <= maxJson)
+            return observation;
+
+        // Prioritize compiler diagnostics; use the space remaining for actual test output.
+        var stderr = TrimEncoded(observation.StandardError, 3500);
+        var stdout = TrimEncoded(observation.StandardOutput,
+            4800 - System.Text.Json.JsonSerializer.Serialize(stderr, ObservationJson).Length);
+        var compact = observation with { StandardOutput = stdout, StandardError = stderr };
+        if (System.Text.Json.JsonSerializer.Serialize(compact, ObservationJson).Length > maxJson)
+            throw new InvalidOperationException("cargo-observation-bound-exceeded");
+        return compact;
+    }
+
+    private static string TrimEncoded(string text, int budget)
+    {
+        if (System.Text.Json.JsonSerializer.Serialize(text, ObservationJson).Length <= budget)
+            return text;
+
+        const string marker = "\n[truncated]";
+        int low = 0, high = text.Length;
+        while (low < high)
+        {
+            int mid = low + (high - low + 1) / 2;
+            if (System.Text.Json.JsonSerializer.Serialize(text[..mid] + marker, ObservationJson).Length <= budget)
+                low = mid;
+            else
+                high = mid - 1;
+        }
+        // Prefer complete compiler diagnostic lines without discarding most of the excerpt.
+        int end = low == 0 ? -1 : text.LastIndexOf('\n', low - 1);
+        if (end > low / 2) low = end;
+        if (low > 0 && char.IsHighSurrogate(text[low - 1])) --low;
+        return text[..low] + marker;
     }
 
     private string Redact(string value, ref int redactions)

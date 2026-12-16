@@ -229,3 +229,38 @@ const wallOnly=structuredClone(timedOutReviewRepair);
 wallOnly.observations=wallOnly.observations.slice(-1);
 wallOnly.observations[0].summary=wallOnly.observations[0].summary.replaceAll('check=101; ','');
 assert.equal(accepts(wallOnly,reviewedDigest),false);
+
+// This is a policy-unit test only: live approval still comes from observed UI evidence.
+{
+const {createHash}=require('node:crypto');
+const start=source.indexOf('function inspectAcceptedReview(');
+const end=source.indexOf('function verifyDispatch(',start);
+assert.ok(start>=0&&end>start);
+const inspectAcceptedReview=new Function('createHash','require',source.slice(start,end)+'\nreturn inspectAcceptedReview;')(createHash,require);
+const sha=s=>'sha256:'+createHash('sha256').update(s).digest('hex');
+const baseline='a'.repeat(40), head='b'.repeat(40), contract='frozen bytes', plan={desktop:[{id:'AC-1'},{id:'AC-2'}]};
+const proposal={requirementDigest:sha("requirement")};
+const kinds=['Validation','RequirementCoverage','ArchitecturalConformance','Security'];
+const evidence=kinds.map((k,i)=>({kind:i+1,outcome:'passed',reviewedSha:head,artifactDigest:sha(k)}));
+evidence[0].detail='cargo --release --locked --workspace;build=passed;regressions=passed;repository=not-applicable';
+evidence[1].detail='scenarios=AC-1=pass,AC-2=pass;platform=Win32NT;failures=';
+evidence[1].subjectDigest=sha(contract);
+const review={headSha:head,reviewedSha:head,baseSha:baseline,requirementDigest:proposal.requirementDigest,contractDigest:sha(contract),
+acceptanceContractDigest:sha(contract),reviewDigest:sha('review'),scenarios:'AC-1=pass,AC-2=pass',
+evidenceDigest:sha('review-evidence|'+evidence.map((e,i)=>kinds[i]+':'+e.artifactDigest).join('|'))};
+const check=p=>inspectAcceptedReview(p,proposal,baseline,contract,plan,'Win32NT');
+assert.equal(check({review,evidence}),review);
+for(const mutate of [
+p=>p.evidence[1].outcome='failed',
+p=>p.evidence[0].reviewedSha=baseline,
+p=>p.review.evidenceDigest=sha('change'),
+p=>p.review.contractDigest=sha('other'),
+p=>p.evidence[1].detail=p.evidence[1].detail.replace('AC-2=pass','AC-2=fail'),
+p=>p.evidence[1].detail=p.evidence[1].detail.replace('Win32NT','Unix'),
+p=>p.evidence.splice(2,1),
+]){
+ const p=structuredClone({review,evidence});mutate(p);assert.throws(()=>check(p));
+}
+console.log('review proof negative checks pass');
+
+}
