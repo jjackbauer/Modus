@@ -124,6 +124,10 @@ public sealed class ImplementationStageTests
             }
             if (check == "zero-tests")
             {
+                // Trial 49737737969 committed a candidate which compiled but Cargo discovered no tests.
+                // Source can contain a test-looking module that is not reachable from a Cargo target.
+                await File.WriteAllTextAsync(Path.Combine(root, "src", "disconnected.rs"),
+                    "#[test] fn unreachable_test() { assert!(true); }\n");
                 var result = await RealModelImplementationRunner.BuildCandidateAsync(root, true, default);
                 Assert.NotNull(result);
                 Assert.Equal(0, result.ExitCode);
@@ -132,6 +136,11 @@ public sealed class ImplementationStageTests
                 var feedback = await RealModelImplementationRunner.RustRetryContextAsync(root, context.HeadSha, [], default);
                 Assert.Contains("no-tests", feedback!, StringComparison.Ordinal);
                 Assert.DoesNotContain("report readiness", feedback!, StringComparison.Ordinal);
+                Assert.Contains("Bounded source inventory", feedback!, StringComparison.Ordinal);
+                Assert.Contains("src/main.rs", feedback!, StringComparison.Ordinal);
+                Assert.Contains("src/disconnected.rs", feedback!, StringComparison.Ordinal);
+                Assert.Contains("before further GUI changes", feedback!, StringComparison.Ordinal);
+                Assert.Contains("actual application behavior", feedback!, StringComparison.Ordinal);
                 return;
             }
             if (check == "architecture")
