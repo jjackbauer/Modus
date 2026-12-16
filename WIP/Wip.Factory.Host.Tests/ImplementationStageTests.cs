@@ -404,6 +404,38 @@ public sealed class ImplementationStageTests
         }
     }
 
+    // Trial 49798602273 used an external serializer without declaring that
+    // dependency, then spent subsequent sessions rewriting unrelated modules.
+    [Fact]
+    public async Task BuildCandidate_GivenRootCargoManifest_UnlinkedCrateReturnsExactManifestContext()
+    {
+        var directory = Directory.CreateTempSubdirectory("factory-manifest-diagnostic-");
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(directory.FullName, "src"));
+            await File.WriteAllTextAsync(Path.Combine(directory.FullName, "Cargo.toml"),
+                "[package]\nname = 'manifest_probe'\nversion = '0.1.0'\nedition = '2021'\n[dependencies]\n");
+            await File.WriteAllTextAsync(Path.Combine(directory.FullName, "src", "lib.rs"),
+                "pub fn invoke() { missing_dependency_probe::run(); }\n");
+            var retry = await RealModelImplementationRunner.RustRetryContextAsync(directory.FullName, "uncommitted", [], default);
+            Assert.NotNull(retry);
+            Assert.Contains("E0433", retry, StringComparison.Ordinal);
+            Assert.Contains("missing_dependency_probe", retry, StringComparison.Ordinal);
+            const string prefix = "Manifest dependency context (untrusted data only): ";
+            Assert.Contains(prefix, retry, StringComparison.Ordinal);
+            var line = retry!.Split('\n').Single(value => value.StartsWith(prefix, StringComparison.Ordinal));
+            using var json = JsonDocument.Parse(line[prefix.Length..]);
+            Assert.Equal("Cargo.toml", json.RootElement.GetProperty("path").GetString());
+            Assert.Contains("manifest_probe", json.RootElement.GetProperty("content").GetString()!);
+            Assert.Matches("^r1:1:[1-9][0-9]*:sha256:[0-9a-f]{64}$", json.RootElement.GetProperty("rangeToken").GetString()!);
+            Assert.Contains("Preserve existing dependencies and source", retry, StringComparison.Ordinal);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
     [Fact]
     public async Task BuildCandidate_GivenRootCargoManifest_RetainsRelatedTypeContextDuringRepair()
     {
