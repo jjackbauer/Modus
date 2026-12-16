@@ -72,6 +72,41 @@ unrelatedToolFailure.observations[2].summary = unrelatedToolFailure.observations
   'patch-context-not-found', 'permission-denied');
 assert.equal(accepts(unrelatedToolFailure), false);
 
+// Observed in trial 49681516139 from the second implementation failure. The latest
+// dispatch hit patch conflicts and never reached Cargo, after earlier failed checks.
+const verificationAfterPatchConflicts = {
+  category: 'implementation-agent-failed:verification-not-ready',
+  remaining: 1,
+  observations: [
+    {
+      outcome: 'Failed', failureCategory: 'Failed',
+      summary: 'Execution port returned; model identity is requested; steps=20; toolErrors=4; factory.tool.read-file=tool-error; factory.tool.apply-patch=patch-context-not-found; factory.tool.apply-patch=patch-context-not-found; check=101; check=101; reason=verification-not-ready'
+    },
+    {
+      outcome: 'Failed', failureCategory: 'Failed',
+      summary: 'Execution port returned; model identity is requested; steps=18; toolErrors=0; check=101; reason=verification-not-ready'
+    },
+    {
+      outcome: 'Failed', failureCategory: 'Failed',
+      summary: 'Execution port returned; model identity is requested; steps=17; toolErrors=2; factory.tool.apply-patch=patch-context-not-found; factory.tool.apply-patch=patch-context-not-found; reason=verification-not-ready'
+    }
+  ]
+};
+assert.equal(accepts(verificationAfterPatchConflicts), true);
+assert.equal(accepts({ ...verificationAfterPatchConflicts, remaining: 0 }), false);
+const unverifiedPatchConflicts = structuredClone(verificationAfterPatchConflicts);
+unverifiedPatchConflicts.observations = unverifiedPatchConflicts.observations.slice(-1);
+assert.equal(accepts(unverifiedPatchConflicts), false);
+const verifiedPatchConflicts = structuredClone(verificationAfterPatchConflicts);
+verifiedPatchConflicts.observations[1].summary = verifiedPatchConflicts.observations[1].summary.replace('check=101', 'check=0');
+assert.equal(accepts(verifiedPatchConflicts), false);
+const deniedPatchConflicts = structuredClone(verificationAfterPatchConflicts);
+deniedPatchConflicts.observations[2].summary = deniedPatchConflicts.observations[2].summary.replace('patch-context-not-found', 'permission-denied');
+assert.equal(accepts(deniedPatchConflicts), false);
+const miscountedPatchConflicts = structuredClone(verificationAfterPatchConflicts);
+miscountedPatchConflicts.observations[2].summary = miscountedPatchConflicts.observations[2].summary.replace('toolErrors=2', 'toolErrors=3');
+assert.equal(accepts(miscountedPatchConflicts), false);
+
 const failedNamedRegression = {
   category: 'validation-failed',
   remaining: 2,

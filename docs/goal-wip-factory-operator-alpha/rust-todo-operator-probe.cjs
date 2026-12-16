@@ -187,6 +187,7 @@ function verifyDispatch(manifest) {
     let output,visible;
     const seenFailures=new Set();
     let reviewedRepairDigest=null;
+    let previousRetryRemaining=null;
     for(let attempt=0;;attempt++){
       const label=attempt?'implementation-retry-'+attempt:'implementation';
       let last='',finished=false;
@@ -246,6 +247,7 @@ function verifyDispatch(manifest) {
       assert.equal(fault.contractDigest,proposal.proposalDigest);
       assert.equal(fault.category,visible[3]);
       assert.ok(fault.failureId && !seenFailures.has(fault.failureId));
+      if(previousRetryRemaining!==null)assert.equal(fault.remaining,previousRetryRemaining-1,'Implementation retry budget did not decrement after an accepted retry');
       seenFailures.add(fault.failureId);
       const compilerFailure=fault.observations.some(o=>o.failureCategory==='validation-failed' &&
         /^revision=[a-f0-9]{40}; Cargo locked build\/test failed; exit=101; isolated=True; wall=False; memory=False; codes=E\d{4}/.test(o.summary));
@@ -274,6 +276,13 @@ function verifyDispatch(manifest) {
       };
       const patchConflict=fault.category==='implementation-agent-failed:ToolFailureLimitReached' &&
         (compilerFailure || failedVerification) && patchFailures.length>0 && patchFailures.every(patchContextOnly);
+      // A final dispatch may never reach cargo because exact patch context was lost.
+      // Retry only with earlier failed verification in the same inspected attempt and
+      // a last dispatch containing solely counted context misses, not other tool errors.
+      const stoppedAfterPatchConflict=fault.category==='implementation-agent-failed:verification-not-ready' &&
+        failedVerification && lastObservation?.outcome==='Failed' && lastObservation.failureCategory==='Failed' &&
+        /; reason=verification-not-ready$/.test(lastObservation.summary) &&
+        patchContextOnly({...lastObservation,summary:lastObservation.summary.replace(/; reason=verification-not-ready$/,'')});
       const closedAfterCompilerFailure=failedVerification;
       const closedAfterReviewedRuntimeFailure=reviewedRepairDigest &&
         fault.observations.length>0 && fault.observations.every(o=>o.outcome==='Failed' &&
@@ -282,7 +291,7 @@ function verifyDispatch(manifest) {
         lastObservation?.outcome==='Failed' && lastObservation.failureCategory==='ToolFailureLimitReached' &&
         /; reason=closed-inspections$/.test(lastObservation.summary) &&
         (closedAfterCompilerFailure || closedAfterReviewedRuntimeFailure);
-      if(!((fault.category==='validation-failed' && (compilerFailure || noTests || namedTestFailure)) || failedCheck || unresolved || patchConflict || closedInspection) ||
+      if(!((fault.category==='validation-failed' && (compilerFailure || noTests || namedTestFailure)) || failedCheck || unresolved || patchConflict || stoppedAfterPatchConflict || closedInspection) ||
           !fault.remaining || Date.now()>=deadline)break;
       await retry.click();
       const receipt=page.locator('#retry-result');
@@ -292,6 +301,7 @@ function verifyDispatch(manifest) {
       const accepted=JSON.parse(response);
       assert.equal(accepted.ok,true,response);
       assert.equal(accepted.failureId,fault.failureId);
+      previousRetryRemaining=fault.remaining;
       await row.getByRole('cell').nth(3).filter({hasText:/^$/}).waitFor();
       console.log('UI requested implementation repair',fault.failureId);
     }

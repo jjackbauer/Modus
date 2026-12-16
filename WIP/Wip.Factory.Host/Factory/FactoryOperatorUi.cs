@@ -126,7 +126,8 @@ public static class FactoryOperatorUi
             var history = await store.QueryAsync(new WorkItemId(id));
             var observations = history.Where(t => t.RecordedAtUtc >= command.TimeUtc && t.RecordedAtUtc <= failure.TimeUtc)
                 .Select(t => new { session = t.SessionId.Value, t.Outcome, t.FailureCategory, t.Summary });
-            var remaining = int.TryParse(command.Data.GetValueOrDefault("reworkCount", "0"), out var used)
+            var remaining = int.TryParse(command.Data.GetValueOrDefault("implementationRetryCount", "0"),
+                System.Globalization.CultureInfo.InvariantCulture, out var used) && used >= 0
                 ? Math.Max(0, FactoryStageDispatchHandler.ReworkBudget - used) : 0;
             return Results.Json(new { workItemId = id, failureId = failure.Id.Value,
                 category = failure.Data.GetValueOrDefault("failureCategory"),
