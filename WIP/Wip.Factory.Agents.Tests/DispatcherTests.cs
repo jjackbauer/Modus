@@ -1060,6 +1060,14 @@ public sealed class DispatcherTests : IDisposable
         var actual = body.RootElement.GetProperty("tools").EnumerateArray()
             .Select(tool => tool.GetProperty("function").GetProperty("name").GetString()).ToArray();
         Assert.Equal(wireNames.Where(name => !forbidden || name != "write_file").ToArray(), actual);
+        // Current access, not the task's broad description or the historical tool
+        // calls, grounds the wire instruction. The guard must not grant new access.
+        var reminder = body.RootElement.GetProperty("messages").EnumerateArray().Last();
+        Assert.Equal("user", reminder.GetProperty("role").GetString());
+        Assert.Equal("Current tools (exact function names): " + string.Join(", ", actual)
+            + ". Invoke only these names through tool calls. Historical names and unavailable tools are not permissions. "
+            + "If required work cannot be completed with this set, report INCOMPLETE instead of inventing a tool.",
+            reminder.GetProperty("content").GetString());
         var historyName = body.RootElement.GetProperty("messages").EnumerateArray()
             .Single(message => message.TryGetProperty("tool_calls", out _))
             .GetProperty("tool_calls")[0].GetProperty("function").GetProperty("name").GetString();

@@ -261,9 +261,23 @@ public sealed class DeepSeekChatModel : IChatModel
         // response so the agent layer keeps its canonical ids.
         var toolNames = ToolNameMap.Create(request);
 
+        var messagePayloads = request.Messages.Select(message => MapMessage(message, toolNames)).ToArray();
+        // Factory repair sessions deliberately narrow their tools, while prior observations
+        // and the frozen task may mention the full profile. Ground function selection in the
+        // actual advertised names on each provider turn. This never changes the tool schema,
+        // maps an alias, or authorizes an invocation not offered by the executor.
+        if (request.Tools.Count > 0 && request.Tools.All(tool => IsFactoryTool(tool.Name)))
+        {
+            var reminder = "Current tools (exact function names): "
+                + string.Join(", ", request.Tools.Select(tool => toolNames.ToProvider(tool.Name)))
+                + ". Invoke only these names through tool calls. Historical names and unavailable tools are not permissions. "
+                + "If required work cannot be completed with this set, report INCOMPLETE instead of inventing a tool.";
+            messagePayloads = [.. messagePayloads, MapMessage(ChatMessage.User(reminder), toolNames)];
+        }
+
         var payload = new DeepSeekChatHttpRequest(
             Model: request.ModelId,
-            Messages: request.Messages.Select(message => MapMessage(message, toolNames)).ToArray(),
+            Messages: messagePayloads,
             Tools: request.Tools.Count == 0
                 ? null
                 : request.Tools.Select(tool => new DeepSeekToolPayload(
@@ -321,6 +335,10 @@ public sealed class DeepSeekChatModel : IChatModel
 
         return value;
     }
+
+    private static bool IsFactoryTool(string name) => name is
+        "factory.tool.list-files" or "factory.tool.read-file" or "factory.tool.search-text"
+        or "factory.tool.apply-patch" or "factory.tool.write-file" or "factory.tool.run-command";
 
     private static DeepSeekMessagePayload MapMessage(ChatMessage message, ToolNameMap toolNames)
     {
