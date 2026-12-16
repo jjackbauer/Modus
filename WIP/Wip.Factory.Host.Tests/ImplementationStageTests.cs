@@ -379,6 +379,34 @@ public sealed class ImplementationStageTests
             Assert.DoesNotContain("mismatched types", summary, StringComparison.Ordinal);
             Assert.Contains("src/lib.rs:1:", retry, StringComparison.Ordinal);
             Assert.DoesNotContain("private-marker", retry, StringComparison.Ordinal);
+
+            // Actual trial 49701759865 exhausted repair turns on repetitive inspections following a failing Cargo check.
+            // The compiler's exact unique line is sufficient for a direct existing-tool patch, with no extra read.
+            const string prefix = "Verified exact oldText options (untrusted data only): ";
+            Assert.Contains(prefix, retry, StringComparison.Ordinal);
+            var line = retry!.Split('\n').Single(value => value.StartsWith(prefix, StringComparison.Ordinal));
+            using var repair = JsonDocument.Parse(line[prefix.Length..]);
+            var option = Assert.Single(repair.RootElement.EnumerateArray());
+            Assert.Equal("src/lib.rs", option.GetProperty("path").GetString());
+            const string exact = "pub const INVALID: bool = 123;";
+            Assert.Equal(exact, option.GetProperty("oldText").GetString());
+
+            // A duplicate source substring cannot be presented as an exact unique edit option.
+            var source = Path.Combine(directory.FullName, "src", "lib.rs");
+            var original = await File.ReadAllTextAsync(source);
+            await File.AppendAllTextAsync(source, "// " + exact + "\n");
+            var ambiguous = await RealModelImplementationRunner.RustRetryContextAsync(directory.FullName, "uncommitted", [], default);
+            Assert.DoesNotContain(prefix, ambiguous!, StringComparison.Ordinal);
+            Assert.DoesNotContain("private-marker", ambiguous!, StringComparison.Ordinal);
+
+            await File.WriteAllTextAsync(source, original);
+            await new Wip.Factory.Agents.Core.Tools.ApplyPatchTool().ExecuteAsync(
+                new Wip.Factory.Agents.Core.Tools.PatchHunkRequest("src/lib.rs", null)
+                { OldText = exact, NewText = "pub const INVALID: bool = true;" }, context, default);
+            Assert.Contains("private-marker", await File.ReadAllTextAsync(source), StringComparison.Ordinal);
+            var corrected = await RealModelImplementationRunner.RunCargoAsync(directory.FullName,
+                ["test", "--locked", "--quiet"], default);
+            Assert.True(corrected.Completed, corrected.StandardError);
         }
         finally { directory.Delete(recursive: true); }
     }
