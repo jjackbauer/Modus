@@ -451,3 +451,64 @@ assert.equal(accepts(mixedGreenInspectionStop),false);
   fs.writeFileSync(p.join(folder,'AC-2-9.png'),'changed');assert.equal(verify(match,root,contract),false);
  }finally{fs.rmSync(root,{recursive:true,force:true});}
 }
+
+// Trial 49800891061 produced the first truly typed native visual rejection.
+// Replaying its retained review must reach the evidence verifier; if it cannot
+// authorize rework live, report a named refusal rather than silently giving up.
+{
+ const observed={
+  "headSha": "051f3e1ee207f4079556b752e6b6b37e4fab1b78",
+  "evidenceDigest": "sha256:e4b8a11efef4ccaeb43d2204e81482ae3f77b77954e72b0714f1964d379d6344",
+  "evidence": [
+    {
+      "kind": 1,
+      "outcome": "passed",
+      "reviewedSha": "051f3e1ee207f4079556b752e6b6b37e4fab1b78",
+      "artifactDigest": "sha256:edb2be29f01e486f7f57638608fcfc016c76f59e88fc5b1571ce5cb1ce81872c",
+      "subjectDigest": "sha256:f0aaf822325a3d1dfd1740f894e097673d7e591f9d15830b083b69b984d64aba",
+      "detail": "cargo --release --locked --workspace;build=passed;regressions=passed;repository=not-applicable"
+    },
+    {
+      "kind": 2,
+      "outcome": "failed",
+      "reviewedSha": "051f3e1ee207f4079556b752e6b6b37e4fab1b78",
+      "artifactDigest": "sha256:4f42dbb3f8c2bd57710a57811e43dc87f0e1eff36a94e2e9823a07b883ddc8cf",
+      "subjectDigest": "sha256:f71d6f6475d85bf1627a4edf157649cf7365ed4f099f76a237fb8b031a576904",
+      "detail": "scenarios=desktop=fail;platform=Win32NT;failures=desktop:desktop-driver-failed:cause=desktop-observation-mismatch;scenario=AC-1;step=0;binary=sha256:917806765b12872d9aa6fbc8b30ca2a0a75751fbbe7fbfb69bba154871a66256;frame=sha256:7c5cc62ce58828879992264061b169a15296c21ac38250f32a441727c885d605;ocr=sha256:454349e422f05297191ead13e21d3db520e5abef52055e4964b82fb213f593a1;evidence=C:\\Users\\runneradmin\\AppData\\Local\\Temp\\factory-operator-vq4U57\\runner-temp\\factory-gui-srs5rhzn.l45"
+    },
+    {
+      "kind": 3,
+      "outcome": "passed",
+      "reviewedSha": "051f3e1ee207f4079556b752e6b6b37e4fab1b78",
+      "artifactDigest": "sha256:89df678a15debb8c050bdf991541bd874692183f75f6619d20dc048cb946e315",
+      "subjectDigest": "sha256:12bb6c403f41036f5b9ebb62c6b76c66695aedb9429b0bd539d472c1664435bf",
+      "detail": "no-reparse-escape=pass;cargo-metadata=pass;single-repository=pass;project-inside-worktree=pass;cargo-binary-count=pass"
+    },
+    {
+      "kind": 4,
+      "outcome": "passed",
+      "reviewedSha": "051f3e1ee207f4079556b752e6b6b37e4fab1b78",
+      "artifactDigest": "sha256:045d5ba002148c8e820b07975db437504778a4dece7688329e11348a1149e1ba",
+      "subjectDigest": "sha256:eb03778db6da68a7dea28deb7ab4cc13d29c731fd612a98313c4c0a37a5e20f3",
+      "detail": "no-reparse-escape=pass;no-executable-payload=pass;no-secret-material=pass;pinned-tool-surface=pass;closed-dotnet-subcommands=pass;closed-cargo-subcommands=pass;child-output-redaction=pass"
+    }
+  ]
+};
+ const contract="{\"schemaVersion\":1,\"supportedClass\":\"rust-desktop\",\"desktop\":[{\"id\":\"AC-1\",\"steps\":[\"see:Tasks\"]},{\"id\":\"AC-2\",\"steps\":[\"key:ctrl\\u002Bn\",\"type:orchard\",\"key:tab\",\"type:garden\",\"key:tab\",\"type:2031-04-22\",\"key:tab\",\"type:high\",\"key:enter\",\"see:orchard\",\"key:ctrl\\u002Be\",\"key:ctrl\\u002Ba\",\"type:harvest\",\"key:enter\",\"absent:orchard\",\"see:harvest\",\"key:space\",\"key:ctrl\\u002B3\",\"see:harvest\",\"key:ctrl\\u002B2\",\"absent:harvest\",\"see:Tasks\",\"key:ctrl\\u002B3\",\"key:space\",\"key:ctrl\\u002B2\",\"see:harvest\",\"key:delete\",\"key:ctrl\\u002B1\",\"absent:harvest\",\"see:Tasks\"]},{\"id\":\"AC-3\",\"steps\":[\"key:ctrl\\u002Bn\",\"type:apples\",\"key:tab\",\"type:garden\",\"key:tab\",\"type:2031-04-22\",\"key:tab\",\"type:high\",\"key:enter\",\"see:apples\",\"see:garden\",\"see:2031-04-22\",\"see:high\",\"key:ctrl\\u002Bn\",\"type:ledger\",\"key:tab\",\"type:office\",\"key:tab\",\"type:2032-05-23\",\"key:tab\",\"type:low\",\"key:enter\",\"see:ledger\",\"see:office\",\"see:2032-05-23\",\"see:low\",\"key:ctrl\\u002Bf\",\"type:garden\",\"key:enter\",\"absent:ledger\",\"see:apples\",\"key:ctrl\\u002Bf\",\"key:ctrl\\u002Ba\",\"type:office\",\"key:enter\",\"absent:apples\",\"see:ledger\",\"key:space\",\"key:ctrl\\u002B2\",\"absent:ledger\",\"see:Tasks\",\"key:ctrl\\u002B3\",\"see:ledger\",\"key:ctrl\\u002Bf\",\"key:ctrl\\u002Ba\",\"key:delete\",\"key:enter\",\"key:ctrl\\u002B1\",\"see:apples\",\"see:ledger\"]},{\"id\":\"AC-4\",\"steps\":[\"restart\",\"key:ctrl\\u002B1\",\"absent:harvest\",\"see:apples\",\"see:ledger\",\"see:2031-04-22\",\"see:high\",\"key:ctrl\\u002B3\",\"absent:apples\",\"see:ledger\",\"see:office\",\"see:2032-05-23\",\"see:low\",\"key:ctrl\\u002B2\",\"absent:ledger\",\"see:apples\",\"see:garden\"]},{\"id\":\"AC-5\",\"steps\":[\"key:ctrl\\u002Bn\",\"key:enter\",\"see:Required\",\"key:esc\",\"key:ctrl\\u002B1\",\"see:apples\",\"see:ledger\"]},{\"id\":\"AC-6\",\"steps\":[\"restart\",\"key:ctrl\\u002B1\",\"absent:harvest\",\"see:apples\",\"see:ledger\",\"see:Tasks\"]}]}";
+ const sha=s=>'sha256:'+require('node:crypto').createHash('sha256').update(s).digest('hex');
+ const reasons=[];
+ let invoked=false;
+ assert.equal(repairReview(observed,sha(contract),JSON.parse(contract),match=>{
+  invoked=true;assert.equal(match[1],'AC-1');assert.equal(match[2],'0');
+  assert.equal(match[3],'917806765b12872d9aa6fbc8b30ca2a0a75751fbbe7fbfb69bba154871a66256');
+  assert.equal(match[4],'7c5cc62ce58828879992264061b169a15296c21ac38250f32a441727c885d605');
+  assert.equal(match[5],'454349e422f05297191ead13e21d3db520e5abef52055e4964b82fb213f593a1');
+  return true;
+ },reason=>reasons.push(reason)),true);
+ assert.equal(invoked,true);
+ assert.equal(repairReview(observed,sha(contract),JSON.parse(contract),()=>false,reason=>reasons.push(reason)),false);
+ assert.ok(reasons.includes('retained-observation-refused'),'Live visual repair must name the exact refused proof stage');
+ const tampered=structuredClone(observed);tampered.evidenceDigest=sha('wrong');
+ assert.equal(repairReview(tampered,sha(contract),JSON.parse(contract),()=>true,reason=>reasons.push(reason)),false);
+ assert.ok(reasons.includes('review-evidence-digest-mismatch'));
+}
