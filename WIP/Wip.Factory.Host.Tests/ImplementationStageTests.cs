@@ -25,6 +25,7 @@ public sealed class ImplementationStageTests
     [Theory]
     [InlineData("zero-tests")]
     [InlineData("post-merge-zero-tests")]
+    [InlineData("delivery-baseline")]
     [InlineData("architecture")]
     [InlineData("payload")]
     public async Task BuildCandidate_GivenRootCargoManifest_ReviewsBinaryTargetAndRejectsTrackedPayloads(string check)
@@ -56,6 +57,31 @@ public sealed class ImplementationStageTests
                 Desktop = [new DesktopScenario("AC-1", ["see:Example"])]
             };
             var context = new ReviewCheckContext("review-probe", root, await Commit(), "base", contract);
+            if (check == "delivery-baseline")
+            {
+                // The target and the candidate branch have independent histories.
+                await Run("git", "branch", "-M", "main");
+                await Run("git", "switch", "-c", "candidate");
+                await File.WriteAllTextAsync(Path.Combine(root, "src", "first.rs"), "// first attempt\n");
+                await Run("git", "add", "src/first.rs");
+                var attemptBase = await Commit();
+                await File.WriteAllTextAsync(Path.Combine(root, "src", "second.rs"), "// repair\n");
+                await Run("git", "add", "src/second.rs");
+                var repaired = await Commit();
+                await Run("git", "switch", "main");
+                await File.WriteAllTextAsync(Path.Combine(root, "target-change.txt"), "target drift\n");
+                await Run("git", "add", "target-change.txt");
+                var drift = await Commit();
+                await Run("git", "switch", "candidate");
+                var outcome = await RealModelImplementationRunner.BuildCommittedOutcomeAsync(root,
+                    attemptBase, repaired, 1, default);
+                Assert.True(outcome.Succeeded);
+                Assert.Equal(context.HeadSha, outcome.BaseSha);
+                Assert.NotEqual(drift, outcome.BaseSha);
+                Assert.Equal(repaired, outcome.HeadSha);
+                Assert.Equal(2, outcome.ChangedFiles);
+                return;
+            }
             if (check == "post-merge-zero-tests")
             {
                 var verifyRoot = root + "-release-verification";

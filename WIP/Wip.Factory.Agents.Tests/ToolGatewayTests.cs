@@ -160,14 +160,14 @@ public sealed class ToolGatewayTests
                 string.Join("\n", Enumerable.Range(0, 180).Select(i => $"missing_symbol_{i:D3}_with_long_name();")) + "\n}\n");
 
             var services = new Microsoft.Extensions.DependencyInjection.ServiceCollection();
-            var builder = new Wip.Builder.WipBuilder(services);
+            var builder = new global::Wip.Builder.WipBuilder(services);
             var id = new CapabilityId("factory.tool.run-command");
             builder.AddTool<RunCommandTool, RunCommandRequest, RunCommandResult>(id, "bounded Cargo",
                 new CapabilityVersion("1.0.0"));
             services.AddTransient<RunCommandTool>(_ => RunCommandTool.ForCargo());
             await using var provider = services.BuildServiceProvider();
-            var invoker = new Wip.Runtime.Runtime.RuntimeToolInvoker(provider, builder.CapabilityDescriptors);
-            var result = await invoker.InvokeAsync(new Wip.Abstractions.Chat.ToolCall("compile", id.Value,
+            var invoker = new global::Wip.Runtime.Runtime.RuntimeToolInvoker(provider, builder.CapabilityDescriptors);
+            var result = await invoker.InvokeAsync(new global::Wip.Abstractions.Chat.ToolCall("compile", id.Value,
                 System.Text.Json.JsonSerializer.SerializeToElement(new { subcommand = "test", arguments = Array.Empty<string>() })),
                 context, CancellationToken.None);
 

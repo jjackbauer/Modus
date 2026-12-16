@@ -300,9 +300,6 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
             "commit", "-m", "feat: implement " + request.WorkItemId).ConfigureAwait(false);
 
         var headSha = (await GitAsync(worktree, cancellationToken, "rev-parse", "HEAD").ConfigureAwait(false)).Trim();
-        var diff = await GitAsync(worktree, cancellationToken, "diff", baseSha + ".." + headSha).ConfigureAwait(false);
-        var diffDigest = FactoryStageDispatchHandler.Digest(diff);
-
         // The factory builds it; a green agent turn is not a green build.
         var build = await BuildCandidateAsync(worktree, rustDesktop, cancellationToken).ConfigureAwait(false);
         if (build is null)
@@ -325,7 +322,14 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
                 detail.Length > 4000 ? detail[^4000..] : detail);
         }
 
-        return ImplementationOutcome.Ok(baseSha, headSha, changed, diffDigest, worktree);
+        return await BuildCommittedOutcomeAsync(worktree, baseSha, headSha, changed, cancellationToken).ConfigureAwait(false);
+    }
+
+    internal static async ValueTask<ImplementationOutcome> BuildCommittedOutcomeAsync(
+        string worktree, string attemptBaseSha, string headSha, int changed, CancellationToken cancellationToken)
+    {
+        var diff = await GitAsync(worktree, cancellationToken, "diff", attemptBaseSha + ".." + headSha).ConfigureAwait(false);
+        return ImplementationOutcome.Ok(attemptBaseSha, headSha, changed, FactoryStageDispatchHandler.Digest(diff), worktree);
     }
 
     internal static bool CargoTestsRan(BoundedExecutionResult tests) =>
