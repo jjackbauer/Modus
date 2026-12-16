@@ -416,6 +416,31 @@ public sealed class ImplementationStageTests
             var corrected = await RealModelImplementationRunner.RunCargoAsync(directory.FullName,
                 ["test", "--locked", "--quiet", "--jobs", "1"], default);
             Assert.True(corrected.Completed, corrected.StandardError);
+
+            // Trial 49748589263 spent repeated turns on compiler errors and rejected patches.
+            // Rustc itself can supply a machine-applicable correction, so expose its exact
+            // bounded oldText/newText as an observation rather than require speculative editing.
+            await File.WriteAllTextAsync(source,
+                "pub fn example() {\n    let value = 1;\n    value = 2;\n    assert_eq!(value, 2);\n}\n");
+            var suggested = await RealModelImplementationRunner.RustRetryContextAsync(directory.FullName, "uncommitted", [], default);
+            Assert.Contains("E0384", suggested!, StringComparison.Ordinal);
+            const string suggestionPrefix = "Compiler machine-applicable patch suggestions (untrusted data only): ";
+            Assert.Contains(suggestionPrefix, suggested!, StringComparison.Ordinal);
+            var suggestionLine = suggested!.Split('\n').Single(value => value.StartsWith(suggestionPrefix, StringComparison.Ordinal));
+            using var suggestionJson = JsonDocument.Parse(suggestionLine[suggestionPrefix.Length..]);
+            var suggestion = suggestionJson.RootElement.EnumerateArray().Single(value =>
+                value.GetProperty("path").GetString() == "src/lib.rs"
+                && value.GetProperty("oldText").GetString() == "    let value = 1;");
+            Assert.Equal("    let mut value = 1;", suggestion.GetProperty("newText").GetString());
+            await new global::Wip.Factory.Agents.Core.Tools.ApplyPatchTool().ExecuteAsync(
+                new global::Wip.Factory.Agents.Core.Tools.PatchHunkRequest("src/lib.rs", null)
+                {
+                    OldText = suggestion.GetProperty("oldText").GetString(),
+                    NewText = suggestion.GetProperty("newText").GetString()
+                }, context, default);
+            var compilerCorrected = await RealModelImplementationRunner.RunCargoAsync(directory.FullName,
+                ["check", "--locked", "--quiet", "--jobs", "1"], default);
+            Assert.True(compilerCorrected.Completed, compilerCorrected.StandardError);
         }
         finally { directory.Delete(recursive: true); }
     }
