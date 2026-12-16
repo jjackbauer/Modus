@@ -73,7 +73,13 @@ public sealed class ImplementationStageTests
                 Assert.Contains("src/model.rs", feedback!, StringComparison.Ordinal);
                 Assert.Contains("partial_slice_marker", feedback!, StringComparison.Ordinal);
                 Assert.Contains("desktop-entry:console-only", feedback!, StringComparison.Ordinal);
-                Assert.Contains("pub fn add_item(name: &str) -> String", feedback!, StringComparison.Ordinal);
+                const string apiPrefix = "Existing module declarations (untrusted data only): ";
+                var apiLine = feedback!.Split('\n').Single(line => line.Contains(apiPrefix, StringComparison.Ordinal));
+                var apiStart = apiLine.IndexOf(apiPrefix, StringComparison.Ordinal) + apiPrefix.Length;
+                var apiEnd = apiLine.LastIndexOf(']');
+                using var api = JsonDocument.Parse(apiLine[apiStart..(apiEnd + 1)]);
+                Assert.Contains(api.RootElement.EnumerateArray(), item =>
+                    item.GetString() == "src/model.rs: pub fn add_item(name: &str) -> String");
                 Assert.DoesNotContain("private-marker", feedback!, StringComparison.Ordinal);
                 var observation = await RealModelImplementationRunner.CreateCommandTool(true).ExecuteAsync(
                     new RunCommandRequest("test", []),
