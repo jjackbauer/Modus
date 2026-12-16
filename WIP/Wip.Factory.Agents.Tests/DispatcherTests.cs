@@ -1102,7 +1102,7 @@ public sealed class DispatcherTests : IDisposable
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task Executor_GivenRejectedEdit_RetainsCompilerObservationWithoutChangingToolBudget(bool rejected)
+    public async Task Executor_GivenLargeToolHistory_RejectedEditRetainsCompilerObservationWithoutChangingToolBudget(bool rejected)
     {
         // Actual trial 49704421855 stopped after repeated patch-context-not-found results.
         // The projected transcript must keep the compiler counterexample until a real edit succeeds.
