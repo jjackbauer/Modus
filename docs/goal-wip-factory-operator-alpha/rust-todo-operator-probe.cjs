@@ -19,19 +19,30 @@ function verifyNativeMismatch(match,scratch,contractDigest,report=()=>{}){
   try{
     const fs=require('node:fs');
     const [,scenario,step,binary,frame,ocr,folder]=match;
-    // The OS may spell the trusted temp root using a Windows short name or
-    // its canonical long name. Accept only either trusted spelling, then
-    // require the observation's real location to remain an immediate child.
-    // Never read a foreign path or allow a linked observation directory.
+    // Parent identity, not the path's DOS short-name spelling, establishes
+    // confinement. The supplied location is used only for metadata checks;
+    // all evidence bytes come from the immediate child of our trusted root.
     const root=fs.realpathSync.native(scratch);
-    if(!path.isAbsolute(folder))return refuse('evidence-path-not-trial-child');
-    const child=/^factory-gui-[a-z0-9.]+$/i;
-    const lexical=[path.resolve(scratch),root].map(base=>path.relative(base,path.resolve(folder))).find(value=>child.test(value));
-    if(!lexical)return refuse('evidence-path-not-trial-child');
-    const absolute=fs.realpathSync.native(folder);
-    const relative=path.relative(root,absolute);
-    if(!/^factory-gui-[a-z0-9.]+$/i.test(relative) || relative.toLowerCase()!==lexical.toLowerCase() ||
-       fs.lstatSync(folder).isSymbolicLink() || !fs.lstatSync(absolute).isDirectory())
+    const name=path.basename(folder), parent=path.dirname(folder);
+    if(!path.isAbsolute(folder)||!/^factory-gui-[a-z0-9.]+$/i.test(name)||
+       folder.split(/[\\/]/).some(part=>part==='.'||part==='..'))
+      return refuse('evidence-path-not-trial-child');
+    const canonicalParent=fs.realpathSync.native(parent);
+    if(path.relative(root,canonicalParent)!=='')return refuse('evidence-parent-not-trial-root');
+    // A DOS short name is not a reparse point. Reject untrusted junctions
+    // or symlinks anywhere in an otherwise unknown lexical parent spelling.
+    const trustedSpelling=[path.resolve(scratch),root].some(base=>path.relative(base,parent)==='');
+    if(!trustedSpelling){
+      for(let cursor=parent;;cursor=path.dirname(cursor)){
+        if(fs.lstatSync(cursor).isSymbolicLink())return refuse('evidence-foreign-reparse-alias');
+        if(cursor===path.dirname(cursor))break;
+      }
+    }
+    const absolute=path.join(root,name), canonicalChild=fs.realpathSync.native(absolute);
+    if(path.relative(absolute,canonicalChild)!==''||
+       path.relative(absolute,fs.realpathSync.native(folder))!==''||
+       fs.lstatSync(folder).isSymbolicLink()||fs.lstatSync(absolute).isSymbolicLink()||
+       !fs.lstatSync(absolute).isDirectory())
       return refuse('evidence-canonical-path-mismatch');
     const read=(name,max)=>{
       phase=name==='identity.json'?'identity':name==='driver.log'?'driver-log':name.endsWith('.png')?'frame':'ocr';
