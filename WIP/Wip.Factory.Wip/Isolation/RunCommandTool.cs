@@ -22,6 +22,10 @@ public sealed record RunCommandResult(
     /// <summary>Explicit precondition observation; no process was launched.</summary>
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public string? CommandState { get; init; }
+
+    /// <summary>A narrow negative observation of conventional src/main.rs, not proof of the actual binary target.</summary>
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? DesktopEntryPointObservation { get; init; }
 }
 
 /// <summary>
@@ -134,12 +138,45 @@ public sealed class RunCommandTool : ITool<RunCommandRequest, RunCommandResult>
                     : result.ExitCode != 0 ? "failed"
                     : System.Text.RegularExpressions.Regex.IsMatch(standardOutput, @"(?m)^test result: ok\. [1-9]\d* passed;")
                         ? "passed" : "no-tests"
+                : null,
+            DesktopEntryPointObservation = Cargo && result.ExitCode == 0 && !result.TerminatedByWallTime
+                ? await ObserveConventionalDesktopEntryPointAsync(context.WorktreePath, cancellationToken).ConfigureAwait(false)
                 : null
         };
         // The generic runtime truncates after JSON serialization. Cargo diagnostics can exceed
         // that limit even when each raw stream is bounded: JSON escaping can expand each line.
         // Keep the real exit/isolation/timeout facts and a bounded diagnostic excerpt parseable.
         return Cargo ? CompactCargoObservation(observation) : observation;
+    }
+
+    // Deliberately narrow: never infer GUI readiness from the absence of these patterns,
+    // and never claim that a conventional source file is the resolved Cargo binary target.
+    public static string? ClassifyConventionalDesktopEntryPoint(string text)
+    {
+        var bounded = text.Length > 1800 ? text[..1800] : text;
+        if (Regex.IsMatch(bounded, @"\A\s*fn\s+main\s*\(\s*\)\s*\{\s*\}", RegexOptions.CultureInvariant))
+            return "empty";
+        if (Regex.IsMatch(bounded, """\A\s*fn\s+main\s*\(\s*\)\s*\{\s*(?:e?println|e?print)!\s*\(\s*"(?:[^"\\]|\\.)*"\s*\)\s*;\s*\}""", RegexOptions.CultureInvariant))
+            return "console-only";
+        return null;
+    }
+
+    private static async ValueTask<string?> ObserveConventionalDesktopEntryPointAsync(string worktree, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var src = new DirectoryInfo(Path.Combine(worktree, "src"));
+            var entry = new FileInfo(Path.Combine(src.FullName, "main.rs"));
+            if (!src.Exists || (src.Attributes & FileAttributes.ReparsePoint) != 0
+                || !entry.Exists || (entry.Attributes & FileAttributes.ReparsePoint) != 0)
+                return null;
+            using var reader = new StreamReader(entry.FullName);
+            var buffer = new char[1800];
+            int length = await reader.ReadBlockAsync(buffer.AsMemory(), cancellationToken).ConfigureAwait(false);
+            return ClassifyConventionalDesktopEntryPoint(new string(buffer, 0, length));
+        }
+        catch (IOException) { return null; }
+        catch (UnauthorizedAccessException) { return null; }
     }
 
     // Cargo's short format drops expected/found types and related declarations.
