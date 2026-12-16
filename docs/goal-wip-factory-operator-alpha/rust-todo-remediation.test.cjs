@@ -35,6 +35,12 @@ assert.equal(implementationClass(hiddenUnsafe,true),null,'unshown unsafe error i
 const wrongTotal=structuredClone(batch);
 wrongTotal.observations[0].summary=wrongTotal.observations[0].summary.replace('toolErrors=5','toolErrors=6');
 assert.equal(implementationClass(wrongTotal,true),null);
+const malformedSearch=structuredClone(unfinished);
+malformedSearch.observations[0].summary=prefix+'1; factory.tool.search-text=search-invalid-pattern; reason=verification-not-ready';
+assert.equal(implementationClass(malformedSearch,false),'checkpoint');
+const unknownSearch=structuredClone(malformedSearch);
+unknownSearch.observations[0].summary=unknownSearch.observations[0].summary.replace('search-invalid-pattern','tool-error');
+assert.equal(implementationClass(unknownSearch,true),null,'unclassified search error remains terminal');
 const unsupported=fault('ToolFailureLimitReached',prefix+'1; factory.tool.apply-patch=patch-unsupported-form');
 assert.equal(implementationClass(unsupported,false),'patch');
 

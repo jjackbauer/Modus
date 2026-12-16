@@ -32,6 +32,25 @@ public sealed class ToolGatewayTests
         Assert.Equal(2, all.Matches.Count);
     }
 
+    [Theory]
+    [InlineData("", false)]
+    [InlineData("[private-pattern", true)]
+    public async Task ToolGateway_GivenInvalidSearchPattern_RejectsWithFixedNonSensitiveCategory(string pattern, bool regex)
+    {
+        var (root, context) = Worktree();
+        try
+        {
+            await File.WriteAllTextAsync(Path.Combine(root, "sample.rs"), "needle");
+            var error = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+                await new SearchTextTool().ExecuteAsync(new SearchTextRequest(pattern, "*.rs", Regex: regex), context, default));
+            Assert.StartsWith("search-invalid-pattern:", error.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain("private-pattern", error.Message, StringComparison.Ordinal);
+            var result = await new SearchTextTool().ExecuteAsync(new SearchTextRequest("needle", "*.rs"), context, default);
+            Assert.Single(result.Matches);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
     [Fact]
     public async Task ToolGateway_GivenLongRustFile_CanReadBeyondFirstObservation()
     {

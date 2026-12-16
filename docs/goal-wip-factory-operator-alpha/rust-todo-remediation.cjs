@@ -5,7 +5,8 @@ const TOTAL_LIMIT = 30;
 const STALL_LIMIT = 5;
 const patchCategory=category=>['patch-context-not-found','patch-unsupported-form','patch-target-missing'].includes(category);
 const safeToolError=(tool,category)=>tool==='factory.tool.apply-patch'&&patchCategory(category) ||
-  ['factory.tool.list-files','factory.tool.search-text','factory.tool.read-file'].includes(tool)&&category==='timeout';
+  ['factory.tool.list-files','factory.tool.search-text','factory.tool.read-file'].includes(tool)&&category==='timeout' ||
+  tool==='factory.tool.search-text'&&['search-invalid-pattern','search-regex-timeout'].includes(category);
 
 function safeObservedHistory(observations) {
   if (!Array.isArray(observations) || !observations.length) return false;

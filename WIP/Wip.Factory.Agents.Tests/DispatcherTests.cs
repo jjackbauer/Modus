@@ -72,6 +72,8 @@ public sealed class DispatcherTests : IDisposable
     [InlineData("tool-error: UnauthorizedAccessException: C:/private", "access-denied")]
     [InlineData("tool-error: IOException: C:/private", "workspace-io")]
     [InlineData("tool-error: DirectoryNotFoundException: C:/private", "workspace-not-found")]
+    [InlineData("tool-error: InvalidOperationException: search-invalid-pattern: private", "search-invalid-pattern")]
+    [InlineData("tool-error: InvalidOperationException: search-regex-timeout: private", "search-regex-timeout")]
     [InlineData("tool-error: InvalidOperationException: other C:/private", "tool-error")]
     public void Dispatcher_GivenDiscoveryFailure_RecordsFixedCategoryWithoutPath(string error, string category)
     {

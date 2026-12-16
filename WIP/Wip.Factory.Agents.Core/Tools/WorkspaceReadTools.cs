@@ -367,9 +367,21 @@ public sealed class SearchTextTool : ITool<SearchTextRequest, SearchTextResult>
         ArgumentNullException.ThrowIfNull(request);
 
         cancellationToken.ThrowIfCancellationRequested();
-        if (string.IsNullOrEmpty(request.Pattern))
+        if (string.IsNullOrEmpty(request.Pattern) || request.Pattern.Length > 4096 || request.Glob is { Length: > 512 })
         {
-            throw new ArgumentException("A search pattern is required.", nameof(request));
+            throw new InvalidOperationException("search-invalid-pattern: use a nonempty bounded pattern and glob.");
+        }
+
+        Regex? searchRegex = null;
+        if (request.Regex)
+        {
+            // Reject malformed model arguments before discovery and don't expose pattern
+            // text or parser details in either the tool error or recovery telemetry.
+            try { searchRegex = new Regex(request.Pattern, RegexOptions.None, TimeSpan.FromMilliseconds(250)); }
+            catch (ArgumentException)
+            {
+                throw new InvalidOperationException("search-invalid-pattern: invalid regex; use a shorter valid expression or literal search.");
+            }
         }
 
         var root = Path.GetFullPath(context.WorktreePath ?? throw new InvalidOperationException(WorkspacePaths.NoWorktreeCategory));
@@ -412,9 +424,15 @@ public sealed class SearchTextTool : ITool<SearchTextRequest, SearchTextResult>
             for (var i = 0; i < lines.Length; i++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var hit = request.Regex
-                    ? Regex.IsMatch(lines[i], request.Pattern, RegexOptions.None, TimeSpan.FromMilliseconds(250))
-                    : lines[i].Contains(request.Pattern, StringComparison.Ordinal);
+                bool hit;
+                try
+                {
+                    hit = searchRegex?.IsMatch(lines[i]) ?? lines[i].Contains(request.Pattern, StringComparison.Ordinal);
+                }
+                catch (RegexMatchTimeoutException)
+                {
+                    throw new InvalidOperationException("search-regex-timeout: use a simpler expression or literal search.");
+                }
 
                 if (!hit)
                 {

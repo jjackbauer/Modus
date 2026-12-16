@@ -374,6 +374,8 @@ public sealed class FactoryAgentDispatcher
         string s when s.StartsWith("tool-error: InvalidOperationException: patch-context-not-found:", StringComparison.Ordinal) => "patch-context-not-found",
         string s when s.StartsWith("tool-error: InvalidOperationException: patch-unsupported-form:", StringComparison.Ordinal) => "patch-unsupported-form",
         string s when s.StartsWith("tool-error: InvalidOperationException: patch-target-missing:", StringComparison.Ordinal) => "patch-target-missing",
+        string s when s.StartsWith("tool-error: InvalidOperationException: search-invalid-pattern:", StringComparison.Ordinal) => "search-invalid-pattern",
+        string s when s.StartsWith("tool-error: InvalidOperationException: search-regex-timeout:", StringComparison.Ordinal) => "search-regex-timeout",
         string s when s.StartsWith("tool-error: InvalidOperationException: path-outside-worktree:", StringComparison.Ordinal) => "path-outside-worktree",
         string s when s.StartsWith("tool-error: InvalidOperationException: path-reparse-point:", StringComparison.Ordinal) => "path-reparse-point",
         string s when s.StartsWith("tool-error: InvalidOperationException: no-worktree:", StringComparison.Ordinal) => "no-worktree",
