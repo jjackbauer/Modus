@@ -19,12 +19,16 @@ function verifyNativeMismatch(match,scratch,contractDigest,report=()=>{}){
   try{
     const fs=require('node:fs');
     const [,scenario,step,binary,frame,ocr,folder]=match;
-    // Require both the lexical and OS-native canonical location to be an
-    // immediate child of this trial's scratch directory. Never infer an
-    // evidence path from the candidate's contents or follow a foreign link.
-    const lexical=path.relative(path.resolve(scratch),path.resolve(folder));
-    if(!/^factory-gui-[a-z0-9.]+$/i.test(lexical))return refuse('evidence-path-not-trial-child');
-    const root=fs.realpathSync.native(scratch), absolute=fs.realpathSync.native(folder);
+    // The OS may spell the trusted temp root using a Windows short name or
+    // its canonical long name. Accept only either trusted spelling, then
+    // require the observation's real location to remain an immediate child.
+    // Never read a foreign path or allow a linked observation directory.
+    const root=fs.realpathSync.native(scratch);
+    if(!path.isAbsolute(folder))return refuse('evidence-path-not-trial-child');
+    const child=/^factory-gui-[a-z0-9.]+$/i;
+    const lexical=[path.resolve(scratch),root].map(base=>path.relative(base,path.resolve(folder))).find(value=>child.test(value));
+    if(!lexical)return refuse('evidence-path-not-trial-child');
+    const absolute=fs.realpathSync.native(folder);
     const relative=path.relative(root,absolute);
     if(!/^factory-gui-[a-z0-9.]+$/i.test(relative) || relative.toLowerCase()!==lexical.toLowerCase() ||
        fs.lstatSync(folder).isSymbolicLink() || !fs.lstatSync(absolute).isDirectory())
@@ -149,8 +153,9 @@ function verifyDispatch(manifest) {
   const host = path.resolve('WIP/Wip.Factory.Host/bin/Debug/net10.0/Wip.Factory.Host.dll');
   const port = 18147;
   const url = 'http://127.0.0.1:' + port;
-  const scratch=path.join(workspace,'runner-temp');
-  mkdirSync(scratch);
+  const scratchPath=path.join(workspace,'runner-temp');
+  mkdirSync(scratchPath);
+  const scratch=require('node:fs').realpathSync.native(scratchPath);
   const child = spawn('dotnet', [host, 'factory', 'ui', '--repo', repo,
     '--control-root', path.join(workspace,'control'), '--port', String(port)], { windowsHide: true, env:{...process.env,TEMP:scratch,TMP:scratch,TMPDIR:scratch,...provider} });
   const { chromium } = require('playwright');
