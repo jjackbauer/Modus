@@ -412,6 +412,33 @@ function verifyDispatch(manifest) {
         fault.observations.every(o=>o.outcome==='Failed' && (
           o.failureCategory==='ToolFailureLimitReached' && /; toolErrors=0; reason=closed-inspections$/.test(o.summary) ||
           o.failureCategory==='Failed' && /; toolErrors=0(?:; check=(?:101|wall-limit))+; reason=verification-not-ready$/.test(o.summary)));
+      // A failing readiness declaration after a passing isolated Cargo test and
+      // a later successful source-write means the check is stale, not that the
+      // candidate is ready. Permit another bounded implementation attempt only
+      // after the inspected compiler failure and a fully classified safe history.
+      // The full independent locked build, visual review and approval still run.
+      const safePendingHistory=o=>{
+        if(o.failureCategory==='validation-failed')
+          return o.outcome==='Failed' && /^revision=[a-f0-9]{40}; Cargo locked build\/test failed; exit=101; isolated=True; wall=False; memory=False; codes=E\d{4}/.test(o.summary);
+        if(!((o.outcome==='Completed'&&o.failureCategory===null)||
+             (o.outcome==='Failed'&&['Failed','ToolFailureLimitReached'].includes(o.failureCategory)))||
+           !/^Execution port returned; model identity is requested; steps=[1-9][0-9]*(?:;|$)/.test(o.summary)||
+           /; refusal=/.test(o.summary))return false;
+        const reason=o.summary.match(/; reason=([^;]+)$/);
+        if(reason&&!['verification-not-ready','closed-inspections'].includes(reason[1]))return false;
+        const count=o.summary.match(/; toolErrors=([0-3])(?:;|$)/);
+        const errors=[...o.summary.matchAll(/; (factory\.tool\.[a-z-]+)=([a-z-]+)(?=;|$)/g)];
+        // The trace caps error details at three; refuse unclassified or missing
+        // errors, permission/path refusals, and every unrecognized operation.
+        return !!count && errors.length===Number(count[1]) && errors.every(([,tool,category])=>
+          tool==='factory.tool.apply-patch'&&category==='patch-context-not-found'||
+          ['factory.tool.list-files','factory.tool.search-text'].includes(tool)&&category==='timeout');
+      };
+      const pendingCargoRecheck=compilerFailure &&
+        fault.category==='implementation-agent-failed:verification-not-ready' &&
+        lastObservation?.outcome==='Failed' && lastObservation.failureCategory==='Failed' &&
+        /; pendingCargoRecheck=[1-9][0-9]*; toolErrors=0(?:; check=(?:101|wall-limit|no-tests|0))*; check=0; reason=verification-not-ready$/.test(lastObservation.summary) &&
+        fault.observations.every(safePendingHistory);
       const closedAfterCompilerFailure=failedVerification;
       const closedAfterReviewedRuntimeFailure=reviewedRepairDigest &&
         fault.observations.length>0 && fault.observations.every(o=>o.outcome==='Failed' &&
@@ -420,7 +447,7 @@ function verifyDispatch(manifest) {
         lastObservation?.outcome==='Failed' && lastObservation.failureCategory==='ToolFailureLimitReached' &&
         /; reason=closed-inspections$/.test(lastObservation.summary) &&
         (closedAfterCompilerFailure || closedAfterReviewedRuntimeFailure);
-      if(!((fault.category==='validation-failed' && (compilerFailure || noTests || namedTestFailure)) || failedCheck || unresolved || patchConflict || stoppedAfterPatchConflict || timedOutAfterFailedVerification || closedInspection) ||
+      if(!((fault.category==='validation-failed' && (compilerFailure || noTests || namedTestFailure)) || failedCheck || unresolved || patchConflict || stoppedAfterPatchConflict || timedOutAfterFailedVerification || pendingCargoRecheck || closedInspection) ||
           !fault.remaining || Date.now()>=deadline)break;
       await retry.click();
       const receipt=page.locator('#retry-result');

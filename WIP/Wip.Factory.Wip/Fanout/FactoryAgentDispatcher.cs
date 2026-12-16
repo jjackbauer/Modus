@@ -237,19 +237,14 @@ public sealed class FactoryAgentDispatcher
                 .Select(group => $"{group.Key}:{group.Count()}")
                 .ToArray();
             var compilerSummary = compilerCodes.Length == 0 ? "" : "; compilerCodes=" + string.Join(",", compilerCodes);
-            var summary = $"Execution port returned; model identity is requested; steps={result.Steps.Count}{patchSummary}{compilerSummary}; toolErrors={calls.Count(p => p.Second.IsError)}";
+            var pending = CountPendingCargoRechecks(calls.Select(pair =>
+                (offeredTools.First(tool => tool.Name == pair.First.Name), pair.Second)).ToArray());
+            var pendingSummary = pending == 0 ? "" : $"; pendingCargoRecheck={pending}";
+            var summary = $"Execution port returned; model identity is requested; steps={result.Steps.Count}{patchSummary}{compilerSummary}{pendingSummary}; toolErrors={calls.Count(p => p.Second.IsError)}";
             foreach (var pair in calls.Where(static p => p.Second.IsError).Take(3))
             {
                 // Preserve the failing operation without copying paths, hunks, or provider arguments.
-                var category = pair.Second.Content switch
-                {
-                    string s when s.StartsWith("tool-error: InvalidOperationException: patch-context-not-found:", StringComparison.Ordinal) => "patch-context-not-found",
-                    string s when s.StartsWith("tool-error: InvalidOperationException: patch-unsupported-form:", StringComparison.Ordinal) => "patch-unsupported-form",
-                    string s when s.StartsWith("tool-error: InvalidOperationException: patch-target-missing:", StringComparison.Ordinal) => "patch-target-missing",
-                    string s when s.StartsWith("invalid-arguments:", StringComparison.Ordinal) => "invalid-arguments",
-                    string s when s.StartsWith("permission-denied:", StringComparison.Ordinal) => "permission-denied",
-                    _ => "tool-error"
-                };
+                var category = ClassifyToolError(pair.Second.Content);
                 summary += $"; {pair.First.Name}={category}";
             }
             foreach (var pair in calls.Where(p => offeredTools.Any(t => t.IsVerification && t.Name == p.First.Name)).Take(12))
@@ -311,6 +306,64 @@ public sealed class FactoryAgentDispatcher
 
     // Only fixed categories may cross this boundary. Exception text can contain provider data.
     // Only known rustc code shapes may leave the verification observation.
+    /// <summary>Counts successful source-write calls after the last actual, isolated positive Cargo test.
+    /// This is a pending recheck observation, not proof of a changed tree or acceptance.</summary>
+    public static int CountPendingCargoRechecks(IReadOnlyList<(ToolDefinition Tool, ToolResult Result)> observations)
+    {
+        bool passingTest = false;
+        int pending = 0;
+        foreach (var (tool, result) in observations)
+        {
+            if (tool.IsVerification)
+            {
+                pending = 0;
+                passingTest = false;
+                if (result.IsError || tool.Name != "factory.tool.run-command") continue;
+                try
+                {
+                    using var json = System.Text.Json.JsonDocument.Parse(result.Content);
+                    var root = json.RootElement;
+                    passingTest = root.ValueKind == System.Text.Json.JsonValueKind.Object &&
+                        root.TryGetProperty("subcommand", out var command) && command.ValueKind == System.Text.Json.JsonValueKind.String &&
+                        command.GetString() == "test" &&
+                        root.TryGetProperty("cargoTestOutcome", out var outcome) && outcome.ValueKind == System.Text.Json.JsonValueKind.String &&
+                        outcome.GetString() == "passed" &&
+                        root.TryGetProperty("exitCode", out var exit) && exit.ValueKind == System.Text.Json.JsonValueKind.Number &&
+                        exit.TryGetInt32(out int code) && code == 0 &&
+                        root.TryGetProperty("terminatedByWallTime", out var wall) && wall.ValueKind == System.Text.Json.JsonValueKind.False &&
+                        root.TryGetProperty("isolationApplied", out var isolation) && isolation.ValueKind == System.Text.Json.JsonValueKind.True;
+                }
+                catch (System.Text.Json.JsonException) { /* malformed is not verification */ }
+            }
+            else if (passingTest && tool.IsEdit && !result.IsError && (tool.Name is "factory.tool.write-file" or "factory.tool.apply-patch"))
+            {
+                pending++;
+            }
+        }
+        return pending;
+    }
+
+    /// <summary>Fixed error categories only; never include raw paths, arguments or diagnostic messages.</summary>
+    public static string ClassifyToolError(string content) => content switch
+    {
+        string s when s.StartsWith("tool-error: InvalidOperationException: patch-context-not-found:", StringComparison.Ordinal) => "patch-context-not-found",
+        string s when s.StartsWith("tool-error: InvalidOperationException: patch-unsupported-form:", StringComparison.Ordinal) => "patch-unsupported-form",
+        string s when s.StartsWith("tool-error: InvalidOperationException: patch-target-missing:", StringComparison.Ordinal) => "patch-target-missing",
+        string s when s.StartsWith("tool-error: InvalidOperationException: path-outside-worktree:", StringComparison.Ordinal) => "path-outside-worktree",
+        string s when s.StartsWith("tool-error: InvalidOperationException: path-reparse-point:", StringComparison.Ordinal) => "path-reparse-point",
+        string s when s.StartsWith("tool-error: InvalidOperationException: no-worktree:", StringComparison.Ordinal) => "no-worktree",
+        string s when s.StartsWith("tool-error: UnauthorizedAccessException:", StringComparison.Ordinal) => "access-denied",
+        string s when s.StartsWith("tool-error: DirectoryNotFoundException:", StringComparison.Ordinal)
+            || s.StartsWith("tool-error: FileNotFoundException:", StringComparison.Ordinal) => "workspace-not-found",
+        string s when s.StartsWith("tool-error: IOException:", StringComparison.Ordinal) => "workspace-io",
+        string s when s.StartsWith("tool-error: PathTooLongException:", StringComparison.Ordinal) => "path-too-long",
+        string s when s.StartsWith("timeout:", StringComparison.Ordinal) => "timeout",
+        string s when s.StartsWith("cancelled:", StringComparison.Ordinal) => "cancelled",
+        string s when s.StartsWith("invalid-arguments:", StringComparison.Ordinal) => "invalid-arguments",
+        string s when s.StartsWith("permission-denied:", StringComparison.Ordinal) => "permission-denied",
+        _ => "tool-error"
+    };
+
     private static IReadOnlyList<string> CompilerCodeObservations(string content)
     {
         try
