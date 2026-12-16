@@ -178,6 +178,35 @@ public sealed class ToolGatewayTests
 
     // Trial 49782734256 repeatedly failed E0308 on FLTK mutable reference calls.
     // Short rustc output omitted the expected/found type and local declaration.
+    // Trial 49785364116 called Cargo repeatedly before any manifest was written.
+    // No invocation may occur; absence is a recoverable workspace observation,
+    // while an invalid or forbidden command still remains a refusal.
+    [Fact]
+    public async Task ToolGateway_GivenCargoWorkspace_ReportsMissingManifestWithoutStartingProcess()
+    {
+        var (root, context) = Worktree();
+        try
+        {
+            var tool = RunCommandTool.ForCargo();
+            var observed = await tool.ExecuteAsync(new RunCommandRequest("test", []), context, default);
+            var wire = System.Text.Json.JsonSerializer.SerializeToElement(observed, System.Text.Json.JsonSerializerOptions.Web);
+            Assert.Equal(System.Text.Json.JsonValueKind.Null, wire.GetProperty("exitCode").ValueKind);
+            Assert.False(wire.GetProperty("isolationApplied").GetBoolean());
+            Assert.Equal("not-started:manifest-missing", wire.GetProperty("commandState").GetString());
+            Assert.Equal("not-run", wire.GetProperty("cargoTestOutcome").GetString());
+            Assert.Contains("Cargo.toml", observed.StandardError, StringComparison.Ordinal);
+            Assert.False(Directory.Exists(Path.Combine(root, "target")));
+            await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+                await tool.ExecuteAsync(new RunCommandRequest("run", []), context, default));
+            await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+                await tool.ExecuteAsync(new RunCommandRequest("test", ["--unlocked"]), context, default));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     [Fact]
     public async Task ToolGateway_GivenCargoWorkspace_PreservesCompilerTypeContextWithoutSourceComments()
     {
