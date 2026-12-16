@@ -184,6 +184,9 @@ public sealed class ImplementationStageTests
             Assert.Equal(context.HeadSha, review.ReviewedSha);
             var feedback = await RealModelImplementationRunner.RustRetryContextAsync(directory.FullName, context.HeadSha, [], default);
             Assert.Contains("report readiness", feedback!, StringComparison.Ordinal);
+            // A passing Cargo command is not sufficient after an independent native GUI rejection.
+            Assert.Contains("Passing Cargo is not independent native GUI launch evidence", feedback!, StringComparison.Ordinal);
+            Assert.Contains("repair the reported counterexample", feedback!, StringComparison.Ordinal);
 
             // A failing Rust regression with no compiler code must remain a visible counterexample.
             await File.AppendAllTextAsync(Path.Combine(directory.FullName, "src", "lib.rs"),
