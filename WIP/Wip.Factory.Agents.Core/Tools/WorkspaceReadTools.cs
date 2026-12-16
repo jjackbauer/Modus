@@ -159,6 +159,39 @@ public sealed record ReadFileResult(string Path, string Content, bool Truncated,
 /// <summary>Reads a worktree file with a hard output bound.</summary>
 public sealed class ReadFileTool : ITool<ReadFileRequest, ReadFileResult>
 {
+    // RuntimeToolInvoker's default hard observation limit is 8000 serialized characters.
+    // Account for JSON escapes, path, range token and metadata before returning an observation.
+    private const int WireObservationLimit = 7600;
+    private static readonly System.Text.Json.JsonSerializerOptions WireJson =
+        new(System.Text.Json.JsonSerializerDefaults.Web);
+    private static readonly string DigestShape = "sha256:" + new string('0', 64);
+
+    private static bool FitsWire(ReadFileResult result) =>
+        System.Text.Json.JsonSerializer.Serialize(result, WireJson).Length <= WireObservationLimit;
+
+    private static ReadFileResult EnsureWire(ReadFileResult result) => FitsWire(result)
+        ? result
+        : throw new InvalidOperationException("read-observation-path-too-long: metadata alone exceeds the wire bound.");
+
+    private static ReadFileResult BoundFragment(string relative, string text, int start, int length)
+    {
+        ReadFileResult Make(int size) => new(relative, text.Substring(start, size),
+            start + size < text.Length, text.Length);
+        var requested = Make(length);
+        if (FitsWire(requested)) return requested;
+        int low = 0, high = length;
+        while (low < high)
+        {
+            int middle = low + (high - low + 1) / 2;
+            if (FitsWire(Make(middle))) low = middle;
+            else high = middle - 1;
+        }
+        // Do not cut a surrogate pair in a diagnostic fragment.
+        if (low > 0 && start + low < text.Length && char.IsHighSurrogate(text[start + low - 1])
+            && char.IsLowSurrogate(text[start + low])) low--;
+        return EnsureWire(Make(low));
+    }
+
     public async ValueTask<ReadFileResult> ExecuteAsync(ReadFileRequest request, CapabilityContext context, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -175,10 +208,10 @@ public sealed class ReadFileTool : ITool<ReadFileRequest, ReadFileResult>
             cancellationToken.ThrowIfCancellationRequested();
             // Path confinement and reparse checks already ran. No file was read, created,
             // or authorized for editing; permission/path/IO failures still remain errors.
-            return new ReadFileResult(WorkspacePaths.Relative(context.WorktreePath!, absolute), "", false, 0)
+            return EnsureWire(new ReadFileResult(WorkspacePaths.Relative(context.WorktreePath!, absolute), "", false, 0)
             {
                 Exists = false
-            };
+            });
         }
         var limit = Math.Clamp(request.MaxCharacters, 1, 200_000);
         // Reading is an observation, not an edit. Return the available complete prefix
@@ -192,7 +225,7 @@ public sealed class ReadFileTool : ITool<ReadFileRequest, ReadFileResult>
             {
                 int newline = text.IndexOf('\n', rangeStart);
                 if (newline < 0)
-                    return new ReadFileResult(relative, string.Empty, false, text.Length);
+                    return EnsureWire(new ReadFileResult(relative, string.Empty, false, text.Length));
                 rangeStart = newline + 1;
             }
             int end = rangeStart, actualLines = 0;
@@ -203,22 +236,30 @@ public sealed class ReadFileTool : ITool<ReadFileRequest, ReadFileResult>
                 int newline = text.IndexOf('\n', end);
                 int candidate = newline < 0 ? text.Length : newline + 1;
                 if (candidate - rangeStart > characterLimit) break;
+                // DigestShape reserves the exact serialized token length before selecting the whole-line range.
+                var candidateResult = new ReadFileResult(relative, text.Substring(rangeStart, candidate - rangeStart),
+                    candidate < text.Length, text.Length)
+                {
+                    RangeSha256 = DigestShape,
+                    StartLine = request.StartLine,
+                    LineCount = actualLines + 1
+                };
+                if (!FitsWire(candidateResult)) break;
                 end = candidate;
                 actualLines++;
             }
             if (actualLines == 0)
             {
                 int fragmentLength = Math.Min(text.Length - rangeStart, characterLimit);
-                return new ReadFileResult(relative, text.Substring(rangeStart, fragmentLength),
-                    rangeStart + fragmentLength < text.Length, text.Length);
+                return BoundFragment(relative, text, rangeStart, fragmentLength);
             }
-            return new ReadFileResult(relative, text.Substring(rangeStart, end - rangeStart),
+            return EnsureWire(new ReadFileResult(relative, text.Substring(rangeStart, end - rangeStart),
                 end < text.Length, text.Length)
             {
                 RangeSha256 = WorkspacePatchRange.Digest(relative, text, request.StartLine, actualLines),
                 StartLine = request.StartLine,
                 LineCount = actualLines
-            };
+            });
         }
 
         var start = 0;
@@ -233,13 +274,7 @@ public sealed class ReadFileTool : ITool<ReadFileRequest, ReadFileResult>
             start = newline + 1;
         }
         var length = Math.Min(text.Length - start, limit);
-        var truncated = text.Length - start > length;
-
-        return new ReadFileResult(
-            WorkspacePaths.Relative(context.WorktreePath!, absolute),
-            text.Substring(start, length),
-            truncated,
-            text.Length);
+        return BoundFragment(WorkspacePaths.Relative(context.WorktreePath!, absolute), text, start, length);
     }
 }
 
