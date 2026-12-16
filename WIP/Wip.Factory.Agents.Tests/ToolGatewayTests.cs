@@ -501,7 +501,15 @@ public sealed class ToolGatewayTests
         }
         else
         {
-            await Assert.ThrowsAsync<InvalidOperationException>(async () => await tool.ExecuteAsync(request, context, default));
+            var error = await Assert.ThrowsAsync<InvalidOperationException>(async () => await tool.ExecuteAsync(request, context, default));
+            var expected = oldText switch
+            {
+                "repeat" => "old-text-ambiguous",
+                "missing" => "old-text-not-found",
+                "unique" => "old-text-unchanged",
+                _ => ApplyPatchTool.UnsupportedFormCategory
+            };
+            Assert.Contains(expected, error.Message, StringComparison.Ordinal);
             Assert.Equal(before, await File.ReadAllTextAsync(file));
         }
     }
