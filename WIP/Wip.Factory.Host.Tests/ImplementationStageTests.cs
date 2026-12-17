@@ -211,7 +211,7 @@ public sealed class ImplementationStageTests
     [Fact]
     public void BuildCandidate_GivenRootCargoManifest_DesignerHasNoEditorAuthority()
     {
-        var profile = Wip.Factory.Adaptation.FactoryRolePack.DesignerProfile;
+        var profile = global::Wip.Factory.Adaptation.FactoryRolePack.DesignerProfile;
         var design = RealModelImplementationRunner.DesignDispatch(new("work-test"), "visual brief");
         Assert.Equal("factory.ui-ux-designer", design.AgentDefinitionId.Value);
         Assert.Equal(profile.DefinitionId, design.AgentDefinitionId);
