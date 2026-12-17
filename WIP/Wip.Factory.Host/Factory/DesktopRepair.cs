@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Wip.Abstractions.Capabilities;
 using Wip.Abstractions.Identifiers;
 using Wip.Factory.Agents.Core.Tools;
+using Wip.Factory.Contracts.Telemetry;
 using Wip.Factory.Wip.Governance;
 using Wip.Factory.Wip.Isolation;
 
@@ -16,7 +17,7 @@ internal sealed record DesktopRepair(
     private static readonly Regex Mismatch = new(
         @"\Ascenarios=desktop=fail;platform=(Win32NT|Unix);failures=desktop:desktop-driver-failed:" +
         @"cause=desktop-observation-mismatch;scenario=(AC-[1-9][0-9]*);step=(0|[1-9][0-9]*);" +
-        @"binary=sha256:[0-9a-f]{64};frame=sha256:([0-9a-f]{64});ocr=sha256:[0-9a-f]{64};evidence=.+\z",
+        @"binary=sha256:[0-9a-f]{64};frame=sha256:([0-9a-f]{64});ocr=sha256:([0-9a-f]{64});evidence=(.+)\z",
         RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(250));
 
     private static bool Observation(string step) =>
@@ -76,7 +77,38 @@ internal sealed record DesktopRepair(
         string Slice(int from, int to) => string.Join(" -> ", steps.Skip(from).Take(to - from));
         string transition = $"Previous matched group [{Slice(start, action)}]. Inputs [{Slice(action, failed)}]. " +
             $"Failed observation group [{Slice(failed, step + 1)}].";
+        // Summarize only known contract values. Never pass arbitrary screen text to the model.
+        var typed = steps.Skip(action).Take(failed - action).Where(s => s.StartsWith("type:", StringComparison.Ordinal))
+            .Select(s => s[5..]).ToArray();
+        if (typed.Length > 0)
+            transition += ObservedInputs(latest.Groups[6].Value, id, step, latest.Groups[5].Value, typed);
         return new DesktopRepair(id, step, seen.Count, sameFrame, transition, reviewedSha, previous);
+    }
+
+    internal static string ObservedInputs(string directory, string scenario, int step, string expectedHash, string[] typed)
+    {
+        try
+        {
+            var root = Path.GetFullPath(Path.GetTempPath());
+            var name = Path.GetFileName(directory);
+            if (!Regex.IsMatch(name, @"\Afactory-gui-[A-Za-z0-9.]+\z") ||
+                !Regex.IsMatch(scenario, @"\AAC-[1-9][0-9]*\z") ||
+                !Path.IsPathFullyQualified(directory) ||
+                Path.GetRelativePath(root, directory) != name) return "";
+            var file = new FileInfo(WorkspacePaths.Resolve(root, Path.Combine(name, $"{scenario}-{step}.txt")));
+            if (!file.Exists || file.Length > 65536) return "";
+            var bytes = File.ReadAllBytes(file.FullName);
+            if (Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)).ToLowerInvariant() != expectedHash) return "";
+            string ocr = System.Text.Encoding.UTF8.GetString(bytes);
+            var observations = typed.Select((value, index) =>
+                $"input {index + 1} " + (ocr.Contains(value, StringComparison.OrdinalIgnoreCase) ? "seen" : "not recognized"));
+            return " OCR after this group (presence only, not correctness): " + string.Join(", ", observations) +
+                ". If early inputs are missing but later ones are visible, check initial focus and Tab order before changing save logic.";
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
+        {
+            return ""; // Optional diagnostic only. No change to review or approval.
+        }
     }
 
     public string Strategy => Occurrences == 1 ? "transition" : ((Occurrences - 2) % 4) switch
@@ -86,6 +118,12 @@ internal sealed record DesktopRepair(
         2 => "revision-differential",
         _ => "rendering-audit"
     };
+
+    internal string SessionPrefix => $"session-diagnose-{ReviewedSha}-{Scenario}-{Step}-";
+
+    internal bool AlreadyDiagnosed(IReadOnlyList<AgentSessionTrace> history) =>
+        history.Any(t => t.Outcome == "Completed" && t.FailureCategory is null && t.ToolNames.Count == 0 &&
+            t.SessionId.Value.StartsWith(SessionPrefix, StringComparison.Ordinal));
 
     internal string Brief => $"Native {Scenario} step {Step} failed on {Occurrences} distinct revision(s). " +
         $"Diagnostic approach = {Strategy}. {Transition} " +

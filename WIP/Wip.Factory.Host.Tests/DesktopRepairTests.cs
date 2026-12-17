@@ -1,4 +1,5 @@
 using Wip.Factory.Host.Factory;
+using Wip.Factory.Contracts.Telemetry;
 using Wip.Factory.Wip.Governance;
 using Wip.Factory.Wip.Fanout;
 using Wip.Factory.Wip.Isolation;
@@ -173,7 +174,14 @@ public sealed class DesktopRepairTests
             var editor = new FactoryWorkDispatch(new("session-editor"), new("work-1"), new("implementation"),
                 new("agent.implementation"), new(1), "edit", Tools: RealModelImplementationRunner.FocusedRustRepairTools())
                 { ReserveVerificationTurn = true };
-            var diagnostic = RealModelImplementationRunner.DiagnosticDispatch(editor, routing);
+            var diagnostic = RealModelImplementationRunner.DiagnosticDispatch(editor, repeat, routing);
+            var completed = new AgentSessionTrace(diagnostic.SessionId, editor.WorkItemId,
+                editor.AgentDefinitionId, editor.AgentProfileVersion, new("deepseek-chat"), 10, 5,
+                "Completed", null, [], "one analysis", DateTimeOffset.UtcNow);
+            Assert.True(repeat.AlreadyDiagnosed([completed]));
+            Assert.False(repeat.AlreadyDiagnosed([completed with { Outcome = "Failed" }]));
+            Assert.False((repeat with { Step = 21 }).AlreadyDiagnosed([completed]));
+            Assert.False((repeat with { ReviewedSha = new string('c', 40) }).AlreadyDiagnosed([completed]));
             Assert.NotEqual(editor.SessionId, diagnostic.SessionId);
             Assert.Equal(editor.WorkItemId, diagnostic.WorkItemId);
             Assert.Empty(diagnostic.Tools!);
@@ -185,5 +193,25 @@ public sealed class DesktopRepairTests
         {
             root.Delete(recursive: true);
         }
+    }
+
+    [Fact]
+    public void ObservedInputs_GivenShiftedFields_UsesOnlyBoundContractValuePresence()
+    {
+        var directory = Directory.CreateTempSubdirectory("factory-gui-");
+        try
+        {
+            var path = Path.Combine(directory.FullName, "AC-2-9.txt");
+            const string text = "title |garden project |2031-04-22 iso date|high private-screen-marker";
+            File.WriteAllText(path, text);
+            string Observe() => DesktopRepair.ObservedInputs(directory.FullName, "AC-2", 9,
+                ReviewEvidence.Digest(text)[7..], ["orchard", "garden", "2031-04-22", "high"]);
+            string summary = Observe();
+            Assert.Contains("input 1 not recognized, input 2 seen, input 3 seen, input 4 seen", summary);
+            Assert.DoesNotContain("private-screen-marker", summary);
+            File.AppendAllText(path, "orchard");
+            Assert.Empty(Observe());
+        }
+        finally { directory.Delete(recursive: true); }
     }
 }

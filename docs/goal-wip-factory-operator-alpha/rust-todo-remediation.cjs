@@ -74,6 +74,13 @@ function extraRecoveryClass(fault) {
     if (/(?:; factory\.tool\.(?:list-files|read-file|search-text)=(?:timeout|search-regex-timeout)(?:;|$)|\bfactory\.tool\.(?:list-files|read-file|search-text)\/(?:timeout|search-regex-timeout):[1-9])/.test(last.summary))
       return 'transient';
   }
+  // An isolated locked build can produce a parser diagnostic without an E-code.
+  // Require an exact host receipt and confined Rust coordinates, never raw compiler output.
+  if (fault.category==='validation-failed' && last.failureCategory==='validation-failed') {
+    const sites=last.summary.match(/^revision=[a-f0-9]{40}; Cargo locked build\/test failed; exit=101; isolated=True; wall=False; memory=False; codes=; sites=([^;]{1,2500}); failedTests=$/)?.[1]?.split(', ');
+    if(sites && sites.length<=12 && sites.every(site=>
+      /^(?:src|tests)\/(?:[\w-]+\/)*[\w-]+\.rs:[1-9][0-9]{0,8}:[1-9][0-9]{0,8} $/.test(site)))return 'compile';
+  }
   if (last.failureCategory === 'no-attributable-change' && fault.category === 'no-attributable-change') return 'checkpoint';
   return null;
 }

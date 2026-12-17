@@ -64,6 +64,23 @@ assert.equal(implementationClass(compiler,false),null);
 const test=structuredClone(compiler);
 test.observations[0].summary=test.observations[0].summary.replace('codes=E0425; sites=src/ui.rs:6:24 E0425; failedTests=','codes=; sites=; failedTests=create_task');
 assert.equal(implementationClass(test,true),'test');
+// 49959721798: rustc syntax errors have a source coordinate without an E-code.
+const syntax=structuredClone(compiler);
+syntax.observations[0].summary=syntax.observations[0].summary.replace(
+  'codes=E0425; sites=src/ui.rs:6:24 E0425','codes=; sites=src/main.rs:379:9 ');
+assert.equal(implementationClass(syntax,false),'compile');
+for(const [before,after] of [
+  ['src/main.rs','../main.rs'],['src/main.rs','src/../foreign.rs'],['src/main.rs','src/main.txt'],
+  [':379:9 ',':0:9 '],['exit=101','exit=1'],['wall=False','wall=True; unknown=True'],
+  ['isolated=True','isolated=False'],['memory=False','memory=True'],['failedTests=','failedTests=; refusal=unknown'],
+  ['src/main.rs:379:9 ',''],['revision=','untrusted=']]){
+  const invalid=structuredClone(syntax);
+  invalid.observations[0].summary=invalid.observations[0].summary.replace(before,after);
+  assert.equal(implementationClass(invalid,false),null,after);
+}
+const hazardous=structuredClone(syntax);
+hazardous.observations.unshift(...denied.observations);
+assert.equal(implementationClass(hazardous,false),null);
 const nextSha=structuredClone(compiler);
 nextSha.observations[0].summary=nextSha.observations[0].summary.replace('a'.repeat(40),'b'.repeat(40));
 assert.equal(implementationFingerprint(compiler),implementationFingerprint(nextSha));
