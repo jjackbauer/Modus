@@ -39,7 +39,10 @@ public sealed record ImplementationRequest(
     string RequirementText,
     IReadOnlyList<string> Expectations,
     string? ReworkContext = null,
-    int RecoveryOrdinal = 0);
+    int RecoveryOrdinal = 0)
+{
+    internal DesktopRepair? NativeRepair { get; init; }
+}
 
 /// <summary>The verified outcome of an implementation attempt. Only the factory sets these fields.</summary>
 public sealed record ImplementationOutcome(
@@ -373,7 +376,11 @@ public sealed class FactoryStageDispatchHandler : IStageDispatchHandler
                 ? JsonSerializer.Deserialize<string[]>(json) ?? []
                 : [],
             ReworkContext: trigger.Data.TryGetValue("reworkContext", out var rework) ? rework : null,
-            RecoveryOrdinal: RecoveryOrdinal(trigger.Data));
+            RecoveryOrdinal: RecoveryOrdinal(trigger.Data))
+        {
+            NativeRepair = trigger.Data.TryGetValue("desktopRepair", out var context)
+                ? JsonSerializer.Deserialize<DesktopRepair>(context) : null
+        };
 
         var outcome = await _implementations.RunAsync(request, cancellationToken).ConfigureAwait(false);
 
@@ -547,6 +554,13 @@ public sealed class FactoryStageDispatchHandler : IStageDispatchHandler
                 ["reworkContext"] = reworkContext,
                 ["evidenceDigest"] = ReviewEvidenceStore.AggregateDigest(executions)
             };
+
+            // Never count reason strings: a single rejection can contain the same detail twice.
+            // Carry the decision through retries of this command only, and replace it at review.
+            failed.Remove("desktopRepair");
+            if (contract.Desktop is not null && DesktopRepair.Identify(contract, reviewedSha,
+                    _reviewEvidence.ReadHistoryFor(workItem.WorkItemId.Value)) is { } diagnostic)
+                failed["desktopRepair"] = JsonSerializer.Serialize(diagnostic);
 
             if (reworkCount < ReworkBudget)
             {
@@ -956,6 +970,7 @@ public sealed class FactoryStageDispatchHandler : IStageDispatchHandler
                 : 0;
 
         data["reworkCount"] = (used + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        data.Remove("desktopRepair");
         data["reworkContext"] = reason;
 
         return used < ReworkBudget

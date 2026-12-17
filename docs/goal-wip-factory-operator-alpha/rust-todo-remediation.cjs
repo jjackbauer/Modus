@@ -3,6 +3,7 @@
 const LIMITS = Object.freeze({compile:10, test:10, patch:10, checkpoint:5, transient:5, review:10});
 const TOTAL_LIMIT = 30;
 const STALL_LIMIT = 5;
+const NATIVE_DIAGNOSTICS = ['transition','input-routing','state-invariants','revision-differential','rendering-audit'];
 const patchCategory=category=>['patch-context-not-found','patch-unsupported-form','patch-target-missing'].includes(category);
 const safeToolError=(tool,category)=>tool==='factory.tool.apply-patch'&&patchCategory(category) ||
   ['factory.tool.list-files','factory.tool.search-text','factory.tool.read-file'].includes(tool)&&category==='timeout' ||
@@ -110,11 +111,14 @@ function implementationFingerprint(fault) {
 
 function reviewFingerprint(review) {
   const coverage=review.evidence.find(e=>e.kind===2)?.detail || '';
-  const match=coverage.match(/;scenario=(AC-\d+);step=(\d+);/);
+  const match=coverage.match(/^scenarios=desktop=fail;platform=Win32NT;failures=desktop:desktop-driver-failed:cause=desktop-observation-mismatch;scenario=(AC-[1-9]\d*);step=(0|[1-9]\d*);/);
   return match ? match[1]+':'+match[2] : null;
 }
 
 class RemediationController {
+  // The UI creates one controller per approved contract on the Windows runner.
+  // Only a verified native observation consumes an attempt for its frozen step.
+  nativeAttempts=new Map();
   constructor() { this.counts={}; this.total=0; this.lastFingerprint=null; this.streak=0; }
   next(kind, fingerprint=null) {
     if (!Object.hasOwn(LIMITS,kind)) return {allowed:false,reason:'unclassified'};
@@ -122,12 +126,15 @@ class RemediationController {
     const used=this.counts[kind] || 0;
     if (used>=LIMITS[kind]) return {allowed:false,reason:kind+'-budget-exhausted'};
     const key=fingerprint===null?null:kind+':'+fingerprint;
-    const streak=key!==null && key===this.lastFingerprint ? this.streak+1 : key===null?0:1;
+    const native=kind==='review' && fingerprint!==null;
+    const streak=native ? (this.nativeAttempts.get(fingerprint) || 0)+1
+      : key!==null && key===this.lastFingerprint ? this.streak+1 : key===null?0:1;
     if (streak>STALL_LIMIT) return {allowed:false,reason:'repeated-diagnostic-no-observed-progress',kind,streak};
+    if(native)this.nativeAttempts.set(fingerprint,streak);
     this.lastFingerprint=key; this.streak=streak; this.counts[kind]=used+1; this.total++;
     return {allowed:true,kind,attempt:this.counts[kind],total:this.total,streak,
-      // Fresh bounded host session for every attempt; the host rotates tactics by the durable ordinal.
-      strategy:['targeted','root-cause','vertical-slice-reset'][(this.total-1)%3],
+      // Match the host's per-observation diagnostic, independent of implementation retries.
+      strategy:native ? NATIVE_DIAGNOSTICS[streak-1] : ['targeted','root-cause','vertical-slice-reset'][(this.total-1)%3],
       backoffMs:kind==='transient'?Math.min(30000,2000*2**used):0};
   }
 }

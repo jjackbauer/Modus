@@ -98,6 +98,8 @@ public static class FactoryOperatorUi
             if (review.Type != OperatorEvents.ReviewAccepted)
                 return Results.Json(new { rejected = true, reason = review.Data.GetValueOrDefault("rejectReason"),
                     headSha = review.Data.GetValueOrDefault("headSha"), evidenceDigest = review.Data.GetValueOrDefault("evidenceDigest"),
+                    desktopRepair = review.Data.TryGetValue("desktopRepair", out var diagnostic)
+                        ? System.Text.Json.JsonSerializer.Deserialize<DesktopRepair>(diagnostic) : null,
                     evidence });
             return Results.Json(new { review = review.Data, evidence });
         });

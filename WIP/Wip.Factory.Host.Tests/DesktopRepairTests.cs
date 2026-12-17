@@ -1,0 +1,189 @@
+using Wip.Factory.Host.Factory;
+using Wip.Factory.Wip.Governance;
+using Wip.Factory.Wip.Fanout;
+using Wip.Factory.Wip.Isolation;
+using Xunit;
+
+namespace Wip.Factory.Host.Tests;
+
+public sealed class DesktopRepairTests
+{
+    // The observation boundaries mirror the failing keyboard transition in run 49872246398.
+    private static readonly AcceptanceContract Contract = new(1, SupportedAppClass.RustDesktop, [])
+    {
+        Desktop =
+        [
+            new("AC-1", ["see:Tasks"]),
+            new("AC-2", [
+                "key:ctrl+n", "type:orchard", "key:tab", "type:garden", "key:tab", "type:2031-04-22",
+                "key:tab", "type:high", "key:enter", "see:orchard",
+                "key:ctrl+e", "key:ctrl+a", "type:harvest", "key:enter", "absent:orchard", "see:harvest",
+                "key:space", "key:ctrl+3", "see:harvest", "key:ctrl+2", "absent:harvest", "see:Tasks"
+            ])
+        ]
+    };
+
+    private static ReviewCheckExecution Mismatch(char revision, int step = 18, char? frame = null,
+        string platform = "Win32NT", string scenario = "AC-2", AcceptanceContract? contract = null)
+    {
+        var subject = (contract ?? Contract).Digest;
+        var binary = ReviewEvidence.Digest("binary-" + revision);
+        var screenshot = ReviewEvidence.Digest("frame-" + (frame ?? revision));
+        var ocr = ReviewEvidence.Digest("ocr-" + (frame ?? revision));
+        var detail = $"scenarios=desktop=fail;platform={platform};failures=desktop:desktop-driver-failed:"
+            + $"cause=desktop-observation-mismatch;scenario={scenario};step={step};"
+            + $@"binary={binary};frame={screenshot};ocr={ocr};evidence=C:\Temp\factory-gui-{revision}";
+        return ReviewEvidence.Failed(ReviewCheckKind.RequirementCoverage, "contract.desktop-gui",
+            "desktop-contract-runner", new string(revision, 40), ReviewPolicy.CoveragePolicy, detail,
+            artifactDigest: ReviewEvidence.Digest(subject + "|" + detail + "|"), subjectDigest: subject);
+    }
+
+    [Fact]
+    public void Identify_GivenSevenRejectedRevisions_ChangesDiagnosticsDespiteDifferentBinariesAndScreens()
+    {
+        ReviewCheckExecution[] history =
+        [
+            Mismatch('1'), Mismatch('2'), Mismatch('3'), Mismatch('4', frame: '3'),
+            Mismatch('5'), Mismatch('6', frame: '5'), Mismatch('7', frame: '5')
+        ];
+        string[] strategies = ["transition", "input-routing", "state-invariants", "revision-differential", "rendering-audit"];
+        string? previous = null;
+        for (var i = 0; i < history.Length; ++i)
+        {
+            var repair = Assert.IsType<DesktopRepair>(
+                DesktopRepair.Identify(Contract, history[i].ReviewedSha, history[..(i + 1)]));
+            Assert.Equal(i + 1, repair.Occurrences);
+            Assert.Equal(i is 3 or 5 or 6, repair.SameFrame);
+            if (i < strategies.Length) Assert.Equal(strategies[i], repair.Strategy);
+            Assert.NotEqual(previous, repair.Strategy);
+            previous = repair.Strategy;
+        }
+    }
+
+    [Fact]
+    public void Identify_GivenBatchedScreenChecks_PreservesPreviousObservationActionsAndFailedGroup()
+    {
+        var first = Mismatch('a');
+        var repair = Assert.IsType<DesktopRepair>(DesktopRepair.Identify(Contract, first.ReviewedSha, [first]));
+        Assert.Matches(@"(?s)absent:orchard.*see:harvest.*key:space.*key:ctrl\+3.*see:harvest", repair.Transition);
+
+        var next = Mismatch('b', step: 21);
+        var progress = Assert.IsType<DesktopRepair>(DesktopRepair.Identify(Contract, next.ReviewedSha, [first, next]));
+        Assert.Equal(1, progress.Occurrences);
+        Assert.Matches(@"(?s)see:harvest.*key:ctrl\+2.*absent:harvest.*see:Tasks", progress.Transition);
+    }
+
+    [Fact]
+    public void Identify_GivenInterleavedFailures_CountsOnlyDistinctRevisionsOfTheSameBehavior()
+    {
+        var first = Mismatch('a');
+        var current = Mismatch('b');
+        var changed = Contract with { Desktop = [new("AC-1", ["see:Changed"]), Contract.Desktop![1]] };
+        var otherCheck = ReviewEvidence.Failed(ReviewCheckKind.Validation, "validation.build+regressions",
+            "cargo-release-locked+existing-regression-suite", new string('c', 40), ReviewPolicy.ValidationPolicy, "build=failed");
+        ReviewCheckExecution[] history =
+        [
+            first, Mismatch('a', frame: 'd'), otherCheck, Mismatch('d', step: 15), Mismatch('e', platform: "Unix"),
+            Mismatch('f', contract: changed), Mismatch('1', scenario: "AC-1", step: 0), current, current
+        ];
+        var repair = Assert.IsType<DesktopRepair>(DesktopRepair.Identify(Contract, current.ReviewedSha, history));
+        Assert.Equal(2, repair.Occurrences);
+        Assert.Equal("input-routing", repair.Strategy);
+        Assert.Null(DesktopRepair.Identify(Contract, first.ReviewedSha, history));
+    }
+
+    [Theory]
+    [InlineData(14)] // first check in a group, no independent capture
+    [InlineData(16)] // input rather than an observation
+    [InlineData(22)] // beyond the frozen plan
+    public void Identify_GivenInvalidStepWithMatchingDigest_RejectsIt(int step)
+    {
+        var row = Mismatch('a', step);
+        Assert.Null(DesktopRepair.Identify(Contract, row.ReviewedSha, [row]));
+    }
+
+    [Fact]
+    public void Identify_GivenInvalidCurrentCoverage_DoesNotReuseAnOlderRejection()
+    {
+        var first = Mismatch('a');
+        var latest = Mismatch('b');
+        ReviewCheckExecution[] invalid =
+        [
+            latest with { ArtifactDigest = ReviewEvidence.Digest("unrelated") },
+            latest with { SubjectDigest = ReviewEvidence.Digest("other contract") },
+            latest with { Detail = Mismatch('c', step: 15).Detail },
+            latest with { Outcome = ReviewCheckExecution.PassedOutcome },
+            latest with { ExecutedBy = "another-driver" },
+            Mismatch('b', scenario: "AC-9")
+        ];
+        foreach (var row in invalid)
+            Assert.Null(DesktopRepair.Identify(Contract, row.ReviewedSha, [first, latest, row]));
+    }
+
+    [Fact]
+    public void ReadHistoryFor_GivenReopenedJournal_IsolatesWorkItemsAndKeepsLatestReviewSemantics()
+    {
+        var directory = Directory.CreateTempSubdirectory("factory-desktop-repair-");
+        try
+        {
+            var path = Path.Combine(directory.FullName, "review-evidence.log");
+            var store = new ReviewEvidenceStore(path);
+            var first = Mismatch('a');
+            var last = Mismatch('b');
+            store.Append("work-A", [first]);
+            store.Append("work-B", [Mismatch('c')]);
+            store.Append("work-A", [last]);
+
+            var reopened = new ReviewEvidenceStore(path);
+            var history = reopened.ReadHistoryFor("work-A");
+            Assert.Equal(new[] { first.ReviewedSha, last.ReviewedSha }, history.Select(row => row.ReviewedSha));
+            Assert.Equal(last.ReviewedSha, Assert.Single(reopened.ReadFor("work-A")).ReviewedSha);
+            var repair = Assert.IsType<DesktopRepair>(DesktopRepair.Identify(Contract, last.ReviewedSha, history));
+            Assert.Equal(2, repair.Occurrences);
+            Assert.Single(reopened.ReadHistoryFor("work-B"));
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task InspectAsync_GivenRepeatedFailures_ChangesEvidenceBeforeAnIsolatedToolFreeDiagnosis()
+    {
+        var root = Directory.CreateTempSubdirectory("factory-desktop-inspect-");
+        try
+        {
+            var source = Path.Combine(root.FullName, "ui.rs");
+            const string code = "fn keyboard_focus() {}\nfn selected_row() {}\nfn redraw_screen() {}\n";
+            await File.WriteAllTextAsync(source, code);
+            var redactor = new SecretRedactor(["private-value"]);
+            var item = Mismatch('b');
+            var repeat = Assert.IsType<DesktopRepair>(DesktopRepair.Identify(Contract, item.ReviewedSha, [Mismatch('a'), item]));
+            var routing = await repeat.InspectAsync(root.FullName, "private-value", redactor, default);
+            var state = await (repeat with { Occurrences = 3 }).InspectAsync(root.FullName, "", redactor, default);
+            Assert.Contains("keyboard_focus", routing);
+            Assert.DoesNotContain("selected_row", routing);
+            Assert.Contains("selected_row", state);
+            Assert.DoesNotContain("keyboard_focus", state);
+            Assert.DoesNotContain("private-value", routing);
+            Assert.Contains(SecretRedactor.RedactedMarker, routing);
+            Assert.Equal(code, await File.ReadAllTextAsync(source));
+
+            var editor = new FactoryWorkDispatch(new("session-editor"), new("work-1"), new("implementation"),
+                new("agent.implementation"), new(1), "edit", Tools: RealModelImplementationRunner.FocusedRustRepairTools())
+                { ReserveVerificationTurn = true };
+            var diagnostic = RealModelImplementationRunner.DiagnosticDispatch(editor, routing);
+            Assert.NotEqual(editor.SessionId, diagnostic.SessionId);
+            Assert.Equal(editor.WorkItemId, diagnostic.WorkItemId);
+            Assert.Empty(diagnostic.Tools!);
+            Assert.False(diagnostic.ReserveVerificationTurn);
+            Assert.Contains(routing, diagnostic.Task);
+            Assert.Contains(editor.Tools!, tool => tool.IsEdit);
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+}

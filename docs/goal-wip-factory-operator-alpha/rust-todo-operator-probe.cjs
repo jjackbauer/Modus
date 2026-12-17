@@ -304,7 +304,7 @@ function verifyDispatch(manifest) {
       console.log('Remediation decision',JSON.stringify(decision),reference);
     };
     let output,visible;
-    const seenFailures=new Set();
+    const seenFailures=new Set(), nativeRevisions=new Set();
     let reviewedRepairDigest=null;
     let previousRetryRemaining=null;
     for(let attempt=0;;attempt++){
@@ -352,9 +352,21 @@ function verifyDispatch(manifest) {
         if(permitted && Date.now()<deadline){
           assert.ok(!seenFailures.has(rejected.evidenceDigest));
           seenFailures.add(rejected.evidenceDigest);
-          const decision=remediation.next('review',reviewFingerprint(rejected));
+          const fingerprint=reviewFingerprint(rejected);
+          if(visualMismatch){
+            assert.ok(fingerprint,'Unclassified desktop mismatch');
+            const key=fingerprint+'@'+rejected.headSha;
+            assert.ok(!nativeRevisions.has(key),'Refusing replay of a previously rejected revision');
+            nativeRevisions.add(key);
+          }
+          const decision=remediation.next('review',fingerprint);
           recordDecision(decision,rejected.evidenceDigest);
           if(!decision.allowed)throw new Error('Review repair stopped: '+decision.reason);
+          if(visualMismatch){
+            assert.equal(rejected.desktopRepair?.occurrences,decision.streak,'Factory lost the native failure history');
+            assert.equal(rejected.desktopRepair.strategy,decision.strategy,'Unexpected factory diagnostic');
+            console.log('Verified factory diagnostic',decision.strategy,rejected.desktopRepair.sameFrame);
+          }
           reviewedRepairDigest=rejected.evidenceDigest;
           console.log('UI resuming reviewed Cargo repair',rejected.headSha,rejected.evidenceDigest);
           stage='rust-implementation';

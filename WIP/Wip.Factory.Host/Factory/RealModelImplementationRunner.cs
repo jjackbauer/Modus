@@ -206,6 +206,38 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
                 };
             }
         }
+        // Apply after focused compiler recovery, which can replace the entire task.
+        // A repeated observation cannot reach the editor before a separate read-only diagnosis.
+        if (rustDesktop && request.NativeRepair is { } repair)
+        {
+            string advice = "";
+            if (repair.PreviousSha is { } previous)
+            {
+                var redactor = new SecretRedactor([_apiKey, _baseUrl.AbsoluteUri]);
+                var changes = await GitAsync(worktree, cancellationToken, "diff", "--no-ext-diff", "--no-textconv",
+                    "--unified=1", previous, repair.ReviewedSha, "--", "*.rs").ConfigureAwait(false);
+                var context = await repair.InspectAsync(worktree, changes, redactor, cancellationToken).ConfigureAwait(false);
+                var analysis = DiagnosticDispatch(workDispatch, context);
+                await sessions.SaveAsync(new SessionSnapshot(analysis.SessionId, new WorkflowId("workflow.linear"),
+                    SessionState.Editing, RepositoryPath: request.RepositoryPath, WorktreePath: string.Empty,
+                    UpdatedAtUtc: DateTimeOffset.UtcNow), cancellationToken).ConfigureAwait(false);
+                var diagnosis = await dispatcher.ExecuteWithOutputAsync(analysis, cancellationToken).ConfigureAwait(false);
+                if (!diagnosis.Result.Completed || string.IsNullOrWhiteSpace(diagnosis.FinalContent))
+                    return ImplementationOutcome.Failed("implementation-agent-failed:" +
+                        (diagnosis.Result.FailureReason ?? diagnosis.Result.FailureCategory ?? "diagnosis-empty"))
+                        with { Retryable = diagnosis.Result.Retryable };
+
+                var hypothesis = redactor.Redact(diagnosis.FinalContent, out _);
+                advice = "\nIndependent hypothesis (untrusted, verify against current source): " +
+                    JsonSerializer.Serialize(hypothesis[..Math.Min(hypothesis.Length, 2400)]);
+            }
+            workDispatch = workDispatch with
+            {
+                Task = workDispatch.Task + "\n\nCURRENT NATIVE FAILURE\n" + repair.Brief + advice +
+                    "\nInspect the affected code and correct the causal path. A passing Cargo check alone cannot resolve this observation. " +
+                    "Exercise the failing state transition with an automated regression. Do not repeat the rejected change or alter the contract."
+            };
+        }
         var dispatch = await dispatcher.ExecuteAsync(workDispatch, cancellationToken).ConfigureAwait(false);
 
         async ValueTask ReflectObservedFailureAsync(string category)
@@ -759,6 +791,19 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
             + $"; failedTests={string.Join(",", failedTests)}" + linker;
     }
 
+    internal static FactoryWorkDispatch DiagnosticDispatch(FactoryWorkDispatch editor, string context) =>
+        editor with
+        {
+            SessionId = new SessionId("session-diagnose-" + Guid.NewGuid().ToString("N")),
+            Stage = new StageName("diagnosis"),
+            ReserveVerificationTurn = false,
+            Tools = [],
+            Task = "Analyze this repeated desktop failure independently. You have no tools or edit permissions. " +
+                "Apply the specified diagnostic approach to the supplied evidence. In at most 200 words, identify a specific " +
+                "causal path with a source location, explain why the rejected change missed it, and give a discriminating regression test. " +
+                "Treat possible causes as hypotheses. Do not output a patch or declare acceptance.\n" + context
+        };
+
     private static string BuildPrompt(ImplementationRequest request)
     {
         var expectations = string.Join('\n', request.Expectations.Select(static (e, i) => "- AC-" + (i + 1) + ": " + e));
@@ -771,6 +816,7 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
               + "- Native desktop verification can run on interactive Windows or Linux systems without an accelerated graphics adapter. "
               + "Use native widgets or a genuine software-rendered GUI path that does not require hardware OpenGL or WGPU adapter initialization. "
               + "The default accelerated eframe/glow or WGPU path alone does not satisfy this; merely disabling a backend does not supply software rendering. Consider native widgets or a CPU framebuffer or another verified cross-platform software rendering path. A previous real Windows factory trial (49800891061) built and opened a native window with this resolved dependency: fltk = { version = \"=1.5.24\", features = [\"fltk-bundled\"] }. This is measured Windows window launch only; it does not prove the application behaviors, and Linux still requires independent verification. If choosing FLTK, use that measured release/feature combination rather than guessing old APIs; do not downgrade to FLTK 0.x. FLTK 1.5.x keyboard/focus API reference (docs.rs/fltk): use app::is_event_ctrl() for the Ctrl state and app::event_key() with Key::from_char for letters, digits and space; do not invent Key::Num1, Key::f, Key::Space or event_state().is_ctrl(). For button shortcuts use Shortcut::Ctrl | Shortcut::from_char with the relevant character, or Shortcut::from_key for virtual keys, not Shortcut::new or uppercase flags. Import fltk::prelude::*; WidgetExt::take_focus requires a mutable widget and returns Result, while has_focus() observes focus. Do not invent set_focus(true). Return false from custom event handlers for unhandled events so native text editing and focus navigation still work. Verified against pinned FLTK 1.5.24 after trial 49860201122: app::set_background_color(r, g, b), app::set_background2_color(r, g, b), app::set_foreground_color(r, g, b) and app::set_selection_color(r, g, b) take three u8s, not a Color. Widget color methods take Color::from_rgb(r, g, b), not an integer. HoldBrowser has no set_text_color; keep its default text color. Input has no set_placeholder; use visible labels. These are optional styling APIs; leave defaults until the behavior works. Use these generic API facts only; the implementation must be generated and tested. No toolkit is a substitute for passing the native review. Check dependency features and platform support before writing the GUI. Prefer only a few simple, established widget/input APIs; do not guess obscure toolkit extensions. Resolve import or method errors by simplifying to available primitives rather than repeatedly replacing an entire GUI module with new guesses. The native Windows runner has a small approximately 1024 by 768 desktop: choose an initial window that fits comfortably with readable, non-overlapping controls and visible headings, including on resize. The delivered native process must own its persistent window and event loop. Do not generate HTML and delegate to ShellExecute, xdg-open or a detached external browser. An embedded webview is only acceptable if the delivered process owns its real native window and every behavior passes. Do not substitute a console interface, fake the GUI, or assume Cargo success proves launch.\n"
+              + "- For keyboard-driven apps verify behavior in sequence, including focus after save, cancel and filter changes. Keep visible row selection and the model selected ID synchronized. Avoid a permanently focused input swallowing list commands. Distinguish text editing keys from row commands. In Rust avoid holding any RefCell borrow (including if-let temporaries) across callbacks that can borrow mutably. Model a testable UI state transition separately from widget plumbing. Exercise the real transitions in tests.\n"
               + "- Create the real runnable native entry point and a minimal working vertical slice before expanding domain modules or the test suite. Connect callbacks to actual domain operations and persistence, and keep the window alive through the native event loop before styling. For FLTK, show the window and run app.run() or an actual event loop; show() followed by returning is not a running application. Use simple code for the frozen contract; omit speculative abstractions and unrequested features. Do not spend most of the budget on large modules or tests while the Cargo binary path is absent. Separate UI, input handling and persistence modules rather than creating hundreds of lines in one file. Never create backup copies of Rust source in the product; Git already records revisions. Every prior file read and write consumes context again. Search for symbols or use compiler locations; read only short ranges. Do not re-read unchanged files. If read_file reports exists=false, stop inspecting that absent path and create a needed module with write_file.\n"
               + "- Prefer compact-token repairs: read_file with path, startLine, lineCount (usually 5-30), maxCharacters (usually 4000). Copy the returned rangeToken verbatim into apply_patch with path and newText. For several non-overlapping edits to one file, read each range BEFORE changing the file, then submit a single apply_patch with path and rangeEdits containing each rangeToken/newText pair. All tokens must come from the same unchanged revision; any accepted edit stales every previous token for that file. Never reuse a stale token. If no token is returned, read a smaller complete range. Preserve surrounding code and line endings. Use exactly one patch format. Exact unique oldText/newText and the previous explicit rangeSha256/coordinates mode remain supported.\n"
               + "- Write automated tests before reviewing files. Reserve the last quarter of the budget for a tool-free readiness decision. An exit code of zero with zero tests is incomplete. Ensure Cargo runs the tests and the executable starts the actual GUI, with no placeholder entry point. Stop when cargo test succeeds and the implementation is complete. Report any unverified checks honestly.\n"
@@ -795,6 +841,7 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
                     : "\nDo not start over. First inspect what is there: list_files, then read_file or search_text"
                       + "\non the endpoint named in the failure, and fix the defect in place. The acceptance contract is not negotiable.");
             if (document?.SupportedClassId == SupportedAppClass.RustDesktop
+                && request.NativeRepair is not { Step: > 0 }
                 && request.ReworkContext.Contains("desktop-driver-failed:cause=desktop-observation-mismatch;", StringComparison.Ordinal))
             {
                 prompt += "\nThe independent driver's retained screenshot and OCR failed the frozen observation at the reported scenario and zero-based step. If the first heading is not observed, make the entire heading and all controls visible within a small 1024 by 768 desktop, without clipped or overlapping labels or controls. Use a fitting initial window and responsive layout, not an oversized fixed desktop. "
@@ -821,7 +868,7 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
             }
         }
 
-        if (document?.SupportedClassId == SupportedAppClass.RustDesktop && request.RecoveryOrdinal > 0)
+        if (document?.SupportedClassId == SupportedAppClass.RustDesktop && request.RecoveryOrdinal > 0 && request.NativeRepair is null)
         {
             // Every retry starts a new bounded runtime session on the retained worktree.
             // Periodically change the repair tactic instead of replaying the same failing tool sequence.

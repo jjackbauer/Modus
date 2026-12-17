@@ -82,5 +82,46 @@ assert.equal(stall.next('compile','changed').allowed,true);
 const transient=new RemediationController();
 for(let i=0;i<LIMITS.transient;i++)assert.equal(transient.next('transient').backoffMs,Math.min(30000,2000*2**i));
 assert.equal(transient.next('transient').allowed,false);
-assert.equal(reviewFingerprint({evidence:[{kind:2,detail:'cause=mismatch;scenario=AC-3;step=7;binary=sha256:abc'}]}),'AC-3:7');
+const observation=(scenario,step,binary,frame)=>reviewFingerprint({evidence:[{
+  kind:2,outcome:'failed',detail:'scenarios=desktop=fail;platform=Win32NT;failures=desktop:desktop-driver-failed:'+
+    'cause=desktop-observation-mismatch;scenario='+scenario+';step='+step+';binary=sha256:'+binary+';frame=sha256:'+frame
+}]});
+assert.equal(observation('AC-3',7,'abc','def'),'AC-3:7');
+assert.equal(reviewFingerprint({evidence:[{kind:2,detail:'non-visual failure;scenario=AC-3;step=7;'}]}),null);
+
+// Run 49872246398. Replay the seven rejected binaries in order with the actual
+// interleaved implementation failures. Hash prefixes identify the captures.
+const replay=new RemediationController();
+const reviews=[];
+for(const event of [
+  'compile','patch','patch','patch','checkpoint','patch','patch','patch','patch',
+  ['e89a176','7fd8bc7'],['52df439','cdb5d41'],'checkpoint',
+  ['1c50022','f6b13c7'],['9385900','f6b13c7'],'patch','checkpoint','checkpoint','patch',
+  ['360c760','2218aec'],['c8aee32','2218aec'],['55e0aa8','2218aec']
+]){
+  if(typeof event==='string')assert.equal(replay.next(event).allowed,true);
+  else reviews.push(replay.next('review',observation('AC-2',18,...event)));
+}
+assert.deepEqual(reviews.map(d=>d.allowed),[true,true,true,true,true,false,false]);
+assert.deepEqual(reviews.slice(0,5).map(d=>d.streak),[1,2,3,4,5]);
+assert.deepEqual(reviews.slice(0,5).map(d=>d.strategy),
+  ['transition','input-routing','state-invariants','revision-differential','rendering-audit']);
+for(const decision of reviews.slice(5))assert.equal(decision.reason,'repeated-diagnostic-no-observed-progress');
+assert.equal(replay.total,19,'refusals must not allocate another repair');
+assert.equal(replay.counts.review,5);
+
+// New progress earns its own diagnostic sequence. Returning to an old step
+// after other steps, non-visual rejections or compile retries must resume it.
+const progress=new RemediationController();
+assert.equal(progress.next('review','AC-2:18').strategy,'transition');
+assert.equal(progress.next('review','AC-2:21').strategy,'transition');
+assert.equal(progress.next('review','AC-3:18').strategy,'transition');
+assert.equal(progress.next('compile','site-1').allowed,true);
+assert.equal(progress.next('review',reviewFingerprint({evidence:[{kind:2,detail:'validation-failed-before-coverage'}]})).streak,0);
+assert.equal(progress.next('review','AC-2:18').strategy,'input-routing');
+assert.equal(progress.next('review','AC-2:21').streak,2);
+assert.equal(new RemediationController().next('review','AC-2:18').streak,1);
+for(let i=progress.counts.review;i<LIMITS.review;i++)
+  assert.equal(progress.next('review','AC-4:'+i).allowed,true);
+assert.equal(progress.next('review','AC-5:0').reason,'review-budget-exhausted');
 console.log('Classified independent recovery budgets, fresh-session admission, fail-closed history, progress and backoff checks pass.');
