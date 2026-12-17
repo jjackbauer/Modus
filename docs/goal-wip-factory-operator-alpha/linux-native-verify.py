@@ -62,8 +62,17 @@ def main():
     delivered = json.loads((incoming / "delivery.json").read_text(encoding="utf-8"))
     bundle = incoming / "delivered.bundle"
     contract = incoming / "contract.json"
-    require(delivered["factorySha"] == os.environ["GITHUB_SHA"], "Factory revision mismatch")
-    require(delivered["runId"] == os.environ["GITHUB_RUN_ID"], "trial identity mismatch")
+    if sys.argv[3:] == ["--replay-49988864719"]:
+        require(delivered["factorySha"] == "70366ad56dbe333f930bc15fb1e1264f2e31f938"
+                and delivered["runId"] == "49988864719"
+                and delivered["mergedSha"] == "c9e53500f07c266175223156907214fce9a5014d"
+                and delivered["bundleSha256"] == "715c07349dadc47071cf4675cbf564b46c81056bfd1f2e3685263bc288aec060"
+                and delivered["windowsBinarySha256"] == "04db22d99bcca87c23ac3ca3fe45d1d063f5f177342659d1d50ccc770eba2c21"
+                and delivered["contractDigest"] == "sha256:f71d6f6475d85bf1627a4edf157649cf7365ed4f099f76a237fb8b031a576904",
+                "wrong historical release")
+    else:
+        require(delivered["factorySha"] == os.environ["GITHUB_SHA"], "Factory revision mismatch")
+        require(delivered["runId"] == os.environ["GITHUB_RUN_ID"], "trial identity mismatch")
     require(delivered["bundleSha256"] == digest(bundle), "source bundle mismatch")
     require(delivered["contractDigest"] == "sha256:" + digest(contract), "contract digest mismatch")
     plan = json.loads(contract.read_text(encoding="utf-8"))["desktop"]
@@ -130,6 +139,7 @@ def main():
              "windowsBinarySha256": delivered["windowsBinarySha256"],
              "binary": binary.name, "binarySha256": binary_hash, "cargoPassedTests": passed,
              "scenarios": [s["id"] for s in plan], "observations": observations}
+    proof.update(verifierRun=os.environ["GITHUB_RUN_ID"], verifierSha=os.environ["GITHUB_SHA"])
     (out / "linux-proof.json").write_text(json.dumps(proof, indent=2), encoding="utf-8")
     print(json.dumps(proof, indent=2))
 

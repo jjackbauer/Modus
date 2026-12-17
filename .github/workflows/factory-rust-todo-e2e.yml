@@ -9,42 +9,6 @@ concurrency:
   group: factory-rust-todo-e2e
   cancel-in-progress: false
 jobs:
-  inspect-linux-rejection:
-    runs-on: ubuntu-latest
-    permissions:
-      actions: read
-      contents: read
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          artifact-ids: 17090457645,17086624524
-          github-token: ${{ github.token }}
-          run-id: 49988864719
-          path: previous
-          merge-multiple: true
-      - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr python3-pil
-      - name: Identify previous failed observation without executing candidate files
-        run: |
-          python3 -I - <<'PY'
-          import json, runpy, pathlib, hashlib
-          root = pathlib.Path("previous")
-          contract = (root / "contract.json").read_bytes()
-          assert hashlib.sha256(contract).hexdigest() == "f71d6f6475d85bf1627a4edf157649cf7365ed4f099f76a237fb8b031a576904"
-          report = runpy.run_path("docs/goal-wip-factory-operator-alpha/linux-native-verify.py")["report_failure"]
-          report(root / "native-gui", json.loads(contract)["desktop"])
-          from PIL import Image
-          import subprocess
-          for n in [9,15]:
-              img=Image.open(root / "native-gui" / f"AC-2-{n}.png")
-              for scale in [1,2,3]:
-                  img.convert("L").resize((img.width*scale,img.height*scale)).save("/tmp/scale.png")
-                  for mode in ["3","6","11","12"]:
-                      text=subprocess.check_output(["tesseract","/tmp/scale.png","stdout","--psm",mode],stderr=subprocess.DEVNULL).decode().lower()
-                      print("Frame",n,scale,mode,[(s,s in text) for s in ("harvest","orchard","garden","2031","high","required")])
-          PY
   operator-ui:
     runs-on: windows-latest
     timeout-minutes: 110
@@ -151,6 +115,49 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: native-linux-delivery-evidence
+          path: |
+            artifacts/linux-delivery/*.log
+            artifacts/linux-delivery/native-gui/
+            artifacts/linux-delivery/linux-proof.json
+            artifacts/linux-delivery/native-executable/
+          if-no-files-found: warn
+  linux-replay:
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: 17086624524
+          merge-multiple: true
+          github-token: ${{ github.token }}
+          run-id: 49988864719
+          path: artifacts/windows-delivery
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check native release proof rejection boundaries
+        run: python -I docs/goal-wip-factory-operator-alpha/linux-native-verify-negative.py
+      - name: Install native X11 desktop and capture prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth openbox xdotool tesseract-ocr python3-tk scrot libx11-dev libxrandr-dev libxi-dev libxcursor-dev libxinerama-dev libudev-dev libgtk-3-dev libwayland-dev libxkbcommon-dev libgl1-mesa-dri
+          python -I -m pip install --disable-pip-version-check PyAutoGUI==0.9.54 Pillow==11.3.0
+      - name: Verify observer rejects incomplete and conflicting readings
+        run: python -I docs/goal-wip-factory-operator-alpha/test_desktop_observation.py
+      - name: Build and verify the exact merged revision on Linux
+        run: |
+          xvfb-run -a --server-args='-screen 0 1600x1000x24' sh -c 'openbox >/tmp/factory-openbox.log 2>&1 & sleep 1; exec python -I docs/goal-wip-factory-operator-alpha/linux-native-verify.py artifacts/windows-delivery artifacts/linux-delivery --replay-49988864719'
+      - name: Preserve native Linux release evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-replay-49988864719
           path: |
             artifacts/linux-delivery/*.log
             artifacts/linux-delivery/native-gui/

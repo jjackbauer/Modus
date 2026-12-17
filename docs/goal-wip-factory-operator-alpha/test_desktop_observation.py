@@ -26,7 +26,7 @@ class ObservationTests(unittest.TestCase):
         bounds = (0, 0, 80, 60)
         with patch.dict(self.observe.__globals__, focused=lambda app: bounds, window=lambda pid: bounds), \
                 patch.object(ImageGrab, "grab", return_value=self.frame), patch("time.sleep"), \
-                patch("subprocess.check_output", side_effect=lambda *a, **kw: readings[int("input" in kw)]):
+                patch("subprocess.check_output", side_effect=lambda cmd, **kw: readings[2 if len(readings) == 3 and cmd[-1] == "6" else int("input" in kw)]):
             return self.observe(Mock(), self.checks, self.prefix)
 
     def test_scaled_read_preserves_original_frame(self):
@@ -35,6 +35,11 @@ class ObservationTests(unittest.TestCase):
         self.assertEqual(self.prefix.with_suffix(".txt").read_text(), "ledger office 2032-05-23 low")
         with Image.open(self.prefix.with_suffix(".png")) as image:
             self.assertEqual(image.size, self.frame.size)
+
+    def test_block_read_recovers_linux_row(self):
+        self.checks = [("absent", "orchard"), ("see", "harvest")]
+        self.check([b"garden", b"garden", b"harvest garden"])
+        self.assertEqual(self.prefix.with_suffix(".txt").read_text(), "harvest garden")
 
     def test_no_union_or_fuzzy_match(self):
         with self.assertRaisesRegex(RuntimeError, "desktop-observation-mismatch"):

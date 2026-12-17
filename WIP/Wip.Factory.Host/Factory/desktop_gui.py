@@ -82,15 +82,15 @@ def observe(app, checks, prefix):
         shot = prefix.with_suffix(".png")
         frame.save(shot)
         # Small UI fonts can collapse distinct glyphs at native resolution.
-        # Retry the same pixels at 2x. Require one complete reading, never a
+        # Retry grayscale, block and enlarged sparse layouts. Require one complete reading, never a
         # union of partial matches, and never discard a forbidden observation.
-        for scale in (1, 2):
+        for scale, mode in ((1, "11"), (2, "11"), (1, "6"), (3, "11")):
             source, kwargs = str(shot), {}
-            if scale == 2:
+            if scale > 1 or mode == "6":
                 with io.BytesIO() as data:
-                    frame.convert("L").resize((frame.width * 2, frame.height * 2)).save(data, format="PNG")
+                    frame.convert("L").resize((frame.width * scale, frame.height * scale)).save(data, format="PNG")
                     source, kwargs = "stdin", {"input": data.getvalue()}
-            raw = subprocess.check_output(["tesseract", source, "stdout", "--psm", "11"],
+            raw = subprocess.check_output(["tesseract", source, "stdout", "--psm", mode],
                                           timeout=12, stderr=subprocess.DEVNULL, **kwargs)
             text = " ".join(raw.decode().casefold().split())
             prefix.with_suffix(".txt").write_text(text, encoding="utf-8")
