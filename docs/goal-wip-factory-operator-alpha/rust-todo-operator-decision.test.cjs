@@ -349,6 +349,16 @@ console.log('review proof negative checks pass');
  const frozen=observed.evidence[1].subjectDigest;
  assert.equal(aggregate(observed.evidence),observed.evidenceDigest);
  assert.equal(repairReview(observed,frozen),false);
+ const crash=structuredClone(observed);
+ const failed=crash.evidence[1];
+ failed.detail=failed.detail.replace('candidate-exit=0','candidate-exit=3221225477')
+   .replace(';evidence=',';cause=windows-access-violation;evidence=');
+ failed.artifactDigest=sha(frozen+'|'+failed.detail+'|');
+ crash.evidenceDigest=aggregate(crash.evidence);
+ assert.equal(repairReview(crash,frozen),true);
+ assert.equal(repairReview(crash,sha('wrong')),false);
+ crash.evidence[3].outcome='failed';
+ assert.equal(repairReview(crash,frozen),false);
  const cleanExit=structuredClone(observed);
  const coverage=cleanExit.evidence[1];
  coverage.detail=coverage.detail.replace(';evidence=',';cause=clean-exit-before-first-observation;evidence=');

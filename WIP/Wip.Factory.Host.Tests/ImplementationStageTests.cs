@@ -228,6 +228,29 @@ public sealed class ImplementationStageTests
         }
     }
 
+    [Theory]
+    [InlineData(3221225477L, true)]
+    [InlineData(3221225477L, false)]
+    [InlineData(4294967296L, true)]
+    public async Task DesktopContract_GivenCandidateExits_ValidatesUnsignedCrashStatus(long code, bool corroborated)
+    {
+        var directory = Directory.CreateTempSubdirectory("factory-desktop-crash-");
+        try
+        {
+            var digest = Convert.ToHexString(SHA256.HashData(Array.Empty<byte>())).ToLowerInvariant();
+            await File.WriteAllTextAsync(Path.Combine(directory.FullName, "candidate-stderr-0.log"), "");
+            await File.WriteAllTextAsync(Path.Combine(directory.FullName, "candidate-exit-0.json"),
+                JsonSerializer.Serialize(new { exitCode = code, stderrSha256 = digest }));
+            await File.WriteAllTextAsync(Path.Combine(directory.FullName, "driver.log"), corroborated
+                ? $"RuntimeError: desktop-process-exited:{code}:stderr-sha256={digest}" : "other");
+            var detail = DesktopContractRunner.DriverFailure(directory.FullName);
+            if (corroborated && code == 3221225477L)
+                Assert.Contains("candidate-exit=3221225477;stderr=sha256:" + digest + ";cause=windows-access-violation;", detail);
+            else Assert.DoesNotContain("cause=", detail);
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
     // Trial 49696841856: Cargo, architecture, and security passed, but the initial process
     // exited zero with no stderr before the driver could retain any desktop observation.
     [Theory]

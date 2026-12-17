@@ -18,7 +18,9 @@ internal static class DesktopContractRunner
                 return ObservationMismatch(evidence, contract, binaryHash) ?? "desktop-driver-failed:evidence=" + evidence;
             using var document = JsonDocument.Parse(File.ReadAllText(record));
             var root = document.RootElement;
-            var code = root.GetProperty("exitCode").GetInt32();
+            // Python reports Windows process status as a DWORD, including 0xC0000005.
+            if (!root.GetProperty("exitCode").TryGetInt64(out var code) || code < int.MinValue || code > uint.MaxValue)
+                return "desktop-driver-failed:evidence=" + evidence;
             var digest = root.GetProperty("stderrSha256").GetString();
             if (digest is null || !System.Text.RegularExpressions.Regex.IsMatch(digest, @"\A[0-9a-f]{64}\z"))
                 return "desktop-driver-failed:evidence=" + evidence;
@@ -43,7 +45,11 @@ internal static class DesktopContractRunner
                 && File.Exists(driverLog)
                 && File.ReadLines(driverLog).LastOrDefault(static line => !string.IsNullOrWhiteSpace(line))
                     == $"RuntimeError: desktop-process-exited:0:stderr-sha256={digest}";
-            var cause = stderr is openGlFailure or openGlFailure + "\n" or openGlFailure + "\r\n"
+            var accessViolation = code == 0xC0000005L && stderrBytes.Length == 0 && File.Exists(driverLog)
+                && File.ReadLines(driverLog).LastOrDefault(static line => !string.IsNullOrWhiteSpace(line))
+                    == $"RuntimeError: desktop-process-exited:{code}:stderr-sha256={digest}";
+            var cause = accessViolation ? ";cause=windows-access-violation"
+                : stderr is openGlFailure or openGlFailure + "\n" or openGlFailure + "\r\n"
                 ? ";cause=opengl-2-unavailable"
                 : stderr is wgpuFailure or wgpuFailure + "\n" or wgpuFailure + "\r\n"
                     ? ";cause=wgpu-adapter-unavailable"
