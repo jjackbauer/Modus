@@ -25,6 +25,35 @@ def run(args, cwd=None, log=None, timeout=600):
         raise RuntimeError(f"{args[0]} exit {result.returncode}: see evidence log")
     return result.stdout.decode("utf-8", errors="strict")
 
+def report_failure(frames, plan):
+    # Only fixed categories and indices from the frozen plan may reach the log.
+    trace = (frames / "driver.log").read_bytes()[-4096:]
+    causes = ("desktop-observation-mismatch", "candidate-window-not-focused",
+              "desktop-process-exited", "abnormal-window-close", "TimeoutExpired",
+              "FileNotFoundError", "CalledProcessError", "ImportError", "OSError")
+    cause = next((item for item in causes if item.encode() in trace), "other")
+    print("Linux desktop failure", cause, flush=True)
+    for ordinal, scenario in enumerate(plan, 1):
+        steps = scenario["steps"]
+        for index, step in enumerate(steps):
+            if not step.startswith(("see:", "absent:")):
+                continue
+            if index + 1 < len(steps) and steps[index + 1].startswith(("see:", "absent:")):
+                continue
+            path = frames / f"AC-{ordinal}-{index}.txt"
+            if not path.is_file() or path.is_symlink() or path.stat().st_size > 65536:
+                print("First missing observation", ordinal, index, flush=True)
+                return
+            text = path.read_text(encoding="utf-8").casefold()
+            first = index
+            while first and steps[first - 1].startswith(("see:", "absent:")):
+                first -= 1
+            for i in range(first, index + 1):
+                op, value = steps[i].split(":", 1)
+                if not text or (value.casefold() in text) != (op == "see"):
+                    print("Unmatched observation", ordinal, i, "group", index, flush=True)
+                    return
+
 def main():
     require(sys.platform == "linux", "native Linux runner required")
     incoming = Path(sys.argv[1]).resolve()
@@ -74,6 +103,8 @@ def main():
                             capture_output=True, timeout=180)
     (frames / "driver.log").write_bytes(result.stderr)
     (frames / "frames.log").write_bytes(result.stdout)
+    if result.returncode != 0:
+        report_failure(frames, plan)
     require(result.returncode == 0, "native GUI contract rejected; inspect driver.log")
     lines = result.stdout.decode("utf-8").splitlines()
     require(len(lines) == len(plan), "missing scenario execution")

@@ -9,6 +9,32 @@ concurrency:
   group: factory-rust-todo-e2e
   cancel-in-progress: false
 jobs:
+  inspect-linux-rejection:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          artifact-ids: 17090457645,17086624524
+          github-token: ${{ github.token }}
+          run-id: 49988864719
+          path: previous
+          merge-multiple: true
+      - name: Identify previous failed observation without executing candidate files
+        run: |
+          python3 -I - <<'PY'
+          import json, runpy, pathlib, hashlib
+          root = pathlib.Path("previous")
+          contract = (root / "contract.json").read_bytes()
+          assert hashlib.sha256(contract).hexdigest() == "f71d6f6475d85bf1627a4edf157649cf7365ed4f099f76a237fb8b031a576904"
+          report = runpy.run_path("docs/goal-wip-factory-operator-alpha/linux-native-verify.py")["report_failure"]
+          report(root / "native-gui", json.loads(contract)["desktop"])
+          PY
   operator-ui:
     runs-on: windows-latest
     timeout-minutes: 110
