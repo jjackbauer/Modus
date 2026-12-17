@@ -288,6 +288,12 @@ public sealed class DesktopRepairTests
             Assert.Contains("open command reaches a handler", Observe());
             File.WriteAllText(flags, "0bad");
             Assert.DoesNotContain("before Enter", Observe());
+            const string doubled = "title hhiigghh project ggaarrddeenn";
+            File.WriteAllText(path, doubled);
+            var duplication = DesktopRepair.ObservedInputs(directory.FullName, "AC-2", 9,
+                ReviewEvidence.Digest(doubled)[7..], ["garden", "high"]);
+            Assert.Contains("duplicated keystrokes", duplication);
+            Assert.DoesNotContain("ggaarrddeenn", duplication);
             File.AppendAllText(path, "orchard");
             Assert.Empty(Observe());
         }

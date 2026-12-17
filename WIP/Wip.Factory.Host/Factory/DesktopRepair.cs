@@ -162,6 +162,9 @@ internal sealed record DesktopRepair(
                         : " Trace unrecognized fields from focus acquisition through each Tab and native text handler.";
                 }
             }
+            if (typed.Any(value => value.Length >= 4 && ocr.Contains(
+                    string.Concat(value.Select(ch => new string(ch, 2))), StringComparison.OrdinalIgnoreCase)))
+                result += " OCR suggests duplicated keystrokes. Remove synthetic text insertion and event forwarding where native inputs already handle typing. Check for overlapping list and editor widgets. Verify one character per key.";
             var observations = typed.Select((value, index) =>
                 $"input {index + 1} " + (ocr.Contains(value, StringComparison.OrdinalIgnoreCase) ? "seen" : "not recognized"));
             return result + " OCR after this group (presence only, not correctness): " + string.Join(", ", observations) +
