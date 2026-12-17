@@ -4,6 +4,7 @@ The contract cannot select a command, path, or window. Check the launch PID befo
 """
 import ctypes
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -80,12 +81,23 @@ def observe(app, checks, prefix):
             continue
         shot = prefix.with_suffix(".png")
         frame.save(shot)
-        raw = subprocess.check_output(["tesseract", str(shot), "stdout", "--psm", "11"],
-                                      timeout=12, stderr=subprocess.DEVNULL)
-        text = " ".join(raw.decode().casefold().split())
-        prefix.with_suffix(".txt").write_text(text, encoding="utf-8")
-        if text and all((value.casefold() in text) == (op == "see") for op, value in checks):
-            return hashlib.sha256(shot.read_bytes()).hexdigest()
+        # Small UI fonts can collapse distinct glyphs at native resolution.
+        # Retry the same pixels at 2x. Require one complete reading, never a
+        # union of partial matches, and never discard a forbidden observation.
+        for scale in (1, 2):
+            source, kwargs = str(shot), {}
+            if scale == 2:
+                with io.BytesIO() as data:
+                    frame.convert("L").resize((frame.width * 2, frame.height * 2)).save(data, format="PNG")
+                    source, kwargs = "stdin", {"input": data.getvalue()}
+            raw = subprocess.check_output(["tesseract", source, "stdout", "--psm", "11"],
+                                          timeout=12, stderr=subprocess.DEVNULL, **kwargs)
+            text = " ".join(raw.decode().casefold().split())
+            prefix.with_suffix(".txt").write_text(text, encoding="utf-8")
+            if any(op == "absent" and value.casefold() in text for op, value in checks):
+                break
+            if text and all((value.casefold() in text) == (op == "see") for op, value in checks):
+                return hashlib.sha256(shot.read_bytes()).hexdigest()
     raise RuntimeError("desktop-observation-mismatch")
 
 

@@ -1,0 +1,49 @@
+"""Headless regression for the desktop observer, including the AC-4 low/iow misread."""
+import hashlib
+from pathlib import Path
+import runpy
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch, Mock
+
+from PIL import Image, ImageGrab
+
+
+class ObservationTests(unittest.TestCase):
+    def setUp(self):
+        driver = Path(__file__).resolve().parents[2] / "WIP/Wip.Factory.Host/Factory/desktop_gui.py"
+        with patch.dict(sys.modules, {"pyautogui": Mock()}):
+            self.observe = runpy.run_path(str(driver))["observe"]
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.prefix = Path(tmp.name) / "AC-4-12"
+        self.frame = Image.new("RGB", (80, 60))
+        self.checks = [("absent", "apples"), ("see", "ledger"), ("see", "office"),
+                       ("see", "2032-05-23"), ("see", "low")]
+
+    def check(self, readings):
+        bounds = (0, 0, 80, 60)
+        with patch.dict(self.observe.__globals__, focused=lambda app: bounds, window=lambda pid: bounds), \
+                patch.object(ImageGrab, "grab", return_value=self.frame), patch("time.sleep"), \
+                patch("subprocess.check_output", side_effect=lambda *a, **kw: readings[int("input" in kw)]):
+            return self.observe(Mock(), self.checks, self.prefix)
+
+    def test_scaled_read_preserves_original_frame(self):
+        result = self.check([b"ledger office 2032-05-23 iow", b"ledger office 2032-05-23 low"])
+        self.assertEqual(result, hashlib.sha256(self.prefix.with_suffix(".png").read_bytes()).hexdigest())
+        self.assertEqual(self.prefix.with_suffix(".txt").read_text(), "ledger office 2032-05-23 low")
+        with Image.open(self.prefix.with_suffix(".png")) as image:
+            self.assertEqual(image.size, self.frame.size)
+
+    def test_no_union_or_fuzzy_match(self):
+        with self.assertRaisesRegex(RuntimeError, "desktop-observation-mismatch"):
+            self.check([b"ledger office 2032-05-23 iow", b"low"])
+
+    def test_cannot_erase_negative_evidence(self):
+        with self.assertRaisesRegex(RuntimeError, "desktop-observation-mismatch"):
+            self.check([b"apples ledger office 2032-05-23 iow", b"ledger office 2032-05-23 low"])
+
+
+if __name__ == "__main__":
+    unittest.main()
