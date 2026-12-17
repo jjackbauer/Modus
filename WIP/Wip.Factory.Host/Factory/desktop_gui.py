@@ -71,6 +71,23 @@ def focused(app):
     raise RuntimeError("candidate-window-not-focused")
 
 
+def record_before_submit(frame, typed, prefix):
+    # Optional diagnostic only. Never persist this frame or use it for acceptance.
+    if frame is None or not typed:
+        return
+    try:
+        with io.BytesIO() as data:
+            frame.convert("L").resize((frame.width * 2, frame.height * 2)).save(data, format="PNG")
+            raw = subprocess.check_output(["tesseract", "stdin", "stdout", "--psm", "6"],
+                                          input=data.getvalue(), timeout=12, stderr=subprocess.DEVNULL)
+        text = " ".join(raw.decode().casefold().split())
+        if text:
+            flags = "".join("1" if value.casefold() in text else "0" for value in typed)
+            prefix.with_suffix(".before").write_text(flags, encoding="ascii")
+    except (OSError, UnicodeError, subprocess.SubprocessError):
+        return
+
+
 def observe(app, checks, prefix):
     # Evaluate positive and negative observations against the very same frame.
     for attempt in range(6):
@@ -136,6 +153,7 @@ def run(binary, scenarios, evidence):
         try:
             for scenario in scenarios:
                 checks, frames = [], []
+                before, typed = None, []
                 steps = scenario["steps"]
                 for index, step in enumerate(steps):
                     op, _, value = step.partition(":")
@@ -145,14 +163,27 @@ def run(binary, scenarios, evidence):
                         if index + 1 < len(steps) and steps[index + 1].startswith(("see:", "absent:")):
                             continue
                         prefix = evidence / (scenario["id"] + "-" + str(index))
-                        frames.append(observe(app, checks, prefix))
+                        try:
+                            frames.append(observe(app, checks, prefix))
+                        except RuntimeError as error:
+                            if str(error) == "desktop-observation-mismatch":
+                                record_before_submit(before, typed, prefix)
+                            raise
+                        before, typed = None, []
                         checks.clear()
                     elif op == "restart":
                         close(app)
                         app = launch()
                     elif op == "type":
+                        typed.append(value)
+                        before = None
                         keys.write(value, interval=.045)
                     elif op == "key":
+                        if value == "enter" and typed:
+                            bounds = focused(app)
+                            before = ImageGrab.grab(bbox=bounds)
+                            if focused(app) != bounds:
+                                before = None
                         keys.hotkey(*value.split("+"))
                     else:
                         raise ValueError("unsupported-desktop-step")

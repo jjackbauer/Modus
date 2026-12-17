@@ -36,6 +36,12 @@ class ObservationTests(unittest.TestCase):
         with Image.open(self.prefix.with_suffix(".png")) as image:
             self.assertEqual(image.size, self.frame.size)
 
+    def test_submit_diagnostic_records_only_flags(self):
+        with patch("subprocess.check_output", return_value=b"title orchard private-marker high"):
+            self.observe.__globals__["record_before_submit"](self.frame, ["orchard", "garden", "high"], self.prefix)
+        self.assertEqual(self.prefix.with_suffix(".before").read_text(), "101")
+        self.assertFalse(self.prefix.with_suffix(".txt").exists())
+
     def test_block_read_recovers_linux_row(self):
         self.checks = [("absent", "orchard"), ("see", "harvest")]
         self.check([b"garden", b"garden", b"harvest garden"])

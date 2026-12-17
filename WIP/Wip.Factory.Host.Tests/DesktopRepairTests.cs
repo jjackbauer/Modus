@@ -268,6 +268,11 @@ public sealed class DesktopRepairTests
             string summary = Observe();
             Assert.Contains("input 1 not recognized, input 2 seen, input 3 seen, input 4 seen", summary);
             Assert.DoesNotContain("private-screen-marker", summary);
+            var flags = Path.ChangeExtension(path, ".before");
+            File.WriteAllText(flags, "1111");
+            Assert.Contains("before Enter (input order, 1=recognized): 1111", Observe());
+            File.WriteAllText(flags, "0bad");
+            Assert.DoesNotContain("before Enter", Observe());
             File.AppendAllText(path, "orchard");
             Assert.Empty(Observe());
         }

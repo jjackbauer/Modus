@@ -130,6 +130,18 @@ internal sealed record DesktopRepair(
                         + "Check whether earlier positive observations came from an unsaved input instead of a persisted row. Trace Tab and Enter before changing filter logic.";
             }
             if (typed.Length == 0) return result;
+            var flags = new FileInfo(WorkspacePaths.Resolve(root, Path.Combine(name, $"{scenario}-{step}.before")));
+            if (flags.Exists && flags.Length == typed.Length && typed.Length <= 128)
+            {
+                var bits = File.ReadAllText(flags.FullName);
+                if (bits.Length == typed.Length && bits.All(c => c is '0' or '1'))
+                {
+                    result += " Advisory OCR immediately before Enter (input order, 1=recognized): " + bits + ".";
+                    result += bits.All(c => c == '1')
+                        ? " Check field assignment, validation, submit dispatch and refresh before altering typing."
+                        : " Trace unrecognized fields from focus acquisition through each Tab and native text handler.";
+                }
+            }
             var observations = typed.Select((value, index) =>
                 $"input {index + 1} " + (ocr.Contains(value, StringComparison.OrdinalIgnoreCase) ? "seen" : "not recognized"));
             return result + " OCR after this group (presence only, not correctness): " + string.Join(", ", observations) +
