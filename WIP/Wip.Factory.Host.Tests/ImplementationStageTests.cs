@@ -623,6 +623,34 @@ public sealed class ImplementationStageTests
 
 
     [Fact]
+    public async Task BuildCandidate_GivenRootCargoManifest_RevealsBothSitesOfStructuralFailures()
+    {
+        var directory = Directory.CreateTempSubdirectory("factory-structure-");
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(directory.FullName, "src"));
+            await File.WriteAllTextAsync(Path.Combine(directory.FullName, "Cargo.toml"),
+                "[package]\nname='shape_probe'\nversion='0.1.0'\nedition='2021'\n");
+            var source = Path.Combine(directory.FullName, "src", "lib.rs");
+            foreach (var example in new[]
+            {
+                "pub fn alpha() { // private-marker\n    let value = 3;\n    let _ = value;\n",
+                "pub struct Item;\nimpl Item { pub fn once(&self) {} } // private-marker\nimpl Item { pub fn once(&self) {} }\n"
+            })
+            {
+                await File.WriteAllTextAsync(source, example);
+                var retry = await RealModelImplementationRunner.RustRetryContextAsync(directory.FullName, "pending", [], default);
+                Assert.NotNull(retry);
+                Assert.Contains("Related source location src/lib.rs:", retry);
+                Assert.Contains("Resolve structure first", retry);
+                Assert.DoesNotContain("private-marker", retry);
+                Assert.Equal(example, await File.ReadAllTextAsync(source));
+            }
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
+    [Fact]
     public async Task BuildCandidate_GivenRootCargoManifest_ProvidesNonoverlappingCurrentCompilerRangeTokens()
     {
         var directory = Directory.CreateTempSubdirectory("factory-compiler-range-");

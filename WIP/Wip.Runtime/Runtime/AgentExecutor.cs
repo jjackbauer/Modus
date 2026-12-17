@@ -347,6 +347,10 @@ public sealed class AgentExecutor : IAgentExecutor, IStreamingAgentExecutor
                     path = null;
                 var toolName = call.Name.Length <= 160 && call.Name.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '/' or '.' or '-' or '_')
                     ? call.Name : "omitted-name";
+                // Projected receipts are prose, so provider tool-call mapping never sees them.
+                // Keep canonical IDs in the trace only, not as competing function names.
+                if (toolName.StartsWith("factory.tool.", StringComparison.Ordinal))
+                    toolName = toolName["factory.tool.".Length..].Replace('-', '_');
                 var key = (toolName, path, status);
                 older[key] = older.TryGetValue(key, out int count) ? count + 1 : 1;
             }

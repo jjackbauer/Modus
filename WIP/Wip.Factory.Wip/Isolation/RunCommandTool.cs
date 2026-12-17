@@ -254,8 +254,25 @@ public sealed class RunCommandTool : ITool<RunCommandRequest, RunCommandResult>
     public static string RelatedCompilerContext(JsonElement error)
     {
         var result = new List<string>();
+        // rustc reports the opening delimiter or previous definition as a sibling
+        // of the primary span. Only showing the final brace invites an unrelated edit.
+        if (error.TryGetProperty("spans", out var related) && related.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var span in related.EnumerateArray().Take(12))
+            {
+                if (result.Count >= 3) break;
+                if (!span.TryGetProperty("is_primary", out var primary) || primary.ValueKind != JsonValueKind.False ||
+                    !span.TryGetProperty("label", out var label) || label.ValueKind != JsonValueKind.String) continue;
+                var description = label.GetString()!;
+                if (!Regex.IsMatch(description, "delimiter|previous definition|other definition|duplicate definition|conflicting implementation",
+                        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)) continue;
+                var site = LocalSpanSite(span);
+                if (!site.StartsWith("src/", StringComparison.Ordinal) && !site.StartsWith("tests/", StringComparison.Ordinal)) continue;
+                result.Add("Related source location " + site + " " + BoundedCompilerText(description, 140));
+            }
+        }
         if (!error.TryGetProperty("children", out var children) || children.ValueKind != JsonValueKind.Array)
-            return "";
+            return string.Join("; ", result);
         foreach (var child in children.EnumerateArray().Take(8))
         {
             if (result.Count >= 4) break;

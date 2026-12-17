@@ -1087,6 +1087,28 @@ public sealed class DispatcherTests : IDisposable
     }
 
     [Fact]
+    public async Task Executor_GivenLargeToolHistory_CompactedReceiptsCannotSuggestInternalToolNames()
+    {
+        using var wire = new MalformedBatch();
+        using var client = new HttpClient(wire);
+        var model = new DeepSeekChatModel(client,
+            new DeepSeekModelProviderOptions(new Uri("https://example.invalid/"), "unused", TimeSpan.FromSeconds(5)));
+        var name = "factory.tool.read-file";
+        var tool = new ToolDefinition(name, "read", JsonSerializer.SerializeToElement(new { }));
+        var old = new ToolCall("old", name, JsonSerializer.SerializeToElement(new { path = "src/state.rs" }));
+        var recent = new ToolCall("new", name, JsonSerializer.SerializeToElement(new { path = "src/lib.rs" }));
+        var request = new AgentExecutionRequest(Session, "inspect", "deepseek-chat", tools: [tool],
+            initialMessages: [ChatMessage.Assistant("", [old]), ChatMessage.Tool("old", new string('x', 20000)),
+                ChatMessage.Assistant("", [recent]), ChatMessage.Tool("new", "recent")],
+            options: new AgentLoopOptions { EnforceToolAllowlist = true, MaxSteps = 1, MaxTotalTokens = 120000 });
+        await new AgentExecutor(model, new CountingToolInvoker()).ExecuteAsync(request,
+            new CapabilityContext(Session, WorktreePath: string.Empty), CancellationToken.None);
+        Assert.Contains("src/state.rs", wire.LastRequest);
+        Assert.Contains("read_file", wire.LastRequest);
+        Assert.DoesNotContain(name, wire.LastRequest);
+    }
+
+    [Fact]
     public async Task Executor_GivenLargeToolHistory_BoundsReplayWithoutLosingTaskOrLatestObservation()
     {
         // Request projection test. The transport only supplies malformed input and cannot complete the task.
