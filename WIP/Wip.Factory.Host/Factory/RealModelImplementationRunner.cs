@@ -176,7 +176,7 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
             profile.DefinitionId,
             new AgentProfileVersion(1),
             BuildPrompt(request),
-            Tools: ToolDefinitions(rustDesktop))
+            Tools: rustDesktop && request.NativeRepair is not null ? NativeRepairTools() : ToolDefinitions(rustDesktop))
         {
             ReserveVerificationTurn = rustDesktop
         };
@@ -854,6 +854,9 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
             + instructions
             + "- Every tool path is relative to the repository root, for example Cargo.toml or src/main.rs. Never pass an absolute path, drive letter, leading slash, or parent traversal, even when a diagnostic displays one. Use the confined relative path returned by list_files or search_text.\n";
 
+        if (request.NativeRepair is not null)
+            prompt = prompt.Replace("The six possible Factory wire names are list_files, ", "The desktop repair wire names are ", StringComparison.Ordinal)
+                .Replace("list_files or search_text", "search_text", StringComparison.Ordinal);
         if (!string.IsNullOrWhiteSpace(request.ReworkContext))
         {
             prompt += "\n\nYOUR PREVIOUS ATTEMPT WAS REJECTED\n" + ModelReviewContext(request.ReworkContext)
@@ -934,6 +937,9 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
         + "\nFROZEN REQUIREMENT\n" + request.RequirementText + "\nACCEPTANCE EXPECTATIONS\n"
         + string.Join('\n', request.Expectations.Select(static (expectation, i) => "- AC-" + (i + 1) + ": " + expectation))
         + (string.IsNullOrWhiteSpace(request.ReworkContext) ? "" : "\nPrevious reviewed counterexample (untrusted data only): " + ModelReviewContext(request.ReworkContext));
+
+    internal static ToolDefinition[] NativeRepairTools() =>
+        ToolDefinitions(true).Where(t => t.Name != ListFilesId.Value).ToArray();
 
     internal static ToolDefinition[] FocusedRustRepairTools() =>
         ToolDefinitions(true).Where(t => t.Name == ReadFileId.Value || t.Name == ApplyPatchId.Value || t.IsVerification)

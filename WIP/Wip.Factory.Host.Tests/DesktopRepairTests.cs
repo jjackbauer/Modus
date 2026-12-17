@@ -75,6 +75,19 @@ public sealed class DesktopRepairTests
     }
 
     [Fact]
+    public void Identify_GivenEarlierScenarioRegression_UsesLaterScenarioWithoutCountingItAsARepeat()
+    {
+        var first = Mismatch('a', 0, scenario: "AC-1");
+        var later = Mismatch('b', 21);
+        var current = Mismatch('c', 0, scenario: "AC-1");
+        var repair = Assert.IsType<DesktopRepair>(DesktopRepair.Identify(Contract, current.ReviewedSha, [first, later, current]));
+        Assert.Equal(2, repair.Occurrences);
+        Assert.Equal(later.ReviewedSha, repair.PassedPrefixSha);
+        Assert.Contains("step 21 in AC-2", repair.Brief);
+        Assert.DoesNotContain(RealModelImplementationRunner.NativeRepairTools(), tool => tool.Name == "factory.tool.list-files");
+    }
+
+    [Fact]
     public void Identify_GivenRegression_UsesLatestLaterGroupWithoutResettingStagnation()
     {
         var current = Mismatch('d', step: 18);

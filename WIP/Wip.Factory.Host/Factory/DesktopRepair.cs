@@ -56,12 +56,30 @@ internal sealed record DesktopRepair(
         string? previous = null;
         string? passedPrefix = null;
         int later = -1;
+        string laterScenario = id;
+        int currentIndex = Array.FindIndex(plan.ToArray(), s => s.Id == id);
         bool sameFrame = false;
         foreach (var row in coverage.Skip(1))
         {
             var match = Parse(row);
             if (match is null || match.Groups[1].Value != latest.Groups[1].Value ||
-                match.Groups[2].Value != id || row.ReviewedSha == reviewedSha) continue;
+                row.ReviewedSha == reviewedSha) continue;
+            var other = match.Groups[2].Value;
+            if (other != id)
+            {
+                int index = Array.FindIndex(plan.ToArray(), s => s.Id == other);
+                if (passedPrefix is null && index > currentIndex && int.TryParse(match.Groups[3].Value, out int at))
+                {
+                    var ordered = plan[index].Steps;
+                    if (at < ordered.Count && Observation(ordered[at]) && (at + 1 == ordered.Count || !Observation(ordered[at + 1])))
+                    {
+                        passedPrefix = row.ReviewedSha;
+                        later = at;
+                        laterScenario = other;
+                    }
+                }
+                continue;
+            }
             // The driver stops on the first mismatch. A later group on this same
             // scenario proves the earlier groups were observed on that revision.
             if (passedPrefix is null && int.TryParse(match.Groups[3].Value, out int candidate)
@@ -97,7 +115,7 @@ internal sealed record DesktopRepair(
         transition += ObservedInputs(latest.Groups[6].Value, id, step, latest.Groups[5].Value, typed,
             steps.Skip(failed).Take(step - failed + 1).ToArray());
         if (passedPrefix is not null)
-            transition += $" Regression: revision {passedPrefix} passed this group before failing step {later}. "
+            transition += $" Regression: revision {passedPrefix} passed this group before failing step {later} in {laterScenario}. "
                 + "Restore the earlier behavior while preserving the subsequent transition. Test both in a single sequence.";
         return new DesktopRepair(id, step, seen.Count, sameFrame, transition, reviewedSha, previous)
             { PassedPrefixSha = passedPrefix };
