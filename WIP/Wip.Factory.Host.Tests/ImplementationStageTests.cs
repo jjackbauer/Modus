@@ -339,6 +339,12 @@ public sealed class ImplementationStageTests
     public void BuildCandidate_GivenRootCargoManifest_StalledRepairCanRefreshPatchContextWithoutReplacingFiles()
     {
         var tools = RealModelImplementationRunner.FocusedRustRepairTools();
+        var read = Assert.Single(tools, t => t.Name == RealModelImplementationRunner.ReadFileId.Value);
+        var pattern = read.ParametersSchema.GetProperty("properties").GetProperty("path").GetProperty("pattern").GetString()!;
+        Assert.Matches(pattern, "src/main.rs");
+        Assert.Matches(pattern, "Cargo.toml");
+        foreach (var path in new[] { "C:/Users/runner/file.rs", @"C:\file.rs", "/root/file.rs", "../file.rs", "src/../../file.rs", @"..\file.rs" })
+            Assert.DoesNotMatch(pattern, path);
         Assert.Contains(tools, t => t.Name == RealModelImplementationRunner.ReadFileId.Value);
         Assert.DoesNotContain(tools, t => t.Name == RealModelImplementationRunner.WriteFileId.Value);
         Assert.Contains(tools, t => t.IsEdit && t.Name == RealModelImplementationRunner.ApplyPatchId.Value);
