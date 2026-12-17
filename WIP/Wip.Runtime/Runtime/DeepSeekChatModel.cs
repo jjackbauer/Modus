@@ -266,7 +266,7 @@ public sealed class DeepSeekChatModel : IChatModel
         // and the frozen task may mention the full profile. Ground function selection in the
         // actual advertised names on each provider turn. This never changes the tool schema,
         // maps an alias, or authorizes an invocation not offered by the executor.
-        if (request.Tools.Count > 0 && request.Tools.All(tool => IsFactoryTool(tool.Name)))
+        if (!request.AppendOnlyHistory && request.Tools.Count > 0 && request.Tools.All(tool => IsFactoryTool(tool.Name)))
         {
             var reminder = "Current tools (exact function names): "
                 + string.Join(", ", request.Tools.Select(tool => toolNames.ToProvider(tool.Name)))
@@ -474,7 +474,14 @@ public sealed class DeepSeekChatModel : IChatModel
                 ? parsedCompletionTokens
                 : 0;
 
-        return new ModelProviderUsage(inputTokens, outputTokens);
+        var usage = new ModelProviderUsage(inputTokens, outputTokens);
+        if (usageElement.TryGetProperty("prompt_cache_hit_tokens", out var hit)
+            && usageElement.TryGetProperty("prompt_cache_miss_tokens", out var miss)
+            && hit.ValueKind == JsonValueKind.Number && miss.ValueKind == JsonValueKind.Number
+            && hit.TryGetInt32(out var hits) && miss.TryGetInt32(out var misses)
+            && hits >= 0 && misses >= 0 && (long)hits + misses == inputTokens)
+            return usage with { PromptCacheHitTokens = hits, PromptCacheMissTokens = misses };
+        return usage;
     }
 
     private static bool TryReadSsePayload(string line, out string payload)

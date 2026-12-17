@@ -263,6 +263,8 @@ public sealed class DispatcherTests : IDisposable
             TimeSpan.FromSeconds(profile.ExecutionPolicy.TimeoutSeconds),
             request.Options.Timeout);
         Assert.Equal(profile.ExecutionPolicy.MaxTotalTokens, request.Options.MaxTotalTokens);
+        Assert.Equal("deepseek-flash", request.ModelId);
+        Assert.Equal(1_048_576, request.Options.LedgerWindowTokens);
         Assert.Equal(
             profile.ExecutionPolicy.MaxConsecutiveToolFailures,
             request.Options.MaxConsecutiveToolFailures);
@@ -1016,12 +1018,48 @@ public sealed class DispatcherTests : IDisposable
     }
 
     // Adapter/allowlist regression only: a response containing tool calls, never an accepted product.
+    [Fact]
+    public async Task Executor_GivenLargeToolHistory_LedgerExtendsExactWirePrefixAndCountsCache()
+    {
+        using var wire = new FactoryWireToolBatch(["read_file"]);
+        using var client = new HttpClient(wire);
+        var model = new DeepSeekChatModel(client,
+            new DeepSeekModelProviderOptions(new Uri("https://example.invalid/"), "unused", TimeSpan.FromSeconds(5)),
+            DeepSeekThinkingMode.Disabled);
+        var read = new ToolDefinition("factory.tool.read-file", "read", JsonSerializer.SerializeToElement(new { type = "object" }));
+        var old = new ToolCall("old", read.Name, JsonSerializer.SerializeToElement(new { path = "first.txt" }));
+        var data = new string('x', 22000);
+        var request = new AgentExecutionRequest(Session, "repair", "deepseek-flash", systemPrompt: "stable",
+            tools: [read], initialMessages: [ChatMessage.Assistant("", [old]), ChatMessage.Tool("old", data)],
+            options: new AgentLoopOptions { EnforceToolAllowlist = true, MaxSteps = 3,
+                MaxTotalTokens = 3 * 1_048_576, LedgerWindowTokens = 1_048_576 });
+        var result = await new AgentExecutor(model, new CountingToolInvoker()).ExecuteAsync(request,
+            new CapabilityContext(Session, WorktreePath: string.Empty), CancellationToken.None);
+        Assert.Equal(3, wire.Bodies.Count);
+        string[] prefix = [];
+        foreach (var body in wire.Bodies)
+        {
+            using var json = JsonDocument.Parse(body);
+            var messages = json.RootElement.GetProperty("messages").EnumerateArray().Select(m => m.GetRawText()).ToArray();
+            Assert.True(messages.Length > prefix.Length);
+            Assert.Equal(prefix, messages.Take(prefix.Length).ToArray());
+            Assert.Contains(data, body, StringComparison.Ordinal);
+            Assert.Single(messages, m => m.Contains("Current tools", StringComparison.Ordinal));
+            prefix = messages;
+        }
+        Assert.Equal(33, result.Usage?.InputTokens);
+        Assert.Equal(24, result.Usage?.PromptCacheHitTokens);
+        Assert.Equal(9, result.Usage?.PromptCacheMissTokens);
+    }
+
     private sealed class FactoryWireToolBatch(string[] functionNames) : HttpMessageHandler
     {
         public string LastRequest { get; private set; } = "";
+        public List<string> Bodies { get; } = [];
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
             LastRequest = await request.Content!.ReadAsStringAsync(token);
+            Bodies.Add(LastRequest);
             return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
             {
                 Content = new StringContent(JsonSerializer.Serialize(new
@@ -1030,7 +1068,7 @@ public sealed class DispatcherTests : IDisposable
                     {
                         id = "call-" + i, function = new { name, arguments = "{}" }
                     }) } } },
-                    usage = new { prompt_tokens = 11, completion_tokens = 7 }
+                    usage = new { prompt_tokens = 11, completion_tokens = 7, prompt_cache_hit_tokens = 8, prompt_cache_miss_tokens = 3 }
                 }))
             };
         }

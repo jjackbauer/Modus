@@ -83,7 +83,7 @@ public sealed record ChatMessage
 
         Role = role;
         Content = content;
-        ToolCalls = toolCalls ?? Array.Empty<ToolCall>();
+        ToolCalls = toolCalls is null ? Array.Empty<ToolCall>() : Array.AsReadOnly(toolCalls.ToArray());
         ToolCallId = toolCallId;
     }
 
@@ -130,8 +130,8 @@ public sealed record ChatRequest
             throw new ArgumentOutOfRangeException(nameof(temperature), "Temperature must be between 0 and 2.");
 
         ModelId = modelId;
-        Messages = messages.ToArray();
-        Tools = tools?.ToArray() ?? Array.Empty<ToolDefinition>();
+        Messages = Array.AsReadOnly(messages.ToArray());
+        Tools = tools is null ? Array.Empty<ToolDefinition>() : Array.AsReadOnly(tools.ToArray());
         MaxTokens = maxTokens;
         Temperature = temperature;
         CorrelationId = correlationId;
@@ -142,6 +142,8 @@ public sealed record ChatRequest
     public IReadOnlyList<ChatMessage> Messages { get; }
 
     public IReadOnlyList<ToolDefinition> Tools { get; }
+
+    public bool AppendOnlyHistory { get; init; }
 
     public int? MaxTokens { get; }
 

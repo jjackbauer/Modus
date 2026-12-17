@@ -17,7 +17,12 @@ public sealed record AgentSessionTrace(
     string? FailureCategory,
     IReadOnlyList<string> ToolNames,
     string Summary,
-    DateTimeOffset RecordedAtUtc);
+    DateTimeOffset RecordedAtUtc)
+{
+    public int? PromptCacheHitTokens { get; init; }
+    public int? PromptCacheMissTokens { get; init; }
+    public int? LedgerWindowTokens { get; init; }
+}
 
 /// <summary>A normalized failure cluster for cross-session analysis (F-I.2).</summary>
 public sealed record FailureCluster(string Category, int Occurrences, IReadOnlyList<SessionId> Sessions);

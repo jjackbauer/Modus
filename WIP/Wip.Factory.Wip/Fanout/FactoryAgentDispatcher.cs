@@ -188,6 +188,8 @@ public sealed class FactoryAgentDispatcher
             new AgentLoopOptions
             {
                 MaxSteps = executionPolicy.MaxSteps,
+                LedgerWindowTokens = profile.Draft.Model.PreferredModel == "deepseek-flash"
+                    ? profile.Draft.ContextPolicy.MaxContextTokens : null,
                 MaxTotalTokens = executionPolicy.MaxTotalTokens,
                 Timeout = TimeSpan.FromSeconds(executionPolicy.TimeoutSeconds),
                 MaxConsecutiveToolFailures = executionPolicy.MaxConsecutiveToolFailures,
@@ -316,7 +318,12 @@ public sealed class FactoryAgentDispatcher
                 dispatch.AgentDefinitionId, profile.Version, new ModelId(request.ModelId),
                 inputTokens, outputTokens, observed.Completed ? "Completed" : "Failed",
                 observed.FailureCategory, calls.Select(static p => p.First.Name).ToArray(), summary,
-                DateTimeOffset.UtcNow), cancellationToken).ConfigureAwait(false);
+                DateTimeOffset.UtcNow)
+            {
+                PromptCacheHitTokens = result.Usage?.PromptCacheHitTokens,
+                PromptCacheMissTokens = result.Usage?.PromptCacheMissTokens,
+                LedgerWindowTokens = request.Options.LedgerWindowTokens
+            }, cancellationToken).ConfigureAwait(false);
         }
 
         return (observed, observed.Completed ? result.FinalMessage?.Content : null);

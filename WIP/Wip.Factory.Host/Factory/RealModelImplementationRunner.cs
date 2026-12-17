@@ -102,7 +102,7 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
 
         var services = new ServiceCollection();
         services.AddDeepSeekChatModel(new DeepSeekModelProviderOptions(
-            _baseUrl, _apiKey, TimeSpan.FromMinutes(10)));
+            _baseUrl, _apiKey, TimeSpan.FromMinutes(10)), DeepSeekThinkingMode.Disabled);
 
         var builder = new WipBuilder(services);
         builder.AddTool<ListFilesTool, ListFilesRequest, ListFilesResult>(ListFilesId, "List files in the worktree", Version);
@@ -144,7 +144,8 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
                 new AgentProfileCapabilityRef(WriteFileId, Version),
                 new AgentProfileCapabilityRef(RunCommandId, Version)
             ],
-            ExecutionPolicy = baseline.ExecutionPolicy with { MaxSteps = 40, TimeoutSeconds = 900 }
+            ExecutionPolicy = baseline.ExecutionPolicy with { MaxSteps = 40, TimeoutSeconds = 900,
+                MaxTotalTokens = 40 * baseline.ContextPolicy.MaxContextTokens }
         };
 
         var published = await registry.PublishAsync(profile, cancellationToken).ConfigureAwait(false);

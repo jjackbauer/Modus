@@ -623,8 +623,8 @@ function verifyDispatch(manifest) {
     const ledger=path.join(control,'telemetry','session-traces.jsonl');
     if(existsSync(ledger)){
       for(const line of readFileSync(ledger,'utf8').split(/\r?\n/).filter(Boolean)){
-        const {SessionId,WorkItemId,ModelId,InputTokens,OutputTokens,Outcome,FailureCategory,ToolNames,Summary,RecordedAtUtc}=JSON.parse(line);
-        manifest.dispatch.push({SessionId,WorkItemId,ModelId,InputTokens,OutputTokens,Outcome,FailureCategory,ToolNames,Summary,RecordedAtUtc});
+        const {SessionId,WorkItemId,ModelId,InputTokens,OutputTokens,PromptCacheHitTokens,PromptCacheMissTokens,LedgerWindowTokens,Outcome,FailureCategory,ToolNames,Summary,RecordedAtUtc}=JSON.parse(line);
+        manifest.dispatch.push({SessionId,WorkItemId,ModelId,InputTokens,OutputTokens,PromptCacheHitTokens,PromptCacheMissTokens,LedgerWindowTokens,Outcome,FailureCategory,ToolNames,Summary,RecordedAtUtc});
       }
     }
     const digest=buf=>createHash('sha256').update(buf).digest('hex');

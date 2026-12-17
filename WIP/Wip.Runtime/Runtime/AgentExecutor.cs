@@ -47,6 +47,27 @@ public sealed class AgentExecutor : IAgentExecutor, IStreamingAgentExecutor
         var totalInputTokens = 0;
         var totalOutputTokens = 0;
         var consecutiveFailures = 0;
+        var ledger = options.LedgerWindowTokens is > 0;
+        ToolDefinition[]? previousTools = null;
+        int? hits = 0, misses = 0;
+        long lastContext = 0;
+
+        void Observe(ModelProviderUsage? usage)
+        {
+            // Missing counters invalidate the aggregate. Never infer a hit from a matching prefix.
+            hits += usage?.PromptCacheHitTokens;
+            misses += usage?.PromptCacheMissTokens;
+            lastContext = (long)(usage?.InputTokens ?? 0) + (usage?.OutputTokens ?? 0);
+        }
+
+        AgentExecutionResult Result(AgentExecutionStatus status, ChatMessage? finalMessage,
+            IReadOnlyList<AgentStep> history, int input, int output, string? error)
+        {
+            var result = AgentExecutor.Result(status, finalMessage, history, input, output, error);
+            return result.Usage is { } usage
+                ? result with { Usage = usage with { PromptCacheHitTokens = hits, PromptCacheMissTokens = misses } }
+                : result;
+        }
 
         using var loopTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         if (options.Timeout > TimeSpan.Zero)
@@ -66,9 +87,11 @@ public sealed class AgentExecutor : IAgentExecutor, IStreamingAgentExecutor
                     IReadOnlyList<ChatMessage> outbound = messages;
                     if (options.EnforceToolAllowlist && options.MaxTotalTokens is int limit && limit > 0)
                     {
-                        outbound = ProjectToolHistory(messages, steps, offeredTools, out var repeatedInspection, out var verified);
+                        outbound = ProjectToolHistory(messages, steps, offeredTools, out var repeatedInspection, out var verified, ledger);
                         long remaining = limit - (long)totalInputTokens - totalOutputTokens;
-                        verificationTurn = options.ReserveVerificationTurn && offeredTools.Length > 0 && remaining * 4 <= limit;
+                        verificationTurn = options.ReserveVerificationTurn && offeredTools.Length > 0 && (remaining * 4 <= limit
+                            || (ledger && (stepIndex + 1 == options.MaxSteps
+                                || lastContext + 8192 >= options.LedgerWindowTokens.GetValueOrDefault())));
                         if (verificationTurn)
                         {
                             outbound = [.. outbound, ChatMessage.User(
@@ -100,8 +123,24 @@ public sealed class AgentExecutor : IAgentExecutor, IStreamingAgentExecutor
                                 + "Report unresolved work and unverified checks honestly. Otherwise perform only necessary corrections.")];
                         }
                     }
+                    if (ledger)
+                    {
+                        // Commit policy feedback and tool-set transitions once, before sending.
+                        // ChatRequest snapshots the list. No adapter-only suffix may move between turns.
+                        var current = verificationTurn ? Array.Empty<ToolDefinition>() : turnTools;
+                        if (current.Length > 0 && current.All(t => t.Name.StartsWith("factory.tool.", StringComparison.Ordinal))
+                            && (previousTools is null || !current.SequenceEqual(previousTools)))
+                        {
+                            var names = current.Select(t => t.Name["factory.tool.".Length..].Replace('-', '_'));
+                            messages.Add(ChatMessage.User("Current tools (exact function names): " + string.Join(", ", names)
+                                + ". Use only currently offered functions. Historical names are not permissions."));
+                        }
+                        previousTools = current;
+                        if (!ReferenceEquals(outbound, messages)) messages.Add(outbound[^1]);
+                        outbound = messages;
+                    }
                     response = await _chatModel.CompleteAsync(
-                        new ChatRequest(request.ModelId, outbound, verificationTurn ? [] : turnTools),
+                        new ChatRequest(request.ModelId, outbound, verificationTurn ? [] : turnTools) { AppendOnlyHistory = ledger },
                         context,
                         loopTimeout.Token);
                 }
@@ -114,6 +153,7 @@ public sealed class AgentExecutor : IAgentExecutor, IStreamingAgentExecutor
                 {
                     // Parsing rejected the entire turn before invocation. Never repair or replay
                     // partial arguments. A replacement consumes the normal loop and usage budgets.
+                    Observe(ex.Usage);
                     totalInputTokens += ex.Usage.InputTokens;
                     totalOutputTokens += ex.Usage.OutputTokens;
                     if (options.MaxTotalTokens is > 0 && (long)totalInputTokens + totalOutputTokens >= options.MaxTotalTokens.Value)
@@ -133,9 +173,12 @@ public sealed class AgentExecutor : IAgentExecutor, IStreamingAgentExecutor
                         $"model-error: {ex.GetType().Name}: {ex.Message}");
                 }
 
+                Observe(response.Usage);
                 totalInputTokens += response.Usage?.InputTokens ?? 0;
                 totalOutputTokens += response.Usage?.OutputTokens ?? 0;
-                messages.Add(response.Message);
+                if (ledger && lastContext > options.LedgerWindowTokens.GetValueOrDefault())
+                    return Result(AgentExecutionStatus.TokenBudgetExhausted, null, steps, totalInputTokens, totalOutputTokens,
+                        "Provider context window exceeded.");
 
                 if (options.EnforceToolAllowlist && options.MaxTotalTokens is > 0
                     && (long)totalInputTokens + totalOutputTokens >= options.MaxTotalTokens.Value)
@@ -176,12 +219,12 @@ public sealed class AgentExecutor : IAgentExecutor, IStreamingAgentExecutor
                     if (++consecutiveFailures >= Math.Max(1, options.MaxConsecutiveToolFailures))
                         return Result(AgentExecutionStatus.ToolFailureLimitReached, null, steps, totalInputTokens, totalOutputTokens,
                             "Tool failure limit reached on closed inspections.");
-                    messages.RemoveAt(messages.Count - 1);
                     messages.Add(ChatMessage.User("Rejected the entire batch: no calls ran. Inspection is closed. "
                         + "Only the currently listed tools are available. Send a correction using those tools alone."));
                     continue;
                 }
 
+                messages.Add(response.Message);
                 var toolResults = new List<ToolResult>(toolCalls.Count);
                 foreach (var call in toolCalls)
                 {
@@ -231,7 +274,7 @@ public sealed class AgentExecutor : IAgentExecutor, IStreamingAgentExecutor
     // Only project the outbound context. Original messages, execution evidence and usage
     // accounting stay intact. Never split a provider call batch from its matching results.
     private static IReadOnlyList<ChatMessage> ProjectToolHistory(List<ChatMessage> messages, List<AgentStep> steps, ToolDefinition[] tools,
-        out bool repeatedInspection, out bool verified)
+        out bool repeatedInspection, out bool verified, bool ledger)
     {
         repeatedInspection = false;
         var inspected = new HashSet<(string Tool, string Arguments)>();
@@ -288,7 +331,7 @@ public sealed class AgentExecutor : IAgentExecutor, IStreamingAgentExecutor
             i += calls.Count;
         }
         verified = lastVerification >= 0;
-        if (batches.Count < 2) return messages;
+        if (ledger || batches.Count < 2) return messages;
 
         // Always retain the latest complete observation. Keep older complete batches while they fit.
         int keep = batches.Count - 1;

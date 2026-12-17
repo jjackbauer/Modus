@@ -194,7 +194,7 @@ public static class FactoryRolePack
             Role: definition.Role,
             Objective: definition.Objective,
             InstructionArtifactRef: $"artifact://agent-prompts/{slug}@1",
-            Model: new AgentProfileModelPolicy("model.deepseek", "deepseek-chat"),
+            Model: new AgentProfileModelPolicy("model.deepseek", "deepseek-flash"),
             Skills: [],
             // Every profile pins at least one tool so capability resolution is a real check (F-D.4),
             // not a vacuous loop over an empty list.
@@ -207,8 +207,8 @@ public static class FactoryRolePack
             ContextPolicy: new AgentProfileContextPolicy(
                 "relevant-architecture-and-requirements",
                 "work-item-and-agent-experience",
-                50000),
-            ExecutionPolicy: new AgentProfileExecutionPolicy(24, 2400, 140000, 3),
+                1_048_576),
+            ExecutionPolicy: new AgentProfileExecutionPolicy(24, 2400, 24 * 1_048_576, 3),
             Evaluation: new AgentProfileEvaluation(
                 definition.AllowedEvaluationPolicies[0],
                 definition.EffectiveRequiredGates,

@@ -58,6 +58,8 @@ public sealed record ModelProviderUsage
     }
 
     public int InputTokens { get; }
+    public int? PromptCacheHitTokens { get; init; }
+    public int? PromptCacheMissTokens { get; init; }
 
     public int OutputTokens { get; }
 }

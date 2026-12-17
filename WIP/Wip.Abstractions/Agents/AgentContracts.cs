@@ -8,6 +8,9 @@ public sealed record AgentLoopOptions
 {
     public int MaxSteps { get; init; } = 8;
 
+    /// <summary>Opt into append-only request history with a separate per-call context window.</summary>
+    public int? LedgerWindowTokens { get; init; }
+
     public int? MaxTotalTokens { get; init; }
 
     public TimeSpan Timeout { get; init; } = TimeSpan.FromMinutes(2);
