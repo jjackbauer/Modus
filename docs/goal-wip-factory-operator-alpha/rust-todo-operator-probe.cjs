@@ -496,7 +496,7 @@ function verifyDispatch(manifest) {
       throw new Error('Implementation stopped: '+visible.join(' | ')+' '+output);
     stage='review';
     await page.getByRole('button',{name:'Show review',exact:true}).click();
-    await page.locator('#evidence').filter({hasText: /"review"|"error"/}).waitFor();
+    await page.locator('#evidence').filter({hasText: /"(?:review|error)"\s*:/}).waitFor();
     const evidence=await page.locator('#evidence').innerText();
     writeFileSync(path.join(dir,'review.json'),evidence);
     const {readdirSync,lstatSync}=require('node:fs');

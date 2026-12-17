@@ -277,6 +277,13 @@ evidence[1].subjectDigest=sha(contract);
 const review={headSha:head,reviewedSha:head,baseSha:baseline,requirementDigest:proposal.requirementDigest,contractDigest:sha(contract),
 acceptanceContractDigest:sha(contract),reviewDigest:sha('review'),scenarios:'AC-1=pass,AC-2=pass',
 evidenceDigest:sha('review-evidence|'+evidence.map((e,i)=>kinds[i]+':'+e.artifactDigest).join('|'))};
+// Run the actual pane filter against the loading state captured in run 49965610251.
+const wait=source.slice(source.indexOf("stage='review';")).match(/filter\(\{hasText: (\/[^\n]+?\/)\}\)\.waitFor/);
+assert.ok(wait);
+const ready=new RegExp(wait[1].slice(1,-1));
+assert.equal(ready.test(JSON.stringify({loading:true,kind:'review'},null,2)),false);
+assert.ok(ready.test(JSON.stringify({review,evidence},null,2)));
+assert.ok(ready.test(JSON.stringify({error:'missing'})));
 const check=p=>inspectAcceptedReview(p,proposal,baseline,contract,plan,'Win32NT');
 assert.equal(check({review,evidence}),review);
 for(const mutate of [
