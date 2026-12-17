@@ -177,7 +177,7 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
             profile.DefinitionId,
             new AgentProfileVersion(1),
             BuildPrompt(request),
-            Tools: rustDesktop && request.NativeRepair is not null ? NativeRepairTools() : ToolDefinitions(rustDesktop))
+            Tools: rustDesktop ? NativeRepairTools() : ToolDefinitions(false))
         {
             ReserveVerificationTurn = rustDesktop
         };
@@ -878,7 +878,7 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
 
         var (document, _) = RequirementDocument.Parse(request.RequirementText);
         var instructions = document?.SupportedClassId == SupportedAppClass.RustDesktop
-            ? "- The six possible Factory wire names are list_files, read_file, search_text, apply_patch, write_file, run_command. Call only the exact names in the current tool list; repair and verification turns can omit tools. Never invent an alias or call a tool after it is closed.\n"
+            ? "- The desktop wire names are read_file, search_text, apply_patch, write_file, run_command. Call only the exact names in the current tool list; repair and verification turns can omit tools. Never invent an alias or call a tool after it is closed.\n"
               + "- Use a root Cargo.toml with exactly one runnable desktop binary target, Rust source and meaningful automated tests. A library alone cannot launch. Ignore target/ in Git.\n"
               + "- Do not call Cargo before writing Cargo.toml. If commandState=not-started:manifest-missing, no process was launched; stop invoking Cargo and create the actual manifest and sources. After writing Cargo.toml, a native entry point and a focused automated test, immediately call run_command with exactly subcommand=test and arguments=[] as a standalone tool call. It runs cargo test. Establish a small compiling behavioral slice: the native window must accept a task, save it through the real domain/storage operations, and visibly display it. Test each substantive increment. An empty window, disconnected widgets without working actions, console print, empty main, unused GUI dependency, or window that immediately closes is not a valid first slice. Avoid complex table/layout abstractions before that working behavior exists. If the Cargo observation says desktopEntryPointObservation=empty or console-only, repair the actual runnable GUI entry point (or create its UI module) immediately before further tests or repository inspection. This is a negative observation of conventional src/main.rs, so inspect the actual Cargo target if it differs. Cargo's cargoTestOutcome=no-tests is not a successful test even if exitCode=0. Never disable a Cargo test target with test=false or leave the test-bearing module disconnected. CargoTestOutcome=passed only proves that at least one test ran. A successful intermediate test is NOT readiness: continue implementing ALL frozen scenarios and test them before reporting completion. Do not supply another Cargo subcommand, flags or a shell command. If terminatedByWallTime is true, no result is available. Retry the incremental build immediately. Fix compiler or test failures before rerunning. Do not use a .NET project.\n"
               + "- Native desktop verification can run on interactive Windows or Linux systems without an accelerated graphics adapter. "
@@ -900,9 +900,8 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
             + instructions
             + "- Every tool path is relative to the repository root, for example Cargo.toml or src/main.rs. Never pass an absolute path, drive letter, leading slash, or parent traversal, even when a diagnostic displays one. Use the confined relative path returned by list_files or search_text.\n";
 
-        if (request.NativeRepair is not null)
-            prompt = prompt.Replace("The six possible Factory wire names are list_files, ", "The desktop repair wire names are ", StringComparison.Ordinal)
-                .Replace("list_files or search_text", "search_text", StringComparison.Ordinal);
+        if (document?.SupportedClassId == SupportedAppClass.RustDesktop)
+            prompt = prompt.Replace("list_files or search_text", "search_text", StringComparison.Ordinal);
         if (!string.IsNullOrWhiteSpace(request.ReworkContext))
         {
             prompt += "\n\nYOUR PREVIOUS ATTEMPT WAS REJECTED\n" + ModelReviewContext(request.ReworkContext)

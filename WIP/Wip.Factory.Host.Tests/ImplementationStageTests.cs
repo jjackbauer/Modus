@@ -873,6 +873,8 @@ public sealed class ImplementationStageTests
         var buildPrompt = typeof(RealModelImplementationRunner).GetMethod("BuildPrompt",
             System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic)!;
         var prompt = Assert.IsType<string>(buildPrompt.Invoke(null, [request]));
+        Assert.DoesNotContain("list_files", prompt, StringComparison.Ordinal);
+        Assert.Contains("search_text", prompt, StringComparison.Ordinal);
         Assert.Contains("RECOVERY SESSION " + ordinal, prompt, StringComparison.Ordinal);
         Assert.Contains(expected, prompt, StringComparison.Ordinal);
         Assert.Contains("Preserve the worktree, tests and frozen contract", prompt, StringComparison.Ordinal);
