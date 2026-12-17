@@ -359,6 +359,16 @@ public sealed class ImplementationStageTests
     }
 
     [Fact]
+    public void BuildCandidate_GivenRootCargoManifest_RetainsDiagnosticButNotEvidenceDirectory()
+    {
+        const string context = "scenario=AC-3;step=42;ocr=sha256:abcd;evidence=C:\\Temp\\factory-gui-private\nNext check";
+        var summary = RealModelImplementationRunner.ModelReviewContext(context);
+        Assert.Contains("scenario=AC-3;step=42;ocr=sha256:abcd", summary);
+        Assert.Contains("Next check", summary);
+        Assert.DoesNotContain("factory-gui-private", summary);
+    }
+
+    [Fact]
     public void BuildCandidate_GivenRootCargoManifest_StalledRepairCanRefreshPatchContextWithoutReplacingFiles()
     {
         var tools = RealModelImplementationRunner.FocusedRustRepairTools();
