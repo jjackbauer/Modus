@@ -14,6 +14,8 @@ internal sealed record DesktopRepair(
     string Scenario, int Step, int Occurrences, bool SameFrame, string Transition,
     string ReviewedSha, string? PreviousSha)
 {
+    internal string? PassedPrefixSha { get; init; }
+
     private static readonly Regex Mismatch = new(
         @"\Ascenarios=desktop=fail;platform=(Win32NT|Unix);failures=desktop:desktop-driver-failed:" +
         @"cause=desktop-observation-mismatch;scenario=(AC-[1-9][0-9]*);step=(0|[1-9][0-9]*);" +
@@ -52,12 +54,24 @@ internal sealed record DesktopRepair(
         // Retries, different binaries and changed pixels cannot prove behavioral progress.
         var seen = new HashSet<string>(StringComparer.Ordinal) { reviewedSha };
         string? previous = null;
+        string? passedPrefix = null;
+        int later = -1;
         bool sameFrame = false;
         foreach (var row in coverage.Skip(1))
         {
             var match = Parse(row);
             if (match is null || match.Groups[1].Value != latest.Groups[1].Value ||
-                match.Groups[2].Value != id || match.Groups[3].Value != latest.Groups[3].Value ||
+                match.Groups[2].Value != id || row.ReviewedSha == reviewedSha) continue;
+            // The driver stops on the first mismatch. A later group on this same
+            // scenario proves the earlier groups were observed on that revision.
+            if (passedPrefix is null && int.TryParse(match.Groups[3].Value, out int candidate)
+                && candidate > step && candidate < scenario.Steps.Count && Observation(scenario.Steps[candidate])
+                && (candidate + 1 == scenario.Steps.Count || !Observation(scenario.Steps[candidate + 1])))
+            {
+                passedPrefix = row.ReviewedSha;
+                later = candidate;
+            }
+            if (match.Groups[3].Value != latest.Groups[3].Value ||
                 !seen.Add(row.ReviewedSha)) continue;
             if (previous is null)
             {
@@ -82,7 +96,11 @@ internal sealed record DesktopRepair(
             .Select(s => s[5..]).ToArray();
         transition += ObservedInputs(latest.Groups[6].Value, id, step, latest.Groups[5].Value, typed,
             steps.Skip(failed).Take(step - failed + 1).ToArray());
-        return new DesktopRepair(id, step, seen.Count, sameFrame, transition, reviewedSha, previous);
+        if (passedPrefix is not null)
+            transition += $" Regression: revision {passedPrefix} passed this group before failing step {later}. "
+                + "Restore the earlier behavior while preserving the subsequent transition. Test both in a single sequence.";
+        return new DesktopRepair(id, step, seen.Count, sameFrame, transition, reviewedSha, previous)
+            { PassedPrefixSha = passedPrefix };
     }
 
     internal static string ObservedInputs(string directory, string scenario, int step, string expectedHash, string[] typed, string[]? checks = null)

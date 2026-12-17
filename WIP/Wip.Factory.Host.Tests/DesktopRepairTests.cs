@@ -75,6 +75,23 @@ public sealed class DesktopRepairTests
     }
 
     [Fact]
+    public void Identify_GivenRegression_UsesLatestLaterGroupWithoutResettingStagnation()
+    {
+        var current = Mismatch('d', step: 18);
+        var later = Mismatch('c', step: 21);
+        ReviewCheckExecution[] history =
+        [
+            Mismatch('a'), Mismatch('b', step: 21), later, Mismatch('e', step: 21, platform: "Unix"),
+            Mismatch('f', step: 20), current
+        ];
+        var repair = Assert.IsType<DesktopRepair>(DesktopRepair.Identify(Contract, current.ReviewedSha, history));
+        Assert.Equal(2, repair.Occurrences);
+        Assert.Equal(new string('a', 40), repair.PreviousSha);
+        Assert.Equal(later.ReviewedSha, repair.PassedPrefixSha);
+        Assert.Contains("before failing step 21", repair.Brief);
+    }
+
+    [Fact]
     public void Identify_GivenInterleavedFailures_CountsOnlyDistinctRevisionsOfTheSameBehavior()
     {
         var first = Mismatch('a');
