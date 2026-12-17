@@ -40,6 +40,22 @@ public sealed class DesktopRepairTests
     }
 
     [Fact]
+    public void Identify_AfterEmptyView_TracesInheritedFocusOnlyForListCommands()
+    {
+        var plan = Contract with { Desktop = [new("AC-2", [
+            "see:Tasks", "key:ctrl+2", "absent:item", "see:Tasks",
+            "key:ctrl+3", "key:space", "key:ctrl+2", "see:item"
+        ])] };
+        var failure = Mismatch('a', 7, contract: plan);
+        var repair = Assert.IsType<DesktopRepair>(DesktopRepair.Identify(plan, failure.ReviewedSha, [failure]));
+        Assert.Contains("previous view [key:ctrl+2]", repair.Transition);
+        Assert.Contains("dispatch guards", repair.Transition);
+        var earlier = Mismatch('b', 3, contract: plan);
+        Assert.DoesNotContain("dispatch guards",
+            Assert.IsType<DesktopRepair>(DesktopRepair.Identify(plan, earlier.ReviewedSha, [earlier])).Transition);
+    }
+
+    [Fact]
     public void Identify_GivenSevenRejectedRevisions_ChangesDiagnosticsDespiteDifferentBinariesAndScreens()
     {
         ReviewCheckExecution[] history =

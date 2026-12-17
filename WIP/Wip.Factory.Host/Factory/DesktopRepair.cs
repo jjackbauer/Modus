@@ -109,6 +109,16 @@ internal sealed record DesktopRepair(
         string Slice(int from, int to) => string.Join(" -> ", steps.Skip(from).Take(to - from));
         string transition = $"Previous matched group [{Slice(start, action)}]. Inputs [{Slice(action, failed)}]. " +
             $"Failed observation group [{Slice(failed, step + 1)}].";
+        if (steps.Skip(start).Take(action - start).Any(s => s.StartsWith("absent:", StringComparison.Ordinal))
+            && steps.Skip(action).Take(failed - action).Any(s => s is "key:space" or "key:delete"))
+        {
+            int prior = start;
+            while (prior > 0 && !Observation(steps[prior - 1])) prior--;
+            transition += $" Inputs entering the previous view [{Slice(prior, start)}]. " +
+                "Check whether an empty view transfers focus to a text filter that blocks the next shortcut. " +
+                "Trace the actual dispatch guards starting with that focus, then selection and focus on repopulation. " +
+                "Calling view and toggle methods directly bypasses the suspected failure.";
+        }
         // Summarize only known contract values. Never pass arbitrary screen text to the model.
         var typed = steps.Skip(action).Take(failed - action).Where(s => s.StartsWith("type:", StringComparison.Ordinal))
             .Select(s => s[5..]).ToArray();
