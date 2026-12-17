@@ -150,6 +150,27 @@ public sealed class DesktopRepairTests
     }
 
     [Fact]
+    public async Task InspectAsync_GivenDistantWindowClone_ShowsBothRegistrationsBeyondSearchLimit()
+    {
+        var root = Directory.CreateTempSubdirectory("factory-desktop-inspect-");
+        try
+        {
+            var src = root.CreateSubdirectory("src");
+            var code = "win.handle(keyboard);\n" + string.Concat(Enumerable.Repeat("// focus\n", 80))
+                + "let mut other = win.clone();\nother.handle(mouse_only); // private-value";
+            await File.WriteAllTextAsync(Path.Combine(src.FullName, "main.rs"), code);
+            var item = Mismatch('b');
+            var repair = Assert.IsType<DesktopRepair>(DesktopRepair.Identify(Contract, item.ReviewedSha, [Mismatch('a'), item]));
+            var evidence = await repair.InspectAsync(root.FullName, "", new SecretRedactor(["private-value"]), default);
+            Assert.Contains("win.handle(keyboard)", evidence);
+            Assert.Contains("other = win.clone()", evidence);
+            Assert.Contains("other.handle(mouse_only)", evidence);
+            Assert.DoesNotContain("private-value", evidence);
+        }
+        finally { root.Delete(recursive: true); }
+    }
+
+    [Fact]
     public async Task InspectAsync_GivenRepeatedFailures_ChangesEvidenceBeforeAnIsolatedToolFreeDiagnosis()
     {
         var root = Directory.CreateTempSubdirectory("factory-desktop-inspect-");
