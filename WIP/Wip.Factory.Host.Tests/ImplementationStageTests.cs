@@ -208,6 +208,15 @@ public sealed class ImplementationStageTests
         }
     }
 
+    [Theory]
+    [InlineData("check=101; check=wall-limit; check=wall-limit; reason=verification-not-ready", true)]
+    [InlineData("check=wall-limit; check=0; check=wall-limit", false)]
+    [InlineData("check=wall-limit", false)]
+    public void BuildCandidate_GivenRootCargoManifest_RecognizesRepeatedWallLimit(string summary, bool expected)
+    {
+        Assert.Equal(expected, RealModelImplementationRunner.RepeatedWallLimit(summary));
+    }
+
     [Fact]
     public void BuildCandidate_GivenRootCargoManifest_FlagsWindowRelativePlacementOutsideGroup()
     {
