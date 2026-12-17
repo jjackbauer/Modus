@@ -366,6 +366,8 @@ function verifyDispatch(manifest) {
           if(visualMismatch){
             assert.equal(rejected.desktopRepair?.occurrences,decision.streak,'Factory lost the native failure history');
             assert.equal(rejected.desktopRepair.strategy,decision.strategy,'Unexpected factory diagnostic');
+            const flags=/before Enter \(input order, 1=recognized\): ([01]{1,128})\./.exec(rejected.desktopRepair.transition||'');
+            if(flags)console.log('Submission recognition flags',flags[1]);
             console.log('Verified factory diagnostic',decision.strategy,rejected.desktopRepair.sameFrame);
           }
           reviewedRepairDigest=rejected.evidenceDigest;
