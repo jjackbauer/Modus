@@ -77,7 +77,8 @@ function repairMissingCargoRequirements({headSha,evidenceDigest,evidence},frozen
      /^scenarios=desktop=fail;platform=Win32NT;failures=desktop:desktop-driver-failed:candidate-exit=1;stderr=sha256:[0-9a-f]{64};cause=(?:opengl-2-unavailable|wgpu-adapter-unavailable);evidence=.+$/.test(coverage.detail))return true;
   if(build.outcome==='passed' && architecture.outcome==='passed' && coverage.outcome==='failed' &&
      (/^scenarios=desktop=fail;platform=Win32NT;failures=desktop:desktop-driver-failed:candidate-exit=0;stderr=sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855;cause=clean-exit-before-first-observation;evidence=.+$/.test(coverage.detail) ||
-     /^scenarios=desktop=fail;platform=Win32NT;failures=desktop:desktop-driver-failed:candidate-exit=3221225477;stderr=sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855;cause=windows-access-violation;evidence=.+$/.test(coverage.detail))){
+     /^scenarios=desktop=fail;platform=Win32NT;failures=desktop:desktop-driver-failed:candidate-exit=3221225477;stderr=sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855;cause=windows-access-violation;evidence=.+$/.test(coverage.detail) ||
+     /^scenarios=desktop=fail;platform=Win32NT;failures=desktop:desktop-driver-failed:candidate-exit=101;stderr=sha256:[0-9a-f]{64};cause=fltk-null-widget;evidence=.+$/.test(coverage.detail))){
     const sha=s=>'sha256:'+createHash('sha256').update(s).digest('hex');
     const kinds=['Validation','RequirementCoverage','ArchitecturalConformance','Security'];
     return /^sha256:[0-9a-f]{64}$/.test(frozenContractDigest||'') &&
@@ -626,8 +627,8 @@ function verifyDispatch(manifest) {
     const ledger=path.join(control,'telemetry','session-traces.jsonl');
     if(existsSync(ledger)){
       for(const line of readFileSync(ledger,'utf8').split(/\r?\n/).filter(Boolean)){
-        const {SessionId,WorkItemId,ModelId,InputTokens,OutputTokens,PromptCacheHitTokens,PromptCacheMissTokens,LedgerWindowTokens,Outcome,FailureCategory,ToolNames,Summary,RecordedAtUtc}=JSON.parse(line);
-        manifest.dispatch.push({SessionId,WorkItemId,ModelId,InputTokens,OutputTokens,PromptCacheHitTokens,PromptCacheMissTokens,LedgerWindowTokens,Outcome,FailureCategory,ToolNames,Summary,RecordedAtUtc});
+        const {SessionId,WorkItemId,AgentDefinitionId,ModelId,InputTokens,OutputTokens,PromptCacheHitTokens,PromptCacheMissTokens,LedgerWindowTokens,Outcome,FailureCategory,ToolNames,Summary,RecordedAtUtc}=JSON.parse(line);
+        manifest.dispatch.push({SessionId,WorkItemId,AgentDefinitionId,ModelId,InputTokens,OutputTokens,PromptCacheHitTokens,PromptCacheMissTokens,LedgerWindowTokens,Outcome,FailureCategory,ToolNames,Summary,RecordedAtUtc});
       }
     }
     const digest=buf=>createHash('sha256').update(buf).digest('hex');

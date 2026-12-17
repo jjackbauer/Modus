@@ -48,7 +48,14 @@ internal static class DesktopContractRunner
             var accessViolation = code == 0xC0000005L && stderrBytes.Length == 0 && File.Exists(driverLog)
                 && File.ReadLines(driverLog).LastOrDefault(static line => !string.IsNullOrWhiteSpace(line))
                     == $"RuntimeError: desktop-process-exited:{code}:stderr-sha256={digest}";
-            var cause = accessViolation ? ";cause=windows-access-violation"
+            var nullWidget = code == 101 && suffix == "0" && stderrBytes.Length < 4096
+                && !Directory.EnumerateFiles(evidence, "AC-*.png").Any()
+                && stderr.Replace('\\', '/').Contains("/fltk-1.5.24/src/widget.rs:100:9:", StringComparison.Ordinal)
+                && stderr.Split('\n').Any(line => line.TrimEnd('\r') == "assertion failed: !w.is_null()")
+                && File.Exists(driverLog) && File.ReadLines(driverLog).LastOrDefault(line => !string.IsNullOrWhiteSpace(line))
+                    == $"RuntimeError: desktop-process-exited:101:stderr-sha256={digest}";
+            var cause = nullWidget ? ";cause=fltk-null-widget"
+                : accessViolation ? ";cause=windows-access-violation"
                 : stderr is openGlFailure or openGlFailure + "\n" or openGlFailure + "\r\n"
                 ? ";cause=opengl-2-unavailable"
                 : stderr is wgpuFailure or wgpuFailure + "\n" or wgpuFailure + "\r\n"

@@ -209,6 +209,39 @@ public sealed class ImplementationStageTests
     }
 
     [Fact]
+    public void BuildCandidate_GivenRootCargoManifest_DesignerHasNoEditorAuthority()
+    {
+        var profile = Wip.Factory.Adaptation.FactoryRolePack.DesignerProfile;
+        var design = RealModelImplementationRunner.DesignDispatch(new("work-test"), "visual brief");
+        Assert.Equal("factory.ui-ux-designer", design.AgentDefinitionId.Value);
+        Assert.Equal(profile.DefinitionId, design.AgentDefinitionId);
+        Assert.Empty(profile.Tools);
+        Assert.Single(profile.Permissions.Requested);
+        Assert.Empty(design.Tools!);
+        Assert.Contains("1024x768", design.SystemPrompt!);
+        Assert.Contains("visual brief", design.Task);
+    }
+
+    [Fact]
+    public void DesktopContract_GivenCandidateExits_RequiresCorroboratedFltkStartupPanic()
+    {
+        var directory = Directory.CreateTempSubdirectory("factory-panic-");
+        try
+        {
+            const string panic = "panicked at registry/fltk-1.5.24/src/widget.rs:100:9:\nassertion failed: !w.is_null()\n";
+            var digest = ReviewEvidence.Digest(panic)[7..];
+            File.WriteAllText(Path.Combine(directory.FullName, "candidate-stderr-0.log"), panic);
+            File.WriteAllText(Path.Combine(directory.FullName, "candidate-exit-0.json"),
+                JsonSerializer.Serialize(new { exitCode = 101, stderrSha256 = digest }));
+            Assert.DoesNotContain("fltk-null-widget", DesktopContractRunner.DriverFailure(directory.FullName));
+            File.WriteAllText(Path.Combine(directory.FullName, "driver.log"),
+                $"RuntimeError: desktop-process-exited:101:stderr-sha256={digest}");
+            Assert.Contains("cause=fltk-null-widget;", DesktopContractRunner.DriverFailure(directory.FullName));
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
+    [Fact]
     public async Task DesktopContract_GivenCandidateExits_PreservesRevisionBoundFailureEvidence()
     {
         var directory = Directory.CreateTempSubdirectory("factory-desktop-exit-");

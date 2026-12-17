@@ -165,6 +165,18 @@ public static class FactoryRolePack
     public static IReadOnlyList<AgentProfileDraft> Profiles { get; } =
         Definitions.Select(CreateInitialProfile).ToArray();
 
+    // Optional desktop specialist. The nine baseline workflow roles retain their identities.
+    public static FactoryAgentDefinition DesktopDesigner { get; } =
+        Definition("ui-ux-designer", "UI/UX Designer",
+            "Specify accessible visual hierarchy, interaction states and responsive desktop layout.",
+            ["design task flows", "check layout constraints"], [PermissionCatalog.ModelInvoke], "model.deepseek");
+
+    public static AgentProfileDraft DesignerProfile { get; } = CreateInitialProfile(DesktopDesigner) with
+    {
+        Tools = [],
+        ExecutionPolicy = new AgentProfileExecutionPolicy(1, 120, 1_048_576, 1)
+    };
+
     private static FactoryAgentDefinition Definition(
         string definitionId,
         string role,
