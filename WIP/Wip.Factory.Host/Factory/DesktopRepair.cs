@@ -80,12 +80,12 @@ internal sealed record DesktopRepair(
         // Summarize only known contract values. Never pass arbitrary screen text to the model.
         var typed = steps.Skip(action).Take(failed - action).Where(s => s.StartsWith("type:", StringComparison.Ordinal))
             .Select(s => s[5..]).ToArray();
-        if (typed.Length > 0)
-            transition += ObservedInputs(latest.Groups[6].Value, id, step, latest.Groups[5].Value, typed);
+        transition += ObservedInputs(latest.Groups[6].Value, id, step, latest.Groups[5].Value, typed,
+            steps.Skip(failed).Take(step - failed + 1).ToArray());
         return new DesktopRepair(id, step, seen.Count, sameFrame, transition, reviewedSha, previous);
     }
 
-    internal static string ObservedInputs(string directory, string scenario, int step, string expectedHash, string[] typed)
+    internal static string ObservedInputs(string directory, string scenario, int step, string expectedHash, string[] typed, string[]? checks = null)
     {
         try
         {
@@ -100,9 +100,21 @@ internal sealed record DesktopRepair(
             var bytes = File.ReadAllBytes(file.FullName);
             if (Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)).ToLowerInvariant() != expectedHash) return "";
             string ocr = System.Text.Encoding.UTF8.GetString(bytes);
+            // Grouped observations share a frame. Report only the matching assertion indices.
+            string result = "";
+            if (checks is { Length: > 0 })
+            {
+                bool Seen(string check) => ocr.Contains(check[(check.IndexOf(':') + 1)..], StringComparison.OrdinalIgnoreCase);
+                result = " Whole-window OCR: " + string.Join(", ", checks.Select((check, index) =>
+                    $"step {step - checks.Length + 1 + index} " + (Seen(check) ? "seen" : "not recognized"))) + ".";
+                if (checks.Any(check => check.StartsWith("absent:", StringComparison.Ordinal) && Seen(check)))
+                    result += " A forbidden value remains visible. Inspect stale editor contents, selection details and status text even if the filtered list is empty. "
+                        + "Check whether earlier positive observations came from an unsaved input instead of a persisted row. Trace Tab and Enter before changing filter logic.";
+            }
+            if (typed.Length == 0) return result;
             var observations = typed.Select((value, index) =>
                 $"input {index + 1} " + (ocr.Contains(value, StringComparison.OrdinalIgnoreCase) ? "seen" : "not recognized"));
-            return " OCR after this group (presence only, not correctness): " + string.Join(", ", observations) +
+            return result + " OCR after this group (presence only, not correctness): " + string.Join(", ", observations) +
                 ". If early inputs are missing but later ones are visible, check initial focus and Tab order before changing save logic.";
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
@@ -144,10 +156,10 @@ internal sealed record DesktopRepair(
     {
         var pattern = Strategy switch
         {
-            "input-routing" => "focus|shortcut|event_key|keydown|keyup|key::|handle[(]|keyboard|key_pressed",
+            "input-routing" => "focus|tab|enter|shortcut|event_key|keydown|keyup|key::|handle[(]|keyboard|key_pressed",
             "state-invariants" => "borrow|selected|selection|toggle|visible|filter|retain[(]|persist|save[(]|load[(]",
             "revision-differential" => "set_callback|handle[(]|impl |fn |#\\[test\\]|on_event",
-            "rendering-audit" => "refresh|render|redraw|draw[(]|resize|visible|label|text_size|font|rebuild|layout",
+            "rendering-audit" => "set_value|hide[(]|clear[(]|refresh|render|redraw|draw[(]|resize|visible|label|text_size|font|rebuild|layout",
             _ => throw new InvalidOperationException("A first observation requires no repeat diagnosis.")
         };
         var found = await new SearchTextTool().ExecuteAsync(

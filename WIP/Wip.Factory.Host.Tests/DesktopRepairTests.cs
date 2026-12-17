@@ -196,6 +196,27 @@ public sealed class DesktopRepairTests
     }
 
     [Fact]
+    public void ObservedInputs_GivenNoTyping_IdentifiesStaleTextAcrossTheWholeWindow()
+    {
+        var directory = Directory.CreateTempSubdirectory("factory-gui-");
+        try
+        {
+            const string text = "tasks title harvest iso date garden private-screen-marker";
+            var path = Path.Combine(directory.FullName, "AC-2-21.txt");
+            File.WriteAllText(path, text);
+            string Observe() => DesktopRepair.ObservedInputs(directory.FullName, "AC-2", 21,
+                ReviewEvidence.Digest(text)[7..], [], ["absent:harvest", "see:Tasks"]);
+            var summary = Observe();
+            Assert.Contains("step 20 seen, step 21 seen", summary);
+            Assert.Contains("stale editor", summary);
+            Assert.DoesNotContain("private-screen-marker", summary);
+            File.AppendAllText(path, "tampered");
+            Assert.Empty(Observe());
+        }
+        finally { directory.Delete(recursive: true); }
+    }
+
+    [Fact]
     public void ObservedInputs_GivenShiftedFields_UsesOnlyBoundContractValuePresence()
     {
         var directory = Directory.CreateTempSubdirectory("factory-gui-");
