@@ -209,6 +209,16 @@ public sealed class ImplementationStageTests
     }
 
     [Fact]
+    public void BuildCandidate_GivenRootCargoManifest_FlagsWindowRelativePlacementOutsideGroup()
+    {
+        const string group = "let mut detail = Group::new(640, 120, 360, 580, None);\n";
+        const string bad = "let mut heading = Frame::new(16, 0, 320, 28, None);";
+        Assert.Contains("(640,120)", RealModelImplementationRunner.LayoutHint(group + bad));
+        Assert.Empty(RealModelImplementationRunner.LayoutHint(group + bad.Replace("16, 0", "656, 128")));
+        Assert.Empty(RealModelImplementationRunner.LayoutHint(group + "detail.end();\n" + bad));
+    }
+
+    [Fact]
     public void BuildCandidate_GivenRootCargoManifest_DesignerHasNoEditorAuthority()
     {
         var profile = global::Wip.Factory.Adaptation.FactoryRolePack.DesignerProfile;
