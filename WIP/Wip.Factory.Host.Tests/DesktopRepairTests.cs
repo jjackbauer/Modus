@@ -271,6 +271,8 @@ public sealed class DesktopRepairTests
             var flags = Path.ChangeExtension(path, ".before");
             File.WriteAllText(flags, "1111");
             Assert.Contains("before Enter (input order, 1=recognized): 1111", Observe());
+            File.WriteAllText(flags, "0000");
+            Assert.Contains("open command reaches a handler", Observe());
             File.WriteAllText(flags, "0bad");
             Assert.DoesNotContain("before Enter", Observe());
             File.AppendAllText(path, "orchard");

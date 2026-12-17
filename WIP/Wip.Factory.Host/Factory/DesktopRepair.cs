@@ -137,7 +137,9 @@ internal sealed record DesktopRepair(
                 if (bits.Length == typed.Length && bits.All(c => c is '0' or '1'))
                 {
                     result += " Advisory OCR immediately before Enter (input order, 1=recognized): " + bits + ".";
-                    result += bits.All(c => c == '1')
+                    result += bits.All(c => c == '0') && typed.Length > 1
+                        ? " No typed value recognized before submit. First determine whether the open command reaches a handler with the initial widget focused. Test shortcut propagation and whether refresh hides or resets the editor. Do not assume validation or persistence is at fault."
+                        : bits.All(c => c == '1')
                         ? " Check field assignment, validation, submit dispatch and refresh before altering typing."
                         : " Trace unrecognized fields from focus acquisition through each Tab and native text handler.";
                 }

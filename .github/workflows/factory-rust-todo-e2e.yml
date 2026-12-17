@@ -9,41 +9,6 @@ concurrency:
   group: factory-rust-todo-e2e
   cancel-in-progress: false
 jobs:
-  inspect-repair-history:
-    runs-on: ubuntu-latest
-    permissions:
-      actions: read
-      contents: read
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          artifact-ids: 17086624524
-          github-token: ${{ github.token }}
-          run-id: 49988864719
-          path: earlier
-          merge-multiple: true
-      - uses: actions/download-artifact@v4
-        with:
-          artifact-ids: 17102899088
-          github-token: ${{ github.token }}
-          run-id: 50027823639
-          path: later
-          merge-multiple: true
-      - name: Compare toolkit and callback counts without executing or sharing products
-        run: |
-          python3 -I - <<'PY'
-          from pathlib import Path
-          import json, tarfile, re
-          for root in map(Path, ["earlier","later"]):
-              for path in root.glob("*-review-rejected.json"):
-                  transition=(json.loads(path.read_bytes()).get("desktopRepair") or {}).get("transition","")
-                  print("Submit",re.findall("recognized[)]: ([01]+)", transition),re.findall("input [0-9]+ (?:not recognized|seen)",transition))
-              for tar in root.glob("tree-*.tar"):
-                  with tarfile.open(tar) as archive:
-                      lines = [archive.extractfile(f).read().decode(errors="replace") for f in archive if f.isfile() and f.name.endswith(".rs") and f.size<300000]
-                      src="\n".join(lines)
-                      print("Signals",root,len(src),[(name,src.count(name)) for name in ["fltk","egui","minifb","app::channel","handle(","set_callback","RefCell","take_focus","KeyDown","Shortcut","set_trigger","app::add_handler","KeyUp","Event::","app.wait","while ","unsafe"]])
-          PY
   operator-ui:
     runs-on: windows-latest
     timeout-minutes: 110
