@@ -25,6 +25,7 @@ jobs:
           run-id: 49988864719
           path: previous
           merge-multiple: true
+      - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr python3-pil
       - name: Identify previous failed observation without executing candidate files
         run: |
           python3 -I - <<'PY'
@@ -34,6 +35,15 @@ jobs:
           assert hashlib.sha256(contract).hexdigest() == "f71d6f6475d85bf1627a4edf157649cf7365ed4f099f76a237fb8b031a576904"
           report = runpy.run_path("docs/goal-wip-factory-operator-alpha/linux-native-verify.py")["report_failure"]
           report(root / "native-gui", json.loads(contract)["desktop"])
+          from PIL import Image
+          import subprocess
+          for n in [9,15]:
+              img=Image.open(root / "native-gui" / f"AC-2-{n}.png")
+              for scale in [1,2,3]:
+                  img.convert("L").resize((img.width*scale,img.height*scale)).save("/tmp/scale.png")
+                  for mode in ["3","6","11","12"]:
+                      text=subprocess.check_output(["tesseract","/tmp/scale.png","stdout","--psm",mode],stderr=subprocess.DEVNULL).decode().lower()
+                      print("Frame",n,scale,mode,[(s,s in text) for s in ("harvest","orchard","garden","2031","high","required")])
           PY
   operator-ui:
     runs-on: windows-latest
