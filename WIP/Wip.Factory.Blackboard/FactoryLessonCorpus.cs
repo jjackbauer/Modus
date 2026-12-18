@@ -102,6 +102,7 @@ public sealed class FactoryLessonCorpus(string root)
             new AgentProfileVersion(1), new("shared-corpus-v1"), "retrospective", true);
         var groups = Read().GroupBy(row => row.Lesson)
             .OrderByDescending(g => activeCases?.Contains(g.Key) == true)
+            .ThenByDescending(g => g.Key == "delivery" && g.Any(row => row.Outcome == "passed"))
             .ThenByDescending(g => g.Any(row => row.Outcome == "failed"))
             .ThenByDescending(g => g.Count(row => row.Outcome == "failed"))
             .ThenBy(g => g.Key, StringComparer.Ordinal);
@@ -131,6 +132,7 @@ public sealed class FactoryLessonCorpus(string root)
     {
         string[] needles = selection.Content.Script switch
         {
+            "trace-startup" => [".handle(", "sync_mode(", "as_widget_ptr(", "redraw(", "show(", "hide("],
             "trace-close" => ["borrow_mut(", ".borrow(", "take_focus(", ".hide(", "Close", "quit("],
             "trace-validation" => ["validate", "error", "redraw(", "set_label("],
             "trace-input" => ["KeyDown", "Shortcut", "take_focus(", ".handle(", ".set_callback("],

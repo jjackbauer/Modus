@@ -40,6 +40,32 @@ public sealed class DesktopRepairTests
     }
 
     [Fact]
+    public void DriverFailure_GivenStackOverflow_RequiresExactBoundStartupEvidence()
+    {
+        var dir = Directory.CreateTempSubdirectory("factory-gui-");
+        try
+        {
+            string At(string name) => Path.Combine(dir.FullName, name);
+            const string message = "\nthread 'main' (1148) has overflowed its stack\n";
+            var hash = AcceptanceContract.DigestOf(message)[7..];
+            File.WriteAllText(At("candidate-stderr-0.log"), message);
+            File.WriteAllText(At("candidate-exit-0.json"), System.Text.Json.JsonSerializer.Serialize(
+                new { exitCode = 3221225725L, stderrSha256 = hash }));
+            string Classify() => DesktopContractRunner.DriverFailure(dir.FullName);
+            const string expected = "cause=windows-startup-stack-overflow";
+            Assert.DoesNotContain(expected, Classify());
+            File.WriteAllText(At("driver.log"), $"RuntimeError: desktop-process-exited:3221225725:stderr-sha256={hash}\n");
+            Assert.Contains(expected, Classify());
+            File.WriteAllText(At("AC-1-0.png"), "late");
+            Assert.DoesNotContain(expected, Classify());
+            File.Delete(At("AC-1-0.png"));
+            File.AppendAllText(At("candidate-stderr-0.log"), "changed");
+            Assert.DoesNotContain(expected, Classify());
+        }
+        finally { dir.Delete(true); }
+    }
+
+    [Fact]
     public void Replay_GivenPreviouslyRejectedTransition_ProjectsActionsOnlyForIdenticalContract()
     {
         var script = new global::Wip.Factory.Blackboard.CaseReplay(Contract.Digest[7..], "dispatch",

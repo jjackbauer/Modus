@@ -359,6 +359,19 @@ console.log('review proof negative checks pass');
  assert.equal(repairReview(crash,sha('wrong')),false);
  crash.evidence[3].outcome='failed';
  assert.equal(repairReview(crash,frozen),false);
+ const overflow=structuredClone(observed);
+ const crashed=overflow.evidence[1];
+ crashed.detail=crashed.detail.replace('candidate-exit=0','candidate-exit=3221225725')
+   .replace(/stderr=sha256:[0-9a-f]{64}/,'stderr=sha256:772f0cd887d9250c20f8197714bc2db441571cdc0778e98785e4c4c3d6ce774e')
+   .replace(';evidence=',';cause=windows-startup-stack-overflow;evidence=');
+ crashed.artifactDigest=sha(frozen+'|'+crashed.detail+'|');
+ overflow.evidenceDigest=aggregate(overflow.evidence);
+ assert.equal(repairReview(overflow,frozen),true);
+ assert.equal(repairReview(overflow,sha('wrong')),false);
+ crashed.detail=crashed.detail.replace('3221225725','101');
+ crashed.artifactDigest=sha(frozen+'|'+crashed.detail+'|');
+ overflow.evidenceDigest=aggregate(overflow.evidence);
+ assert.equal(repairReview(overflow,frozen),false);
  const panic=structuredClone(observed);
  const p=panic.evidence[1];
  p.detail=p.detail.replace('candidate-exit=0','candidate-exit=101').replace(';evidence=',';cause=fltk-null-widget;evidence=');

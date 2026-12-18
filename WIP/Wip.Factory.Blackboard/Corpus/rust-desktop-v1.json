@@ -163,5 +163,47 @@
     ],
     "applied": [],
     "recurring": []
+  },
+  {
+    "run": "50344328056",
+    "attempt": "1",
+    "factory": "e9935355890907299ff4e40cb49b9ad1ffac8f9f",
+    "contract": "ab3580df8b6cba1c1cd8a4f21732d1fcd0371e2e67584b4ceded0f6fe8d55c13",
+    "outcome": "failed",
+    "windows": "failure",
+    "linux": "skipped",
+    "bound": true,
+    "retries": 2,
+    "dispatches": 13,
+    "inputTokens": 7457726,
+    "outputTokens": 141190,
+    "used": [],
+    "failures": [
+      [
+        "startup",
+        "launch",
+        0
+      ],
+      [
+        "startup",
+        "launch",
+        0
+      ]
+    ],
+    "signals": [
+      [
+        "startup",
+        "failed",
+        "227ade796ae76114c2556782300588dc7b54658ea413e2e4581f48f64e92d529"
+      ],
+      [
+        "startup",
+        "failed",
+        "fe6c99c503ecad210125504f1d56119f332c8a0f6d0099c9b239aa580c8922c0"
+      ]
+    ],
+    "cases": [],
+    "applied": [],
+    "recurring": []
   }
 ]

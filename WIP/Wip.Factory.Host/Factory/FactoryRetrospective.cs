@@ -1,5 +1,7 @@
 using System.Text;
 using System.Text.Json;
+using Wip.Factory.Agents.Core.Tools;
+using Wip.Factory.Wip.Isolation;
 using Wip.Factory.Blackboard;
 using Wip.Factory.Contracts.Blackboard;
 using Wip.Factory.Wip.Fanout;
@@ -34,7 +36,9 @@ internal sealed class FactoryRetrospective(FactoryControlRoot control)
         var proof = "review|" + revision + "|" + ReviewEvidenceStore.AggregateDigest(checks);
         if (accepted) { Record("delivery", true, proof); return; }
         var detail = checks.FirstOrDefault(e => e.Kind == ReviewCheckKind.RequirementCoverage)?.Detail ?? "";
-        string signal = detail.Contains(":cause=desktop-close-timeout;", StringComparison.Ordinal) ? "shutdown"
+        string signal = detail.Contains(";cause=windows-startup-stack-overflow;", StringComparison.Ordinal)
+            || detail.Contains(";cause=windows-access-violation;", StringComparison.Ordinal) ? "startup"
+            : detail.Contains(":cause=desktop-close-timeout;", StringComparison.Ordinal) ? "shutdown"
             : detail.Contains(":cause=desktop-observation-mismatch;", StringComparison.Ordinal) ? "dispatch"
             : checks.Any(e => e.Kind == ReviewCheckKind.Validation && !e.Passed) ? "build" : "delivery";
         if ((signal is "dispatch" or "shutdown") && DesktopRepair.Identify(contract, revision, checks) is { } repair)
@@ -83,7 +87,7 @@ internal sealed class FactoryRetrospective(FactoryControlRoot control)
     }
 
     internal async ValueTask<FactoryWorkDispatch> PrepareAsync(FactoryWorkDispatch job, string source,
-        AcceptanceContract? contract, CancellationToken cancellationToken)
+        AcceptanceContract? contract, string worktree, CancellationToken cancellationToken)
     {
         try
         {
@@ -94,6 +98,13 @@ internal sealed class FactoryRetrospective(FactoryControlRoot control)
                 job.AgentProfileVersion, [BlackboardView.AgentCapabilities], 720), reader, cancellationToken,
                 cases.Select(c => c.Lesson).ToHashSet(StringComparer.Ordinal));
             if (selected.Count == 0) return job;
+            string? moduleSource = null;
+            if (System.Text.RegularExpressions.Regex.IsMatch(source, @"(?m)^\s*(pub\s+)?mod\s+ui\s*;"))
+            {
+                string file = WorkspacePaths.Resolve(worktree, "src/ui.rs");
+                if (File.Exists(file) && new FileInfo(file).Length <= 180_000)
+                    moduleSource = await File.ReadAllTextAsync(file, cancellationToken);
+            }
             var guidance = new StringBuilder("\nSHARED FACTORY EXPERIENCE (advisory, verify on this revision).");
             var folder = Path.Combine(control.Root, "telemetry", "lesson-use");
             Directory.CreateDirectory(folder);
@@ -104,6 +115,8 @@ internal sealed class FactoryRetrospective(FactoryControlRoot control)
                     .Append(entry.Content.Skill).Append(' ').Append(entry.Content.Rule);
                 if (entry.Failures >= 2) guidance.Append(" Recurrence: ").Append(entry.Content.Escalation);
                 if (locations.Length > 0) guidance.Append(" Inspect src/main.rs lines: ").Append(locations);
+                string moduleLocations = moduleSource is null ? "" : FactoryLessonCorpus.Inspect(entry, moduleSource);
+                if (moduleLocations.Length > 0) guidance.Append(" Inspect src/ui.rs lines: ").Append(moduleLocations);
                 var scripts = new List<string>();
                 foreach (var group in cases.Where(c => c.Lesson == entry.Id)
                     .GroupBy(c => (c.Scenario, c.Step, c.Cause))
@@ -122,7 +135,8 @@ internal sealed class FactoryRetrospective(FactoryControlRoot control)
                 }
                 string session = FactoryLessonCorpus.Digest(job.SessionId.Value);
                 var receipt = new { session, entry.Id, entry.Version, entry.Content.Script,
-                    entry.Failures, entry.Successes, scripts, hits = locations.Length > 0 };
+                    entry.Failures, entry.Successes, scripts, hits = locations.Length > 0 || moduleLocations.Length > 0,
+                    method = FactoryLessonCorpus.Digest(JsonSerializer.Serialize(entry.Content)) };
                 await File.WriteAllTextAsync(Path.Combine(folder, session + "-" + entry.Id + ".json"),
                     JsonSerializer.Serialize(receipt), cancellationToken);
             }

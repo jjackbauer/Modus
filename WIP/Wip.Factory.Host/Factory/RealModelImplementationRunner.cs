@@ -310,7 +310,7 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
                 designData + "\nUse dedicated label rectangles above inputs and no implicit external labels. Never duplicate the Save or Enter path or poll stale key state. Tests must exercise the production reducer, not an alternate test-only save implementation. In FLTK keep directional text inside its own Frame with Align::Left | Align::Inside | Align::Clip. Align::Center is zero and cannot substitute for Inside. Reserve checkbox width before the title and place shortcuts inside their button bounds. Use explicit contrasting foreground/background pairs, " +
                 "consistent margins, distinct filter and item action groups, and readable spaced rows. Hide the editor outside create/edit. " +
                 "Check each control fits within its parent at the initial size. Keep the complete keyboard flow. " + geometry };
-            workDispatch = await Retrospective.PrepareAsync(workDispatch, entrySource, request.FrozenDesktop, cancellationToken).ConfigureAwait(false);
+            workDispatch = await Retrospective.PrepareAsync(workDispatch, entrySource, request.FrozenDesktop, worktree, cancellationToken).ConfigureAwait(false);
         }
         var dispatch = await dispatcher.ExecuteAsync(workDispatch, cancellationToken).ConfigureAwait(false);
 
@@ -1049,6 +1049,9 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
             if (document?.SupportedClassId == SupportedAppClass.RustDesktop
                 && request.ReworkContext.Contains(";cause=fltk-null-widget;", StringComparison.Ordinal))
                 prompt += "\nFLTK reported a null widget at launch. Inspect widget creation, ownership, parent groups and optional lookups. Remove null handles, keep live widgets owned and test startup.";
+            if (document?.SupportedClassId == SupportedAppClass.RustDesktop
+                && request.ReworkContext.Contains(";cause=windows-startup-stack-overflow;", StringComparison.Ordinal))
+                prompt += "\nThe process overflowed its main thread stack before the first observation. Trace every callback and its fallback branch through focus, show/hide and render. Eliminate synchronous refresh reentry, including unhandled events. Do not increase stack size. Test the actual dispatch path for no actions or redraw on passive events.";
             if (document?.SupportedClassId == SupportedAppClass.RustDesktop
                 && request.ReworkContext.Contains(";cause=windows-access-violation;", StringComparison.Ordinal))
             {

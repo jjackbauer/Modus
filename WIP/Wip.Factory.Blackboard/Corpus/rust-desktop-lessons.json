@@ -28,5 +28,11 @@
     "Rule": "Exercise the same production state transitions on both platforms. A local build or one successful platform is insufficient.",
     "Script": "trace-store",
     "Escalation": "Isolate persistence from rendering. Verify the same commit, data directory and locked dependencies after a clean restart."
+  },
+  "startup": {
+    "Skill": "Trace launch from the event handler to the first paint. Inspect UI modules and the outer event closure, including its fallback branch.",
+    "Rule": "No rendering, focus change or visibility update for unhandled events. Never reinterpret native pointers as Rust widget wrappers. Dispatch once, then render only when state changes.",
+    "Script": "trace-startup",
+    "Escalation": "Reconstruct the callback cycle. Drain queued actions after the callback returns and render outside the handler. Test that passive events emit no actions and request no refresh. Never mask recursion by increasing stack size."
   }
 }

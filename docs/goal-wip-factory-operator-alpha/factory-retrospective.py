@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 SCOPE = "rust-desktop-v1"
-LESSONS = ("shutdown", "dispatch", "validation", "build", "delivery")
+LESSONS = ("startup", "shutdown", "dispatch", "validation", "build", "delivery")
 HEX = re.compile("[0-9a-f]{64}")
 SEED = Path(__file__).resolve().parents[2] / "WIP/Wip.Factory.Blackboard/Corpus/rust-desktop-v1.json"
 
@@ -118,12 +118,14 @@ def summarize(win, linux, run, attempt, sha, windows_status, linux_status):
                    and all(proof.get(k) and proof[k] == delivery.get(k) for k in
                            ("runId", "factorySha", "mergedSha", "mergedTreeSha", "contractDigest", "windowsBinarySha256")))
     sessions = trial.get("dispatch", []) if bound else []
-    used, applied = set(), set()
+    used, applied, methods = set(), set(), set()
     sessions_seen = {digest(s["SessionId"]["Value"]) for s in sessions if isinstance(s.get("SessionId"), dict)}
     for entry in (win / "lesson-use").glob("*.json"):
         use = read(entry, {})
         if use.get("session") in sessions_seen and use.get("Id") in LESSONS and HEX.fullmatch(str(use.get("Version"))):
             used.add((use["Id"], use["Version"]))
+            if HEX.fullmatch(str(use.get("method"))):
+                methods.add((use["Id"], use["method"]))
             applied.update(s for s in use.get("scripts", []) if isinstance(s, str) and HEX.fullmatch(s))
     rows, steps, cases = [], [], []
     if bound:
@@ -135,6 +137,11 @@ def summarize(win, linux, run, attempt, sha, windows_status, linux_status):
                     continue
                 detail = check.get("detail", "")
                 if check.get("artifactDigest") != "sha256:" + digest(check["subjectDigest"] + "|" + detail + "|"):
+                    continue
+                if ";cause=windows-access-violation;" in detail or ";cause=windows-startup-stack-overflow;" in detail:
+                    if not (win / "corpus" / SCOPE / "experience").is_dir():
+                        rows.append(["startup", "failed", digest(file.read_bytes())])
+                    steps.append(["startup", "launch", 0])
                     continue
                 match = re.search(r":cause=desktop-(observation-mismatch|close-timeout);scenario=(AC-\d{1,2});step=(\d{1,3});", detail)
                 if not match:
@@ -188,7 +195,7 @@ def summarize(win, linux, run, attempt, sha, windows_status, linux_status):
                 windows=windows_status, linux=linux_status, bound=bound, retries=retries, dispatches=len(sessions),
                 inputTokens=sum(number(s.get("InputTokens")) for s in sessions),
                 outputTokens=sum(number(s.get("OutputTokens")) for s in sessions),
-                used=sorted(used), failures=steps, signals=rows, cases=cases, applied=sorted(applied),
+                used=sorted(used), methods=sorted(methods), failures=steps, signals=rows, cases=cases, applied=sorted(applied),
                 recurring=sorted({s[0] for s in steps} & {k for k, _ in used}))
 
 

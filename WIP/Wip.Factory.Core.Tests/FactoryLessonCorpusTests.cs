@@ -30,12 +30,13 @@ public sealed class FactoryLessonCorpusTests
             var reopened = new FactoryLessonCorpus(root.FullName);
             var lessons = await reopened.ResolveAsync(query, reader);
             Assert.Equal(2, lessons.Count);
-            Assert.Equal("shutdown", lessons[0].Id);
-            Assert.Equal(2, lessons[0].Failures);
-            Assert.Equal(1, lessons[1].Successes);
-            Assert.Single(await reopened.ResolveAsync(query with { TokenBudget = 180 }, reader));
+            Assert.Equal(2, lessons.Single(s => s.Id == "shutdown").Failures);
+            Assert.Equal(1, lessons.Single(s => s.Id == "delivery").Successes);
+            Assert.Equal("delivery", Assert.Single(await reopened.ResolveAsync(query with { TokenBudget = 180 }, reader)).Id);
+            Assert.Equal("shutdown", Assert.Single(await reopened.ResolveAsync(query with { TokenBudget = 180 },
+                reader, activeCases: new HashSet<string> { "shutdown" })).Id);
             Assert.Empty(await reopened.ResolveAsync(query with { RequestedViews = [BlackboardView.GitAndDelivery] }, reader));
-            string result = FactoryLessonCorpus.Inspect(lessons[0], "fn secret() {}\ns.borrow_mut();");
+            string result = FactoryLessonCorpus.Inspect(lessons.Single(s => s.Id == "shutdown"), "fn secret() {}\ns.borrow_mut();");
             Assert.Contains("borrow_mut(@2", result);
             Assert.DoesNotContain("secret", result);
             var script = new CaseReplay(new string('a', 64), "shutdown", "AC-3", 49,

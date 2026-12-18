@@ -54,7 +54,14 @@ internal static class DesktopContractRunner
                 && stderr.Split('\n').Any(line => line.TrimEnd('\r') == "assertion failed: !w.is_null()")
                 && File.Exists(driverLog) && File.ReadLines(driverLog).LastOrDefault(line => !string.IsNullOrWhiteSpace(line))
                     == $"RuntimeError: desktop-process-exited:101:stderr-sha256={digest}";
-            var cause = nullWidget ? ";cause=fltk-null-widget"
+            var stackOverflow = code == 0xC00000FDL && suffix == "0" && stderrBytes.Length is > 0 and < 256
+                && !Directory.EnumerateFiles(evidence, "AC-*.png").Any()
+                && System.Text.RegularExpressions.Regex.IsMatch(stderr,
+                    @"\A\r?\nthread 'main' \([0-9]{1,10}\) has overflowed its stack\r?\n\z")
+                && File.Exists(driverLog) && File.ReadLines(driverLog).LastOrDefault(line => !string.IsNullOrWhiteSpace(line))
+                    == $"RuntimeError: desktop-process-exited:{code}:stderr-sha256={digest}";
+            var cause = stackOverflow ? ";cause=windows-startup-stack-overflow"
+                : nullWidget ? ";cause=fltk-null-widget"
                 : accessViolation ? ";cause=windows-access-violation"
                 : stderr is openGlFailure or openGlFailure + "\n" or openGlFailure + "\r\n"
                 ? ";cause=opengl-2-unavailable"
