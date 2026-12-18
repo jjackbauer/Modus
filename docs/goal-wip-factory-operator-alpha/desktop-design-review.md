@@ -18,6 +18,12 @@ flowchart TD
   E --> L[Verificação Linux]
 ```
 
+## Sistema de design obrigatório
+
+O designer entrega o sistema de design junto com as duas telas. O host valida seis cores semânticas, escalas crescentes de tipografia e espaçamento, regras para cinco componentes e seis estados de interação. O contraste mínimo é de 4,5 para texto e erro sobre a superfície e texto sobre o destaque, e de 3 para foco sobre a superfície.
+
+Os dois arquitetos avaliam o sistema e as telas na mesma versão. O executor deve centralizar os tokens e as regras em definições Rust reutilizáveis. O artefato de CI inclui `design-system.json` com o número da rodada e o digest do projeto. Uma aprovação do protocolo anterior não libera a edição.
+
 ## Revisão do projeto antes da implementação
 
 ```mermaid
@@ -25,7 +31,7 @@ flowchart TD
   O[Operador] --> C[Contrato aprovado]
   C --> H[Host da fábrica]
   H --> D[Designer UI/UX]
-  D --> P[Projeto versionado]
+  D --> P[Sistema de design e telas versionados]
   P --> G{Esquema e geometria válidos?}
   G -->|Sim| T[Arquiteto tático]
   G -->|Sim| S[Arquiteto estratégico]

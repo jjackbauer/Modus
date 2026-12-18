@@ -651,6 +651,13 @@ function verifyDispatch(manifest) {
         if('sha256:'+digest(Buffer.from(Design))!==Digest)throw new Error('Design digest mismatch');
         const approved=Votes.length===2 && ['factory.tactical-architecture-analyst','factory.strategic-architecture-analyst']
           .every((role,i)=>Votes[i].Role===role && Votes[i].Digest===Digest && Votes[i].Decision==='approve');
+        if(approved){
+          const {designSystem}=JSON.parse(Design);
+          if(!designSystem || typeof designSystem!=='object')throw new Error('Approved design system missing');
+          if(manifest.designSystem)throw new Error('Ambiguous approved design');
+          const system=Buffer.from(JSON.stringify({round,designDigest:Digest,designSystem},null,2));
+          manifest.designSystem={round,Digest,hash:retain('design-system.json',system)};
+        }
         manifest.designReviews.push({round,Digest,approved,hash:retain('design-'+name,bytes)});
       }
     }

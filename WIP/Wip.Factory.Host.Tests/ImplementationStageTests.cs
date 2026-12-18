@@ -253,6 +253,7 @@ public sealed class ImplementationStageTests
             var approved = await DesktopDesignLoop.RunAsync(root.FullName, item, "requirements", Run, default);
             Assert.NotNull(approved);
             Assert.Contains("palette-4", approved);
+            Assert.Contains("designSystem", approved);
             Assert.DoesNotContain("palette-1", approved);
             Assert.Equal(new[] { "factory.ui-ux-designer", "factory.tactical-architecture-analyst",
                 "factory.strategic-architecture-analyst" }.Concat(calls.Take(3)).ToArray(), calls.ToArray());
@@ -267,7 +268,18 @@ public sealed class ImplementationStageTests
 
     private static string SampleDesign(string palette) => JsonSerializer.Serialize(new
     {
-        palette, typography = "16px body", spacing = "8px grid", row = "48px with separate title",
+        designSystem = new
+        {
+            colors = new { surface = "#FFFFFF", text = "#152639", accent = "#005560", onAccent = "#FFFFFF",
+                focus = "#134ED1", error = "#982020" },
+            typePx = new { title = 24, body = 16, meta = 14 },
+            spacePx = new { small = 4, medium = 8, large = 16 },
+            components = new { button = "accent onAccent", input = "text on surface", navigation = "accent selection",
+                item = "text body, meta", feedback = "error text" },
+            states = new { normal = "text on surface", hover = "accent stroke", focus = "focus ring",
+                selected = "accent fill", disabled = "muted outline", invalid = "error message" }
+        },
+        row = palette + " 48px with separate title",
         states = "empty populated selected filter validation edit", keyboard = "visible focus order",
         checks = "contrast and minimum widths",
         list = new[] { new object[] { "header", 0, 0, 920, 80 }, new object[] { "rows", 0, 80, 920, 560 } },
@@ -297,6 +309,22 @@ public sealed class ImplementationStageTests
             Assert.Equal(12, count);
         }
         finally { root.Delete(true); }
+    }
+
+    [Theory]
+    [InlineData("designSystem", "notes")]
+    [InlineData("components", "missing")]
+    [InlineData("focus", "unknown")]
+    [InlineData("error message", " ")]
+    [InlineData("#152639", "#FFFFFF")]
+    [InlineData("#005560", "blue")]
+    [InlineData("\"body\":16", "\"body\":0")]
+    [InlineData("\"small\":4", "\"small\":9")]
+    public void BuildCandidate_GivenRootCargoManifest_DesignSystemIsMandatory(string from, string to)
+    {
+        var valid = SampleDesign("blue");
+        Assert.True(DesktopDesignLoop.Valid(valid));
+        Assert.False(DesktopDesignLoop.Valid(valid.Replace(from, to)));
     }
 
     [Fact]
