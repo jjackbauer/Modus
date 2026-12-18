@@ -76,8 +76,12 @@ internal sealed record DesktopDesign(string Item, string Contract, string Head, 
             using var json = JsonDocument.Parse(proposal);
             var input = json.RootElement;
             if (input.ValueKind != JsonValueKind.Object || input.EnumerateObject().Count() != 6) return "{}";
-            string Pick(string key) => input.TryGetProperty(key,out var v) && v.ValueKind == JsonValueKind.String
-                ? v.GetString()! : "";
+            string Pick(string key) => input.TryGetProperty(key,out var v) ? v.ValueKind switch
+            {
+                JsonValueKind.String => v.GetString()!,
+                JsonValueKind.Number when (key == "title" || key == "body") => v.GetRawText(),
+                _ => ""
+            } : "";
             var accent = Pick("accent").ToUpperInvariant();
             if (accent is not ("#4F46D8" or "#364FBB" or "#6741BF" or "#00675F") ||
                 Pick("title") is not ("30" or "32" or "34") || Pick("body") is not ("16" or "17") ||
@@ -94,10 +98,10 @@ internal sealed record DesktopDesign(string Item, string Contract, string Head, 
                     typePx = new { meta=13, body=int.Parse(Pick("body")), title=int.Parse(Pick("title")) },
                     spacePx = new { small=8, medium=16, large=24 },
                     components = new {
-                        button="9px radius. Filled New task and Save task use accent/onAccent. Secondary Apply, Cancel, Edit, Delete use white with dark or error text and subtle outline. All use the common hover and focus rules.",
-                        input="Four labelled single-line fields on white. Title and Project full width, ISO date and priority side by side. Editable priority accepts high or low case-insensitively. Project filter has separate Apply.",
+                        button="9px radius. Filled New task and Save task use accent/onAccent. Secondary Apply, Cancel, Edit, Delete use a white fill with dark text and subtle outline. Disabled overrides enabled styling. All use the common hover and focus rules.",
+                        input="Editor only: four single-line inputs with dedicated labels above. Full-width Title then Project. Below them ISO date and Priority side by side. Editable priority accepts high or low case-insensitively. Project filter has separate Apply.",
                         navigation="Dark text-color rail with brand, white labels, counts, accent-filled active tab, local status. Hidden controls cannot receive focus.",
-                        item=$"White card radius {radius}px. Native 28x28 checkbox with no caption. Row selects on click. Checkbox and Space toggle once. All interactive items use common focus rules. Priority displays as a chip in list mode only.",
+                        item=$"White card radius {radius}px. Native 28x28 checkbox with Toggle completion tooltip, no visible caption. Row selects on click. Checkbox and Space toggle once. All interactive items use common focus rules. Priority displays as a chip in list mode only.",
                         feedback="One status region on each screen. Inline validation strip on editor without layout shift. No dialog, timer or extra action."
                     },
                     states = new {
@@ -106,11 +110,11 @@ internal sealed record DesktopDesign(string Item, string Contract, string Head, 
                         focus="Only the focused control has an outline. White inset on primary buttons and all nav tabs, accent inset on white secondary buttons, rows and checkboxes, accent border on inputs. Visible on every focusable control.",
                         selected=$"Selection and illustration tint {tint}. Selected tab accent with white label. Selection alone never shows a focus ring.",
                         disabled="Without selection Edit and Delete stay white with muted #53637C labels. No hover, activation or focus.",
-                        invalid="Empty title shows Required. Bad date or priority shows inline error text. Keep all fields, focus indication, store and selection. Reject save until corrected."
+                        invalid="Empty title shows Required. Bad date or priority shows inline error text. Keep all fields, focus indication, store and selection. Do not write invalid data. Esc still cancels."
                     }
                 },
                 row="Five 66px rows per page. Native 28x28 checkbox x248 then 10px gap, title x286 w166, project x464 w126, ISO date x604 w136, normalized lowercase high/low chip x760 w96. Vertically center, ellipsize overflow. Body click selects, checkbox click toggles.",
-                states="Empty checklist illustration. " + hint + " Empty filtered results suggest clearing filter. First visible selected by default, none if empty. Preserve selection across view changes only if visible. Restart loads records in All with empty filter and first visible selected. No stored selection. Save selects saved row when visible, returning focus to list. Rejected save creates no row.",
+                states="Empty checklist illustration. " + hint + " With no matches show a text hint about clearing the filter by emptying the field. No extra controls. First visible selected by default, none if empty. Preserve selection across view changes only if visible. Restart loads records in All with empty filter and first visible selected. No stored selection. Save selects saved row when visible, returning focus to list. Rejected save creates no row.",
                 keyboard="List Ctrl+N blank, Ctrl+E prefilled selection, Ctrl+1/2/3 all/active/completed, arrows or PgUp/PgDn select. Space toggles once. Delete removes immediately. Ctrl+F or click focuses project filter, Enter applies, blank resets, return to list. Text fields own Space, Ctrl+A and Delete. Editor starts at title then Tab project, ISO date, priority. Enter normalizes priority and saves. Esc always cancels including invalid input, discards draft, restores list and prior selection if visible.",
                 checks="Verify geometry, palette, type and spacing against native module, inspect all six states. On both OSes verify launch, empty guidance, columns, priority rendering, mouse toggle and reopen, single-press deletion, persisted edits, filtering, validation without mutation, Esc and restart. Check labels fit, visible focus against background, no clipping and no overlap.",
                 list=regions.RootElement.GetProperty("list"), editor=regions.RootElement.GetProperty("editor")
