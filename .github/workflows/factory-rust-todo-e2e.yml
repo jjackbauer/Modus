@@ -10,6 +10,9 @@ concurrency:
   cancel-in-progress: false
 jobs:
   operator-ui:
+    permissions:
+      contents: read
+      actions: read
     runs-on: windows-latest
     timeout-minutes: 110
     steps:
@@ -39,6 +42,29 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Restore shared factory corpus
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $prior = 'artifacts/prior-corpus'
+          $workflow = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID" --jq .workflow_id
+          if ($LASTEXITCODE -ne 0) { throw "Cannot identify factory workflow" }
+          $branch = [uri]::EscapeDataString($env:GITHUB_REF_NAME)
+          $runs = gh api "repos/$env:GITHUB_REPOSITORY/actions/workflows/$workflow/runs?branch=$branch&per_page=30" --jq '[.workflow_runs[] | {databaseId:.id,status,attempt:.run_attempt,event}]'
+          if ($LASTEXITCODE -ne 0) { throw "Cannot read factory history" }
+          foreach ($r in ($runs | ConvertFrom-Json)) {
+            if ($r.event -notin @('push','workflow_dispatch') -or $r.status -ne 'completed' -or $r.databaseId -ge [long]$env:GITHUB_RUN_ID) { continue }
+            $name = "factory-shared-corpus-$($r.attempt)"
+            $artifact = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$($r.databaseId)/artifacts?name=$name" --jq '.artifacts[] | select(.expired == false) | .id'
+            if ($LASTEXITCODE -ne 0) { throw "Cannot verify factory history" }
+            if (!$artifact) { continue }
+            gh run download $r.databaseId --name $name --dir $prior
+            if ($LASTEXITCODE -ne 0) { throw "Cannot restore shared corpus" }
+            break
+          }
+          python -I docs/goal-wip-factory-operator-alpha/factory-retrospective.py restore $prior artifacts/factory-rust-todo-e2e/corpus
       - name: Install native desktop input, capture and OCR
         shell: pwsh
         run: |
@@ -123,3 +149,28 @@ jobs:
             artifacts/linux-delivery/linux-proof.json
             artifacts/linux-delivery/native-executable/
           if-no-files-found: warn
+  retrospective:
+    if: always()
+    needs: [operator-ui, linux-native]
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts/observations
+      - name: Record delivery and recovery evidence in the shared corpus
+        env:
+          WINDOWS_RESULT: ${{ needs.operator-ui.result }}
+          LINUX_RESULT: ${{ needs.linux-native.result }}
+        run: |
+          python3 -I docs/goal-wip-factory-operator-alpha/factory-retrospective.py finish \
+            artifacts/observations/operator-ui-probe-evidence \
+            artifacts/observations/native-linux-delivery-evidence artifacts/shared-corpus
+      - uses: actions/upload-artifact@v4
+        with:
+          name: factory-shared-corpus-${{ github.run_attempt }}
+          path: artifacts/shared-corpus/
+          if-no-files-found: error

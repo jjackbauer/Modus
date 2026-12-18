@@ -175,8 +175,9 @@ function verifyDispatch(manifest) {
   const scratchPath=path.join(workspace,'runner-temp');
   mkdirSync(scratchPath);
   const scratch=require('node:fs').realpathSync.native(scratchPath);
+  const corpus=path.join(dir,'corpus');
   const child = spawn('dotnet', [host, 'factory', 'ui', '--repo', repo,
-    '--control-root', path.join(workspace,'control'), '--port', String(port)], { windowsHide: true, env:{...process.env,TEMP:scratch,TMP:scratch,TMPDIR:scratch,...provider} });
+    '--control-root', path.join(workspace,'control'), '--port', String(port)], { windowsHide: true, env:{...process.env,WIP_FACTORY_CORPUS:corpus,TEMP:scratch,TMP:scratch,TMPDIR:scratch,...provider} });
   const { chromium } = require('playwright');
   const record = (stream, data) => appendFileSync(path.join(dir, 'host-' + stream + '.log'), data);
   child.stdout.on('data', data => record('stdout', data));
@@ -629,6 +630,17 @@ function verifyDispatch(manifest) {
     const control=path.join(workspace,'control');
     const manifest={factory:process.env.GITHUB_SHA,attempt:process.env.GITHUB_RUN_ATTEMPT,
       run:process.env.GITHUB_RUN_ID,platform:process.platform,stage,dispatch:[],trees:[]};
+    const uses=path.join(control,'telemetry','lesson-use');
+    if(existsSync(uses)){
+      const fs=require('node:fs');
+      const dest=path.join(dir,'lesson-use');
+      mkdirSync(dest,{recursive:true});
+      for(const file of fs.readdirSync(uses)){
+        if(!/^[a-f0-9]{64}-[a-z]+\.json$/.test(file))continue;
+        const src=path.join(uses,file),stat=fs.lstatSync(src);
+        if(stat.isFile() && stat.size<=1024)fs.copyFileSync(src,path.join(dest,file));
+      }
+    }
     const ledger=path.join(control,'telemetry','session-traces.jsonl');
     if(existsSync(ledger)){
       for(const line of readFileSync(ledger,'utf8').split(/\r?\n/).filter(Boolean)){

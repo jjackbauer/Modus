@@ -518,6 +518,9 @@ public sealed class FactoryStageDispatchHandler : IStageDispatchHandler
             requiredHeadSha: reviewedSha,
             requiredContractDigest: contract.Digest);
 
+        if (_implementations is RealModelImplementationRunner real)
+            real.Retrospective.Review(contract, reviewedSha, executions, review.Accepted && review.Artifact is not null);
+
         var summary = string.Join(
             ";",
             executions
@@ -876,6 +879,8 @@ public sealed class FactoryStageDispatchHandler : IStageDispatchHandler
 
             // The verification fact is durable before the state/event commit that publishes Released.
             _releaseVerifications.Append(verified);
+            if (contract.Desktop is not null && _implementations is RealModelImplementationRunner real)
+                real.Retrospective.Record("delivery", verified.Verified, "post-merge|" + verified.RecordDigest);
 
             if (operationId is not null)
             {

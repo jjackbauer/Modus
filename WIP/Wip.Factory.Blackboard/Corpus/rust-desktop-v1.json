@@ -1,0 +1,101 @@
+[
+  {
+    "run": "50131343402",
+    "attempt": "1",
+    "factory": "b196d20e09f03bdd2e54c9fbb107de27785eb382",
+    "contract": "f71d6f6475d85bf1627a4edf157649cf7365ed4f099f76a237fb8b031a576904",
+    "outcome": "passed",
+    "windows": "success",
+    "linux": "success",
+    "bound": true,
+    "retries": 6,
+    "dispatches": 14,
+    "inputTokens": 7670534,
+    "outputTokens": 75651,
+    "used": [],
+    "failures": [
+      [
+        "dispatch",
+        "AC-2",
+        9
+      ],
+      [
+        "dispatch",
+        "AC-2",
+        9
+      ],
+      [
+        "dispatch",
+        "AC-3",
+        25
+      ],
+      [
+        "dispatch",
+        "AC-3",
+        25
+      ],
+      [
+        "validation",
+        "AC-5",
+        2
+      ]
+    ],
+    "signals": [
+      [
+        "dispatch",
+        "failed",
+        "d01a4f99949d527f736d0e932a273251a2ddbe34faa761dc38a1858c7fa2bfc2"
+      ],
+      [
+        "dispatch",
+        "failed",
+        "2cc89d3e8c6e1796591803ad140f8449a9aab797734c983137e5a80f73ce35e4"
+      ],
+      [
+        "dispatch",
+        "failed",
+        "e55dd5e7b9a8822199787c52dbe8ad838ddaa7b9d8c2ebb5c8744bf909e2872b"
+      ],
+      [
+        "dispatch",
+        "failed",
+        "64aff1e3157c47451a8c082fc9280aef7166595e0099878ec03c3da980b3c133"
+      ],
+      [
+        "validation",
+        "failed",
+        "0372e895b4209eaf25b15b849c0706a3fc7d8cc90d7671674fb0c52058e87908"
+      ],
+      [
+        "delivery",
+        "passed",
+        "5e4f2612dddfb7cf3efdbc950ee997ddf931afd7879c8cf9f5c2e51d73d32b48"
+      ]
+    ],
+    "recurring": []
+  },
+  {
+    "run": "50303235685",
+    "attempt": "1",
+    "factory": "798c31e9b18d8ac9421d51842eb6c1b2924d4d15",
+    "contract": "ab3580df8b6cba1c1cd8a4f21732d1fcd0371e2e67584b4ceded0f6fe8d55c13",
+    "outcome": "failed",
+    "windows": "failure",
+    "linux": "skipped",
+    "bound": true,
+    "retries": 0,
+    "dispatches": 7,
+    "inputTokens": 2201088,
+    "outputTokens": 38348,
+    "used": [],
+    "failures": [],
+    "signals": [
+      [
+        "shutdown",
+        "failed",
+        "37a1d7c9e94a408a672021898b7d17e1b8782f1faa9940955be225bc987ea2e1"
+      ]
+    ],
+    "recurring": []
+  }
+]

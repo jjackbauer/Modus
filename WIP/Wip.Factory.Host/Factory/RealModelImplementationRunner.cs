@@ -49,12 +49,14 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
     public static readonly string DefaultGitIgnore = "bin/" + Environment.NewLine + "obj/" + Environment.NewLine;
 
     private readonly FactoryControlRoot _root;
+    internal FactoryRetrospective Retrospective { get; }
     private readonly Uri _baseUrl;
     private readonly string _apiKey;
 
     public RealModelImplementationRunner(FactoryControlRoot root, Uri baseUrl, string apiKey)
     {
         _root = root ?? throw new ArgumentNullException(nameof(root));
+        Retrospective = new FactoryRetrospective(root);
         _baseUrl = baseUrl ?? throw new ArgumentNullException(nameof(baseUrl));
         _apiKey = apiKey ?? throw new ArgumentException("An API key is required.", nameof(apiKey));
     }
@@ -64,6 +66,20 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
+        var outcome = await ExecuteAttemptAsync(request, cancellationToken).ConfigureAwait(false);
+        var (document, _) = RequirementDocument.Parse(request.RequirementText);
+        if (!cancellationToken.IsCancellationRequested && document?.SupportedClassId == SupportedAppClass.RustDesktop)
+        {
+            bool built = outcome.Succeeded && outcome.ChangedFiles > 0 && !string.IsNullOrEmpty(outcome.HeadSha);
+            Retrospective.Record(built || outcome.FailureCategory == ImplementationOutcome.BuildFailed ? "build" : "delivery",
+                built, string.Join("|", "attempt", request.WorkItemId, request.RecoveryOrdinal.ToString(),
+                    request.ReworkContext, outcome.HeadSha, outcome.FailureCategory, outcome.DiffDigest));
+        }
+        return outcome;
+    }
+
+    private async ValueTask<ImplementationOutcome> ExecuteAttemptAsync(ImplementationRequest request, CancellationToken cancellationToken)
+    {
 
         // Rework retains the existing branch/worktree, but each actual invocation has a fresh
         // runtime session. Serialize owners of the same mutable workspace across host instances.
@@ -294,6 +310,7 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
                 designData + "\nUse dedicated label rectangles above inputs and no implicit external labels. Never duplicate the Save or Enter path or poll stale key state. Tests must exercise the production reducer, not an alternate test-only save implementation. In FLTK keep directional text inside its own Frame with Align::Left | Align::Inside | Align::Clip. Align::Center is zero and cannot substitute for Inside. Reserve checkbox width before the title and place shortcuts inside their button bounds. Use explicit contrasting foreground/background pairs, " +
                 "consistent margins, distinct filter and item action groups, and readable spaced rows. Hide the editor outside create/edit. " +
                 "Check each control fits within its parent at the initial size. Keep the complete keyboard flow. " + geometry };
+            workDispatch = await Retrospective.PrepareAsync(workDispatch, entrySource, cancellationToken).ConfigureAwait(false);
         }
         var dispatch = await dispatcher.ExecuteAsync(workDispatch, cancellationToken).ConfigureAwait(false);
 

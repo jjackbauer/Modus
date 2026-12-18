@@ -1,0 +1,44 @@
+using Wip.Abstractions.Identifiers;
+using Wip.Factory.Blackboard;
+using Wip.Factory.Contracts.Blackboard;
+using Wip.Factory.Contracts.Identifiers;
+using Xunit;
+
+namespace Wip.Factory.Core.Tests;
+
+public sealed class FactoryLessonCorpusTests
+{
+    [Fact]
+    public async Task ResolveAsync_GivenNewWorkItem_ReusesSuccessAndFailureWithoutExecutingImportedText()
+    {
+        var root = Directory.CreateTempSubdirectory("factory-corpus-");
+        try
+        {
+            var store = new FactoryLessonCorpus(root.FullName);
+            var a = new FactoryLessonCorpus.Receipt(FactoryLessonCorpus.Scope, "shutdown", "failed", new string('a', 64));
+            store.Publish(a);
+            store.Publish(a);
+            store.Publish(a with { Evidence = new string('b', 64) });
+            store.Publish(a with { Evidence = new string('c', 64), Lesson = "delivery", Outcome = "passed" });
+            Assert.Throws<ArgumentException>(() => store.Publish(a with { Lesson = "../bad" }));
+            var folder = Path.Combine(root.FullName, FactoryLessonCorpus.Scope, "experience");
+            File.WriteAllText(Path.Combine(folder, "forged.json"), "{bad");
+            var reader = new AgentExecutionIdentity(new AgentDefinitionId("factory.implementation"),
+                new AgentProfileVersion(1), new SessionId("new-session"), "implementation");
+            var query = new ContextQuery(new WorkItemId("new-item"), reader.AgentDefinitionId,
+                reader.AgentProfileVersion, [BlackboardView.AgentCapabilities], 360);
+            var reopened = new FactoryLessonCorpus(root.FullName);
+            var lessons = await reopened.ResolveAsync(query, reader);
+            Assert.Equal(2, lessons.Count);
+            Assert.Equal("shutdown", lessons[0].Id);
+            Assert.Equal(2, lessons[0].Failures);
+            Assert.Equal(1, lessons[1].Successes);
+            Assert.Single(await reopened.ResolveAsync(query with { TokenBudget = 180 }, reader));
+            Assert.Empty(await reopened.ResolveAsync(query with { RequestedViews = [BlackboardView.GitAndDelivery] }, reader));
+            string result = FactoryLessonCorpus.Inspect(lessons[0], "fn secret() {}\ns.borrow_mut();");
+            Assert.Contains("borrow_mut(@2", result);
+            Assert.DoesNotContain("secret", result);
+        }
+        finally { root.Delete(true); }
+    }
+}
