@@ -355,6 +355,16 @@ public sealed class ImplementationStageTests
     }
 
     [Fact]
+    public void BuildCandidate_GivenRootCargoManifest_LocalizesOutsideLabelToTheActualAlignmentCall()
+    {
+        var original = "f.set_align(Align::Left | Align::Center | Align::Clip);\nlet _ = Align::Inside;";
+        Assert.Contains("Align::Inside", RealModelImplementationRunner.LayoutHint(original));
+        Assert.Empty(RealModelImplementationRunner.LayoutHint(original.Replace("Align::Center", "Align::Inside")));
+        Assert.Empty(RealModelImplementationRunner.LayoutHint("// " + original));
+        Assert.Empty(RealModelImplementationRunner.LayoutHint("button.set_align(Align::Center);"));
+    }
+
+    [Fact]
     public void BuildCandidate_GivenRootCargoManifest_DesignerHasNoEditorAuthority()
     {
         var profile = global::Wip.Factory.Adaptation.FactoryRolePack.DesignerProfile;
