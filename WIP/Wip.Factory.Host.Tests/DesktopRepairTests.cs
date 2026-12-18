@@ -263,6 +263,38 @@ public sealed class DesktopRepairTests
     }
 
     [Fact]
+    public void Identify_GivenEditAfterCreation_TracesThePriorSubmissionInsteadOfAssumingPersistence()
+    {
+        var row = Mismatch('b', 15);
+        var repair = Assert.IsType<DesktopRepair>(DesktopRepair.Identify(Contract, row.ReviewedSha, [row]));
+        Assert.Contains("key:ctrl+n -> type:orchard -> key:tab", repair.Transition);
+        Assert.Contains("unsaved editor", repair.Transition);
+        var first = Mismatch('a', 9);
+        Assert.DoesNotContain("Prior submission", Assert.IsType<DesktopRepair>(
+            DesktopRepair.Identify(Contract, first.ReviewedSha, [first])).Transition);
+    }
+
+    [Fact]
+    public void ObservedInputs_GivenEditorStillVisible_AvoidsEquatingInputEchoWithSave()
+    {
+        var directory = Directory.CreateTempSubdirectory("factory-gui-");
+        try
+        {
+            string Observe(string text)
+            {
+                File.WriteAllText(Path.Combine(directory.FullName, "AC-2-15.txt"), text);
+                return DesktopRepair.ObservedInputs(directory.FullName, "AC-2", 15,
+                    ReviewEvidence.Digest(text)[7..], ["renamed"], ["absent:original", "see:renamed"]);
+            }
+            var result = Observe("New task Title original Project Due date ISO renamed Priority private");
+            Assert.Contains("editor may still be open", result);
+            Assert.DoesNotContain("private", result);
+            Assert.DoesNotContain("editor may still be open", Observe("Tasks active original project high priority"));
+        }
+        finally { directory.Delete(true); }
+    }
+
+    [Fact]
     public void ObservedInputs_GivenNoTyping_IdentifiesStaleTextAcrossTheWholeWindow()
     {
         var directory = Directory.CreateTempSubdirectory("factory-gui-");
@@ -297,6 +329,13 @@ public sealed class DesktopRepairTests
             string summary = Observe();
             Assert.Contains("input 1 not recognized, input 2 seen, input 3 seen, input 4 seen", summary);
             Assert.DoesNotContain("private-screen-marker", summary);
+            var delta = Path.ChangeExtension(path, ".delta");
+            File.WriteAllText(delta, "4");
+            Assert.Contains("Almost no visible transition", Observe());
+            File.WriteAllText(delta, "10001");
+            Assert.DoesNotContain("pixels changed", Observe());
+            File.WriteAllText(delta, "leak");
+            Assert.DoesNotContain("leak", Observe());
             var flags = Path.ChangeExtension(path, ".before");
             File.WriteAllText(flags, "1111");
             Assert.Contains("before Enter (input order, 1=recognized): 1111", Observe());

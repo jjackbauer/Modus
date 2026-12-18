@@ -223,8 +223,8 @@ function verifyDispatch(manifest) {
       'key:tab','type:'+date,'key:tab','type:'+priority,'key:enter'];
     const plan={schemaVersion:1,supportedClass:'rust-desktop',desktop:[
       ['see:Tasks'],
-      [...create('orchard','garden','2031-04-22','high'),'see:orchard',
-       'key:ctrl+e','key:ctrl+a','type:harvest','key:enter','absent:orchard','see:harvest',
+      [...create('orchard','garden','2031-04-22','high'),'see:orchard','see:garden','see:2031-04-22','see:high',
+       'key:ctrl+e','key:ctrl+a','type:harvest','key:enter','absent:orchard','see:harvest','see:garden','see:2031-04-22','see:high',
        'key:space','key:ctrl+3','see:harvest','key:ctrl+2','absent:harvest','see:Tasks',
        'key:ctrl+3','key:space','key:ctrl+2','see:harvest','key:delete','key:ctrl+1','absent:harvest','see:Tasks'],
       [...create('apples','garden','2031-04-22','high'),'see:apples','see:garden','see:2031-04-22','see:high',
@@ -672,7 +672,7 @@ function verifyDispatch(manifest) {
       const folder=path.join('windows',entry.name);
       mkdirSync(path.join(dir,folder),{recursive:true});
       for(const name of readdirSync(from)){
-        if(!/^(?:driver\.log|frames\.log|identity\.json|candidate-(?:stdout|stderr)-\d+\.log|candidate-exit-\d+\.json|AC-\d+-\d+\.(?:png|txt))$/.test(name))continue;
+        if(!/^(?:driver\.log|frames\.log|identity\.json|candidate-(?:stdout|stderr)-\d+\.log|candidate-exit-\d+\.json|AC-\d+-\d+\.(?:png|txt|delta|before))$/.test(name))continue;
         const file=path.join(from,name);
         if(!lstatSync(file).isFile())throw new Error('Refused non-file desktop evidence');
         const hash=retain(path.join(folder,name),readFileSync(file));

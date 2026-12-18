@@ -14,7 +14,7 @@ import tempfile
 import time
 
 import pyautogui as keys
-from PIL import ImageGrab
+from PIL import ImageGrab, Image, ImageChops
 
 
 def window(pid):
@@ -85,6 +85,21 @@ def record_before_submit(frame, typed, prefix):
             flags = "".join("1" if value.casefold() in text else "0" for value in typed)
             prefix.with_suffix(".before").write_text(flags, encoding="ascii")
     except (OSError, UnicodeError, subprocess.SubprocessError):
+        return
+
+
+def record_transition(before, prefix):
+    """Advisory change count only, never an acceptance check or a stored pre-submit image."""
+    if before is None:
+        return
+    try:
+        with Image.open(prefix.with_suffix(".png")) as after:
+            if before.size != after.size or not before.width or not before.height:
+                return
+            hist = ImageChops.difference(before.convert("L"), after.convert("L")).histogram()
+            changed = sum(hist[32:]) * 10000 // (before.width * before.height)
+            prefix.with_suffix(".delta").write_text(str(changed), encoding="ascii")
+    except (OSError, ValueError):
         return
 
 
@@ -167,8 +182,10 @@ def run(binary, scenarios, evidence):
                             frames.append(observe(app, checks, prefix))
                         except RuntimeError as error:
                             if str(error) == "desktop-observation-mismatch":
+                                record_transition(before, prefix)
                                 record_before_submit(before, typed, prefix)
                             raise
+                        record_transition(before, prefix)
                         before, typed = None, []
                         checks.clear()
                     elif op == "restart":

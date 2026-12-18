@@ -355,6 +355,17 @@ public sealed class ImplementationStageTests
     }
 
     [Fact]
+    public void BuildCandidate_GivenRootCargoManifest_DiagnosesUnclosedGroupsAndChoiceDuringTextEntry()
+    {
+        const string bad = "let mut a = Group::new(0,0,920,70,None);\nlet mut b = Group::new(0,100,920,400,None);\nlet mut editor_priority = Choice::new(10,130,80,30,None);";
+        var hint = RealModelImplementationRunner.FormHint(bad);
+        Assert.Contains("Group::end", hint);
+        Assert.Contains("Choice", hint);
+        Assert.Empty(RealModelImplementationRunner.FormHint(bad.Replace("Choice::new", "Input::new") + "\nb.end();\na.end();"));
+        Assert.Empty(RealModelImplementationRunner.FormHint("let priority = 3;"));
+    }
+
+    [Fact]
     public void BuildCandidate_GivenRootCargoManifest_LocalizesOutsideLabelToTheActualAlignmentCall()
     {
         var original = "f.set_align(Align::Left | Align::Center | Align::Clip);\nlet _ = Align::Inside;";
