@@ -18,7 +18,7 @@ internal sealed record DesktopRepair(
 
     private static readonly Regex Mismatch = new(
         @"\Ascenarios=desktop=fail;platform=(Win32NT|Unix);failures=desktop:desktop-driver-failed:" +
-        @"cause=desktop-observation-mismatch;scenario=(AC-[1-9][0-9]*);step=(0|[1-9][0-9]*);" +
+        @"cause=(?<cause>desktop-observation-mismatch|desktop-close-timeout);scenario=(AC-[1-9][0-9]*);step=(0|[1-9][0-9]*);" +
         @"binary=sha256:[0-9a-f]{64};frame=sha256:([0-9a-f]{64});ocr=sha256:([0-9a-f]{64});evidence=(.+)\z",
         RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(250));
 
@@ -58,6 +58,9 @@ internal sealed record DesktopRepair(
         int later = -1;
         string laterScenario = id;
         int currentIndex = Array.FindIndex(plan.ToArray(), s => s.Id == id);
+        bool closing = latest.Groups["cause"].Value == "desktop-close-timeout";
+        if (closing && (step + 1 != scenario.Steps.Count ||
+            currentIndex + 1 < plan.Count && plan[currentIndex + 1].Steps.FirstOrDefault() != "restart")) return null;
         bool sameFrame = false;
         foreach (var row in coverage.Skip(1))
         {
@@ -89,7 +92,8 @@ internal sealed record DesktopRepair(
                 passedPrefix = row.ReviewedSha;
                 later = candidate;
             }
-            if (match.Groups[3].Value != latest.Groups[3].Value ||
+            if (match.Groups["cause"].Value != latest.Groups["cause"].Value ||
+                match.Groups[3].Value != latest.Groups[3].Value ||
                 !seen.Add(row.ReviewedSha)) continue;
             if (previous is null)
             {
@@ -97,6 +101,13 @@ internal sealed record DesktopRepair(
                 sameFrame = match.Groups[4].Value == latest.Groups[4].Value;
             }
         }
+
+        if (closing)
+            return new DesktopRepair(id, step, seen.Count, sameFrame,
+                "The last observation PASSED. Alt+F4 then failed to terminate the focused process within 8 seconds. " +
+                "Trace native close dispatch, callbacks, persistence and event loop shutdown. Return unhandled events " +
+                "before borrowing state. Ensure a normal close exits cleanly and a fresh process restores saved data. " +
+                "Do not force exit or swallow panics.", reviewedSha, previous);
 
         // Adjacent assertions share one frame, named for the last index.
         var steps = scenario.Steps;
@@ -262,7 +273,7 @@ internal sealed record DesktopRepair(
     {
         var pattern = Strategy switch
         {
-            "input-routing" => "focus|tab|enter|shortcut|event_key|keydown|keyup|key::|handle[(]|keyboard|key_pressed",
+            "input-routing" => "focus|tab|enter|shortcut|event_key|keydown|keyup|key::|handle[(]|keyboard|key_pressed|close|quit|wait[(]",
             "state-invariants" => "borrow|selected|selection|toggle|visible|filter|retain[(]|persist|save[(]|load[(]",
             "revision-differential" => "set_callback|handle[(]|impl |fn |#\\[test\\]|on_event",
             "rendering-audit" => "set_value|hide[(]|clear[(]|refresh|render|redraw|draw[(]|resize|visible|label|text_size|font|rebuild|layout",

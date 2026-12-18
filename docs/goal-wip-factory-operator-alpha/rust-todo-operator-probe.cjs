@@ -56,7 +56,8 @@ function verifyNativeMismatch(match,scratch,contractDigest,report=()=>{}){
     if(identity.sha256!==binary)return refuse('evidence-binary-mismatch');
     if(identity.platform!=='Win32NT')return refuse('evidence-platform-mismatch');
     const log=read('driver.log',65536).toString('utf8').trimEnd().split(/\r?\n/).at(-1);
-    if(log!=='RuntimeError: desktop-observation-mismatch')return refuse('driver-mismatch-not-observed');
+    const closing=match[0].includes(':cause=desktop-close-timeout;');
+    if(log!==(closing?'RuntimeError: desktop-close-timeout':'RuntimeError: desktop-observation-mismatch'))return refuse('driver-mismatch-not-observed');
     const hash=b=>createHash('sha256').update(b).digest('hex');
     if(hash(read(scenario+'-'+step+'.png',16777216))!==frame)return refuse('frame-digest-mismatch');
     if(hash(read(scenario+'-'+step+'.txt',65536))!==ocr)return refuse('ocr-digest-mismatch');
@@ -89,7 +90,7 @@ function repairMissingCargoRequirements({headSha,evidenceDigest,evidence},frozen
       evidenceDigest===sha('review-evidence|'+evidence.map((e,i)=>kinds[i]+':'+e.artifactDigest).join('|'));
   }
 
-  const mismatch=coverage.detail.match(/^scenarios=desktop=fail;platform=Win32NT;failures=desktop:desktop-driver-failed:cause=desktop-observation-mismatch;scenario=(AC-[1-9][0-9]*);step=(0|[1-9][0-9]*);binary=sha256:([0-9a-f]{64});frame=sha256:([0-9a-f]{64});ocr=sha256:([0-9a-f]{64});evidence=(.+)$/);
+  const mismatch=coverage.detail.match(/^scenarios=desktop=fail;platform=Win32NT;failures=desktop:desktop-driver-failed:cause=(?:desktop-observation-mismatch|desktop-close-timeout);scenario=(AC-[1-9][0-9]*);step=(0|[1-9][0-9]*);binary=sha256:([0-9a-f]{64});frame=sha256:([0-9a-f]{64});ocr=sha256:([0-9a-f]{64});evidence=(.+)$/);
   if(mismatch && (build.outcome!=='passed' || architecture.outcome!=='passed' || coverage.outcome!=='failed'))
     return refuse('native-review-check-outcomes-mismatch');
   if(mismatch){
@@ -99,6 +100,10 @@ function repairMissingCargoRequirements({headSha,evidenceDigest,evidence},frozen
     const index=Number(mismatch[2]), observed=s=>/^(?:see|absent):/.test(s||'');
     if(!scenario || !Number.isSafeInteger(index) || !observed(scenario.steps[index]) || observed(scenario.steps[index+1]))
       return refuse('contract-observation-step-mismatch');
+    if(mismatch[0].includes(':cause=desktop-close-timeout;')){
+      const next=plan.desktop[plan.desktop.indexOf(scenario)+1];
+      if(index!==scenario.steps.length-1 || (next && next.steps[0]!=='restart'))return refuse('contract-close-boundary-mismatch');
+    }
     if(!/^sha256:[0-9a-f]{64}$/.test(frozenContractDigest||'') || coverage.subjectDigest!==frozenContractDigest)
       return refuse('frozen-contract-digest-mismatch');
     if(!/^cargo --release --locked --workspace;build=passed;regressions=passed;repository=(?:passed|not-applicable)$/.test(build.detail))
@@ -346,7 +351,7 @@ function verifyDispatch(manifest) {
         assert.ok(rejected.reason && rejected.evidence.length);
         assert.ok(rejected.evidence.every(check=>check.reviewedSha===rejected.headSha));
         for(const check of rejected.evidence)console.log('Review result',check.kind,check.outcome,check.detail?.slice(0,320));
-        const visualMismatch=rejected.evidence.some(check=>check.kind===2&&check.detail.includes('desktop-driver-failed:cause=desktop-observation-mismatch;'));
+        const visualMismatch=rejected.evidence.some(check=>check.kind===2&&/desktop-driver-failed:cause=desktop-(?:observation-mismatch|close-timeout);/.test(check.detail));
         const report=reason=>{if(visualMismatch)console.log('Native review repair decision',reason);};
         const permitted=visible[1]==='NeedsRework' && repairMissingCargoRequirements(rejected,sha(contract),plan,
           match=>verifyNativeMismatch(match,scratch,sha(contract),report),report);

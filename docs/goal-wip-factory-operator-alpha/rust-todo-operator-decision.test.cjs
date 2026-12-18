@@ -482,6 +482,14 @@ assert.equal(accepts(mixedGreenInspectionStop),false);
   x=>x.evidence[0].detail=x.evidence[0].detail.replace('regressions=passed','regressions=no-tests'),
   x=>x.evidence[3].outcome='failed',
  ]) {const changed=structuredClone(classified);mutate(changed);rehash(changed);assert.equal(repairReview(changed,frozen,plan,exactEvidence),false);}
+ const close=structuredClone(classified);
+ close.evidence[1].detail=close.evidence[1].detail.replace('desktop-observation-mismatch','desktop-close-timeout');
+ rehash(close);
+ assert.equal(repairReview(close,frozen,plan,()=>true),false);
+ close.evidence[1].detail=close.evidence[1].detail.replace('AC-2;step=9','AC-3;step=49');
+ rehash(close);
+ assert.equal(repairReview(close,frozen,plan,()=>true),true);
+ assert.equal(repairReview(close,frozen,plan,()=>false),false);
  const altered=structuredClone(classified);altered.evidenceDigest=sha('tampered');
  assert.equal(repairReview(altered,frozen,plan,exactEvidence),false);
  console.log('Native mismatch rework requires exact revision, contract, step, review digests and retained evidence');
@@ -502,6 +510,12 @@ assert.equal(accepts(mixedGreenInspectionStop),false);
   fs.writeFileSync(p.join(folder,'AC-2-9.png'),frame);fs.writeFileSync(p.join(folder,'AC-2-9.txt'),ocr);
   const match=['','AC-2','9',binary,hash(frame),hash(ocr),folder];
   assert.equal(verify(match,root,contract),true);
+  const closing=['desktop-driver-failed:cause=desktop-close-timeout;',...match.slice(1)];
+  assert.equal(verify(closing,root,contract),false);
+  fs.writeFileSync(p.join(folder,'driver.log'),'RuntimeError: desktop-close-timeout\n');
+  assert.equal(verify(closing,root,contract),true);
+  assert.equal(verify(match,root,contract),false);
+  fs.writeFileSync(p.join(folder,'driver.log'),'RuntimeError: desktop-observation-mismatch\n');
   // The trusted temporary root may be spelled through an OS alias (Windows
   // short name or junction), whereas the Python driver returns its long path.
   const alias=p.join(root,'trusted-root-alias');

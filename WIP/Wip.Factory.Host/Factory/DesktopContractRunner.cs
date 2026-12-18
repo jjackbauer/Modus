@@ -15,7 +15,7 @@ internal static class DesktopContractRunner
                 .OrderByDescending(File.GetLastWriteTimeUtc)
                 .FirstOrDefault();
             if (record is null)
-                return ObservationMismatch(evidence, contract, binaryHash) ?? "desktop-driver-failed:evidence=" + evidence;
+                return DesktopFailure(evidence, contract, binaryHash) ?? "desktop-driver-failed:evidence=" + evidence;
             using var document = JsonDocument.Parse(File.ReadAllText(record));
             var root = document.RootElement;
             // Python reports Windows process status as a DWORD, including 0xC0000005.
@@ -70,17 +70,17 @@ internal static class DesktopContractRunner
         }
     }
 
-    // Derive a bounded counterexample only from the installed driver's failed OCR
-    // observation, the exact frozen ordered plan, and retained frame/text pairs.
-    // Never use candidate stdout/stderr to classify a visual mismatch.
-    private static string? ObservationMismatch(string evidence, AcceptanceContract? contract, string? binaryHash)
+    // Bind a failed observation or a timed-out native close to the verified prefix.
+    // Candidate stdout/stderr cannot classify either failure.
+    private static string? DesktopFailure(string evidence, AcceptanceContract? contract, string? binaryHash)
     {
         if (contract is null || contract.Desktop is not { Count: > 0 } plan || binaryHash is null ||
             plan.Where((scenario, index) => !scenario.Valid(index)).Any())
             return null;
         var log = Path.Combine(evidence, "driver.log");
-        if (!File.Exists(log) || File.ReadLines(log).LastOrDefault(static line => !string.IsNullOrWhiteSpace(line))
-            != "RuntimeError: desktop-observation-mismatch")
+        var last = File.ReadLines(log).LastOrDefault(static line => !string.IsNullOrWhiteSpace(line));
+        bool closing = last == "RuntimeError: desktop-close-timeout";
+        if (!closing && last != "RuntimeError: desktop-observation-mismatch")
             return null;
         using var identity = JsonDocument.Parse(File.ReadAllText(Path.Combine(evidence, "identity.json")));
         if (identity.RootElement.GetProperty("contractDigest").GetString() != contract.Digest ||
@@ -118,12 +118,21 @@ internal static class DesktopContractRunner
                     observedText.Contains(check[(check.IndexOf(':') + 1)..], StringComparison.OrdinalIgnoreCase)
                     == check.StartsWith("see:", StringComparison.Ordinal));
                 checks.Clear();
-                if (matches) continue;
+                if (closing)
+                {
+                    if (!matches) return null;
+                    if (pngs.Count != 0) continue;
+                    int next = Array.IndexOf(plan.ToArray(), scenario) + 1;
+                    if (i + 1 != scenario.Steps.Count ||
+                        next < plan.Count && plan[next].Steps.FirstOrDefault() != "restart") return null;
+                }
+                else if (matches) continue;
                 // The driver stops on its first mismatch. A later capture or an
                 // unmatched prefix is inconsistent evidence, and cannot grant rework.
                 if (pngs.Count != 0 || texts.Count != 0) return null;
                 static string Sha(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
-                return $"desktop-driver-failed:cause=desktop-observation-mismatch;scenario={scenario.Id};step={i};" +
+                string cause = closing ? "desktop-close-timeout" : "desktop-observation-mismatch";
+                return $"desktop-driver-failed:cause={cause};scenario={scenario.Id};step={i};" +
                     $"binary=sha256:{binaryHash};frame=sha256:{Sha(frameBytes)};ocr=sha256:{Sha(ocrBytes)};evidence={evidence}";
             }
         }

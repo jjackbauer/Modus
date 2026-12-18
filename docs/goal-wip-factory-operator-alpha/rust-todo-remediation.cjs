@@ -118,8 +118,8 @@ function implementationFingerprint(fault) {
 
 function reviewFingerprint(review) {
   const coverage=review.evidence.find(e=>e.kind===2)?.detail || '';
-  const match=coverage.match(/^scenarios=desktop=fail;platform=Win32NT;failures=desktop:desktop-driver-failed:cause=desktop-observation-mismatch;scenario=(AC-[1-9]\d*);step=(0|[1-9]\d*);/);
-  return match ? match[1]+':'+match[2] : null;
+  const match=coverage.match(/^scenarios=desktop=fail;platform=Win32NT;failures=desktop:desktop-driver-failed:cause=(?:desktop-observation-mismatch|desktop-close-timeout);scenario=(AC-[1-9]\d*);step=(0|[1-9]\d*);/);
+  return match ? (coverage.includes(':cause=desktop-close-timeout;')?'close:':'')+match[1]+':'+match[2] : null;
 }
 
 class RemediationController {

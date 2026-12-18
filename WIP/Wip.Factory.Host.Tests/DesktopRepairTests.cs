@@ -40,6 +40,34 @@ public sealed class DesktopRepairTests
     }
 
     [Fact]
+    public void DriverFailure_GivenTimeout_RequiresMatchedPrefixAndCloseBoundary()
+    {
+        var directory = Directory.CreateTempSubdirectory("factory-gui-");
+        try
+        {
+            string FileAt(string name) => Path.Combine(directory.FullName, name);
+            var hash = new string('a', 64);
+            File.WriteAllText(FileAt("driver.log"), "RuntimeError: desktop-close-timeout\n");
+            File.WriteAllBytes(FileAt("AC-1-0.png"), [137, 80, 78, 71, 13, 10, 26, 10]);
+            File.WriteAllText(FileAt("AC-1-0.txt"), "tasks");
+            string Classify(AcceptanceContract plan)
+            {
+                File.WriteAllText(FileAt("identity.json"), System.Text.Json.JsonSerializer.Serialize(
+                    new { contractDigest = plan.Digest, sha256 = hash }));
+                return DesktopContractRunner.DriverFailure(directory.FullName, plan, hash);
+            }
+            var plan = Contract with { Desktop = [new("AC-1", ["see:Tasks"]), new("AC-2", ["restart", "see:Tasks"])] };
+            Assert.Contains("cause=desktop-close-timeout;scenario=AC-1;step=0;", Classify(plan));
+            Assert.DoesNotContain("cause=", Classify(Contract));
+            File.WriteAllText(FileAt("AC-1-0.txt"), "unmatched");
+            Assert.DoesNotContain("cause=", Classify(plan));
+            File.WriteAllText(FileAt("driver.log"), "RuntimeError: desktop-observation-mismatch\n");
+            Assert.Contains("cause=desktop-observation-mismatch;", Classify(plan));
+        }
+        finally { directory.Delete(true); }
+    }
+
+    [Fact]
     public void Identify_AfterEmptyView_TracesInheritedFocusOnlyForListCommands()
     {
         var plan = Contract with { Desktop = [new("AC-2", [

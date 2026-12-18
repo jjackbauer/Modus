@@ -142,7 +142,11 @@ def observe(app, checks, prefix):
 def close(app):
     focused(app)
     keys.hotkey("alt", "f4")
-    if app.wait(timeout=8) != 0:
+    try:
+        code = app.wait(timeout=8)
+    except subprocess.TimeoutExpired:
+        raise RuntimeError("desktop-close-timeout") from None
+    if code != 0:
         raise RuntimeError("abnormal-window-close")
 
 
