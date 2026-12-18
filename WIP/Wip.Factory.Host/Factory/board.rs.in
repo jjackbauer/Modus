@@ -79,7 +79,7 @@ fn field(x:i32,y:i32,w:i32,focused:bool){
     let p=if focused {2} else {1};
     round(x+p,y+p,w-p*2,42-p*2,8,SURFACE);
 }
-fn draw_screen(s:&Screen){
+fn draw_screen(s:&Screen,focus:i32){
     rect(0,0,920,640,BG);
     rect(0,0,196,640,NAV);
     round(24,30,34,34,10,BRAND);
@@ -97,7 +97,7 @@ fn draw_screen(s:&Screen){
         for (i,(name,x,y,w)) in [("Title",260,176,596),("Project",260,270,596),
              ("Due date",260,364,286),("Priority",570,364,286)].iter().enumerate(){
             label(name,*x,*y-30,*w,BODY,INK,true);
-            field(*x,*y,*w,i==0);
+            field(*x,*y,*w,focus==i as i32);
         }
         label("YYYY-MM-DD",260,411,268,META,MUTED,false);
         label("High or low",570,411,268,META,MUTED,false);
@@ -113,7 +113,7 @@ fn draw_screen(s:&Screen){
     let sub=format!("{} active    /    {} completed",s.counts[1],s.counts[2]);
     label(&sub,229,67,445,15,MUTED,false);
     label("Project",228,112,74,BODY,INK,true);
-    field(308,103,468,false);
+    field(308,103,468,focus==4);
     card(228,166,660,390);
     if s.rows.is_empty(){
         // Empty-state illustration, drawn with native primitives at client resolution.
@@ -208,11 +208,17 @@ fn button(x:i32,y:i32,w:i32,h:i32,name:&'static str,style:i32,tx:&Sender<Action>
     });
     b
 }
-fn input(x:i32,y:i32,w:i32)->Input{
+fn input(x:i32,y:i32,w:i32,id:i32,focus:&Rc<Cell<i32>>)->Input{
     let mut f=Input::new(x+10,y+5,w-20,32,None);
     f.set_frame(FrameType::FlatBox);f.set_color(color(SURFACE));
     f.set_text_color(color(INK));f.set_text_size(BODY);
     f.set_selection_color(color(BRAND));
+    let index=focus.clone();
+    if id!=4 {f.handle(move |_,e|{
+        if e==Event::Focus {index.set(id);app::redraw();}
+        if e==Event::Unfocus && index.get()==id {index.set(-1);app::redraw();}
+        false
+    });}
     f
 }
 fn values(f:&[Input;4])->[String;4]{std::array::from_fn(|i|f[i].value())}
@@ -230,7 +236,9 @@ impl Board {
         win.set_color(color(BG));
         let mut backdrop=Frame::new(0,0,920,640,None);
         let s=state.clone();
-        backdrop.draw(move |_|draw_screen(&s.borrow()));
+        let focus=Rc::new(Cell::new(-1));
+        let index=focus.clone();
+        backdrop.draw(move |_|draw_screen(&s.borrow(),index.get()));
         let mut list=vec![
             button(680,582,98,40,"Edit",0,&tx,Action::Edit,&state),
             button(786,582,102,40,"Delete",2,&tx,Action::Delete,&state),
@@ -240,10 +248,15 @@ impl Board {
         for (i,label) in ["All tasks","Active","Completed"].iter().enumerate(){
             list.push(button(12,152+i as i32*52,172,44,label,10+i as i32,&tx,Action::View(i),&state));
         }
-        let mut filter=input(308,103,468);
+        let mut filter=input(308,103,468,4,&focus);
         let filter_mode=Rc::new(Cell::new(false));
         let mode=filter_mode.clone();
-        filter.handle(move |_,e|{if e==Event::Push {mode.set(true);} false});
+        let index=focus.clone();
+        filter.handle(move |_,e|{
+            if e==Event::Push || e==Event::Focus {mode.set(true);index.set(4);app::redraw();}
+            if e==Event::Unfocus {mode.set(false);if index.get()==4 {index.set(-1);}app::redraw();}
+            false
+        });
         let copy=filter.clone();let send=tx.clone();
         list[3].set_callback(move |_|{let _=send.send(Action::Filter(copy.value()));});
         let mut rows=vec![];let mut checks=vec![];
@@ -251,7 +264,10 @@ impl Board {
             let y=TOP+i as i32*ROW;
             let mut row=Button::new(278,y,606,ROW,None);
             let s=state.clone();
-            row.draw(move |_|draw_row(&s.borrow(),i));
+            row.draw(move |b|{
+                draw_row(&s.borrow(),i);
+                if b.has_focus(){ink(FOCUS);draw::draw_rect(281,y+6,596,54);}
+            });
             let s=state.clone();let send=tx.clone();
             row.set_callback(move |_|{let _=send.send(Action::Select(s.borrow().offset()+i));});
             rows.push(row);
@@ -262,12 +278,13 @@ impl Board {
                 rect(x-3,y-3,28,28,bg);
                 round(x,y,22,22,6,if c.value(){BRAND}else{0x7989A6});
                 if c.value(){tick(x+3,y+5,WHITE);}else{round(x+2,y+2,18,18,4,SURFACE);}
+                if c.has_focus(){ink(FOCUS);draw::draw_rect(x-2,y-2,26,26);}
             });
             let s=state.clone();let send=tx.clone();
             c.set_callback(move |_|{let _=send.send(Action::Toggle(s.borrow().offset()+i));});
             checks.push(c);
         }
-        let fields=[input(260,176,596),input(260,270,596),input(260,364,286),input(570,364,286)];
+        let fields=[input(260,176,596,0,&focus),input(260,270,596,1,&focus),input(260,364,286,2,&focus),input(570,364,286,3,&focus)];
         let mut edit=vec![button(594,528,112,42,"Cancel",0,&tx,Action::Cancel,&state),
             button(718,528,138,42,"Save task",1,&tx,Action::Cancel,&state)];
         let form=fields.clone();let send=tx.clone();

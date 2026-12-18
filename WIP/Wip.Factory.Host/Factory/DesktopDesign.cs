@@ -33,7 +33,20 @@ internal sealed record DesktopDesign(string Item, string Contract, string Head, 
         Selected row pale blue. Edit and Delete disabled with muted text without selection. Single Delete removes immediately.
         Editor uses four labeled text inputs, two full-width then two side by side, inline Required error strip,
         Cancel and Save task, no new controls. Buttons have hover fill and keyboard focus outline.
-        Define the exact interactions, accessible states, chosen palette and measurable review checks for these components.
+        Fixed native component semantics are part of the handoff; refine them, do not contradict or add commands.
+        White buttons with subtle outline, accent primary, hover fill. Visible focus on all focusable widgets:
+        inset white outline on filled buttons and nav, accent inset on pale rows and native checkboxes, accent border on inputs.
+        Invalid field feedback is the inline strip. Input outline remains focus color. No hidden controls in tab order.
+        All list shortcuts operate on the selected visible row. Arrows and PgUp/PgDn change selection.
+        Click a row to select. Click checkbox or use Space in list mode to toggle exactly once; Delete removes in one press.
+        Ctrl+F or filter click enters text mode; Space/Delete edit the field only, Enter applies or resets and returns to list.
+        Ctrl+1,2,3 switch views outside the editor. Ctrl+N opens a blank form, Ctrl+E fills selection.
+        Tab title/project/date/priority. Ctrl+A selects field contents. Enter saves, restores list focus and selects saved row.
+        Empty title shows Required. Invalid date or priority shows inline error. All rejections preserve fields, selection and store.
+        Esc cancels even after invalid input, discards draft, closes editor, returns to list. Empty list has no selection.
+        Type values vN are equivalence symbols, never literal strings. Date test values are valid ISO dates.
+        Priority test values are valid high or low. Accept case-insensitively, normalize to lowercase.
+        No obligation to restate all fixed semantics. Define interactions, accessible states, palette and measurable checks.
         Never require a second activation, a dialog or any other layout. No alternatives or extra fields.
         """;
 
@@ -53,6 +66,7 @@ internal sealed record DesktopDesign(string Item, string Contract, string Head, 
         Exact Action enum variants: New, Edit, Save([String;4]), Cancel, Toggle(usize), Delete, Select(usize), View(usize), Filter(String).
         Edit and Delete act on the current selection. Toggle carries a visible row index, not an ID. Normalize selection on every change.
         Apply Filter using its supplied text, keep it across view changes until explicitly cleared. Empty resets.
+        Reject invalid dates or unknown priority with inline feedback. Store high/low lowercase. Keep other fields intact.
         Save edits in place preserving completion. Show editor with Required for empty title. Never echo removed titles or filtered values in status.
         Render after every action. No store, business logic or tests are supplied. Use a headless reducer and test it.
         The UI module is content-pinned. Do not recreate, modify, copy or rename it. Never start the GUI in unit tests.
