@@ -13,7 +13,7 @@ const NAV: u32 = 0x19223C;
 const BG: u32 = 0xF3F5FB;
 const MUTED: u32 = 0x53637C;
 const RULE: u32 = 0xDEE4F0;
-const TINT: u32 = 0xEAF0FF;
+const TINT: u32 = 0x__tint__;
 const META: i32 = __meta__;
 const BODY: i32 = __body__;
 const TITLE: i32 = __title__;
@@ -71,8 +71,8 @@ fn text(t:&str,x:i32,y:i32,w:i32,h:i32,sz:i32,c:u32,bold:bool,center:bool){
 }
 fn label(t:&str,x:i32,y:i32,w:i32,sz:i32,c:u32,bold:bool){text(t,x,y,w,24,sz,c,bold,false);}
 fn card(x:i32,y:i32,w:i32,h:i32){
-    round(x,y+2,w,h,14,0xE5EAF4);
-    round(x,y,w,h,14,SURFACE);
+    round(x,y+2,w,h,__radius__,0xE5EAF4);
+    round(x,y,w,h,__radius__,SURFACE);
 }
 fn field(x:i32,y:i32,w:i32,focused:bool){
     round(x,y,w,42,9,if focused {FOCUS} else {0xB9C5DA});
@@ -136,7 +136,7 @@ fn draw_screen(s:&Screen,focus:i32){
         }
         let empty=s.counts[0]==0;
         text(if empty {"No tasks yet"} else {"No matching tasks"},236,378,644,36,23,INK,true,true);
-        text(if empty {"Choose New task or press Ctrl+N to get started."} else {"Try another view or clear the project filter."},236,418,644,28,BODY,MUTED,false,true);
+        text(if empty {"__guidance__"} else {"Try another view or clear the project filter."},236,418,644,28,BODY,MUTED,false,true);
     }else{
         for (name,x,w) in [("TASK",286,164),("PROJECT",464,125),("DUE DATE",604,130),("PRIORITY",768,100)]{
             label(name,x,181,w,META,MUTED,true);

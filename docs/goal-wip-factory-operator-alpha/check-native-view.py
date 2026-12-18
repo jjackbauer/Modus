@@ -6,7 +6,7 @@ import re
 
 root=Path(__file__).resolve().parents[2]
 template=(root/"WIP/Wip.Factory.Host/Factory/board.rs.in").read_text(encoding="utf-8")
-tokens=dict(DESIGN="fixture", surface="FFFFFF", text="19223C", accent="364FBB",
+tokens=dict(DESIGN="fixture", tint="EAF0FF", radius="14", guidance="Create a task", surface="FFFFFF", text="19223C", accent="364FBB",
             onAccent="FFFFFF", focus="364FBB", error="AD223C", meta="13",body="16",
             title="32",small="8",medium="16",large="24")
 source=re.sub(r"__([a-zA-Z]+)__",lambda match:tokens[match[1]],template)

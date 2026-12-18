@@ -298,6 +298,16 @@ public sealed class ImplementationStageTests
         var prior = SampleDesign("palette");
         Assert.True(DesktopDesignLoop.Valid(prior));
         Assert.NotNull(DesktopDesign.Defect(prior));
+        const string choices = """{"accent":"#364FBB","title":"32","body":"16","corners":"soft","tint":"blue","guidance":"direct"}""";
+        var expanded = DesktopDesign.Expand(choices);
+        Assert.Null(DesktopDesign.Defect(expanded));
+        Assert.Equal("{}", DesktopDesign.Expand(choices.Replace("soft", "arbitrary")));
+        var native = DesktopDesign.Compile(expanded);
+        Assert.Contains("CheckButton::new", native);
+        Assert.Contains("0x364FBB", native);
+        Assert.DoesNotContain("__", native);
+        Assert.NotEqual(native, DesktopDesign.Compile(DesktopDesign.Expand(choices.Replace("soft","crisp"))));
+        Assert.NotNull(DesktopDesign.Defect(expanded.Replace("660,390", "659,390")));
         Assert.Throws<InvalidDataException>(() => DesktopDesign.Compile(prior));
         Assert.Null(RealModelImplementationRunner.QaChoice("""{"choice":"pass","reason":"skip"}""", false));
         Assert.Null(RealModelImplementationRunner.QaChoice("""{"choice":"pass","reason":""}""", true));

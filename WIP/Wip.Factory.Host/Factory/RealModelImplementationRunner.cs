@@ -1473,7 +1473,7 @@ internal static class DesktopDesignLoop
         Func<FactoryWorkDispatch, Task<string?>> invoke, CancellationToken ct, bool native = false)
     {
         Directory.CreateDirectory(directory);
-        var key = ReviewEvidence.Digest(JsonSerializer.Serialize(new { item.Value, requirements, native, version = 10 }))[7..];
+        var key = ReviewEvidence.Digest(JsonSerializer.Serialize(new { item.Value, requirements, native, version = 11 }))[7..];
         var reviewers = FactoryRolePack.DesignReviewers;
         var feedback = "";
         for (int i = 1; i <= 4; ++i)
@@ -1489,10 +1489,11 @@ internal static class DesktopDesignLoop
             else
             {
                 var draft = RealModelImplementationRunner.DesignDispatch(item, requirements + feedback);
-                if (native) draft = draft with { SystemPrompt = draft.SystemPrompt + "\n" + DesktopDesign.Brief };
+                if (native) draft = draft with { SystemPrompt = DesktopDesign.DesignerPrompt + "\n" + DesktopDesign.Brief + "\nReturn ONLY the six visual token choices, each as a JSON string. The host supplies the regions." };
                 var output = await invoke(draft).ConfigureAwait(false);
                 if (string.IsNullOrWhiteSpace(output) || output.Length > 16000) return null;
-                var design = Clean(output);
+                var design = native ? DesktopDesign.Expand(Clean(output)) : Clean(output);
+                if (native && design == "{}") feedback = " Return the six required choices only, all as strings.";
                 var digest = ReviewEvidence.Digest(design);
                 var votes = new List<Vote>();
                 if (Valid(design) && (!native || DesktopDesign.Defect(design) is null))
@@ -1539,7 +1540,7 @@ internal static class DesktopDesignLoop
                 round.Digest != ReviewEvidence.Digest(round.Design) || round.Votes is null) return null;
             if ((native ? DesktopDesign.Defect(round.Design) : Defect(round.Design)) is { } defect)
             {
-                feedback = "\nHost validation: " + defect +
+                feedback = native ? " Return a valid six-choice JSON object. All values, including sizes, are strings. " : "\nHost validation: " + defect +
                     " Use zero-based region indices. Merge nested or mutually exclusive content into one region. " +
                     "Keep unrelated regions unchanged. Return the entire corrected draft. Previous draft: " + round.Design;
                 continue;
