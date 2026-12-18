@@ -198,7 +198,7 @@ fn button(x:i32,y:i32,w:i32,h:i32,name:&'static str,style:i32,tx:&Sender<Action>
             rect(x,y,w,h,if s.editing {SURFACE} else {BG});
             round(x,y,w,h,9,if primary {bg} else {border});
             round(x+1,y+1,w-2,h-2,8,bg);
-            let fg=if !b.active() {0x737F96} else if primary {WHITE} else if style==2 {ERROR} else {INK};
+            let fg=if !b.active() {MUTED} else if primary {WHITE} else if style==2 {ERROR} else {INK};
             if name=="New task"{
                 rect(x+17,y+20,14,2,WHITE);rect(x+23,y+14,2,14,WHITE);
                 text(name,x+40,y,w-44,h,BODY,fg,true,false);

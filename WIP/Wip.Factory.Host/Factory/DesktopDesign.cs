@@ -34,8 +34,11 @@ internal sealed record DesktopDesign(string Item, string Contract, string Head, 
         Editor uses four labeled text inputs, two full-width then two side by side, inline Required error strip,
         Cancel and Save task, no new controls. Buttons have hover fill and keyboard focus outline.
         Fixed native component semantics are part of the handoff; refine them, do not contradict or add commands.
-        White buttons with subtle outline, accent primary, hover fill. Visible focus on all focusable widgets:
-        inset white outline on filled buttons and nav, accent inset on pale rows and native checkboxes, accent border on inputs.
+        All buttons 9px radius. Primary New task and Save task use accent with white text. Secondary Apply, Edit,
+        Delete and Cancel use white with subtle outline and dark text. Enabled buttons have hover fill, disabled stay white
+        with muted #53637C and skip focus. Focus is always visible. Use exactly this focus matrix without extras:
+        white inset outline for primary buttons and every nav tab, accent inset outline for secondary buttons,
+        rows and checkboxes, accent border for inputs. No opacity, timers, hover selection or additional keys.
         Invalid field feedback is the inline strip. Input outline remains focus color. No hidden controls in tab order.
         All list shortcuts operate on the selected visible row. Arrows and PgUp/PgDn change selection.
         Click a row to select. Click checkbox or use Space in list mode to toggle exactly once; Delete removes in one press.
@@ -46,7 +49,11 @@ internal sealed record DesktopDesign(string Item, string Contract, string Head, 
         Esc cancels even after invalid input, discards draft, closes editor, returns to list. Empty list has no selection.
         Type values vN are equivalence symbols, never literal strings. Date test values are valid ISO dates.
         Priority test values are valid high or low. Accept case-insensitively, normalize to lowercase.
-        No obligation to restate all fixed semantics. Define interactions, accessible states, palette and measurable checks.
+        Restart loads tasks with All selected, no filter and first visible row selected. Never restore stale selection.
+        Only tasks persist. Selection persists through a view switch only when still visible, otherwise select first visible.
+        Visibility checks are not selection requirements. Never write vN placeholders into any design field.
+        The native focus matrix, restart, validation and selection rules are binding. Refer to these by name,
+        never invent alternative behaviors. Define the responsive states for the fixed viewport, palette and measurable checks.
         Never require a second activation, a dialog or any other layout. No alternatives or extra fields.
         """;
 
@@ -66,6 +73,8 @@ internal sealed record DesktopDesign(string Item, string Contract, string Head, 
         Exact Action enum variants: New, Edit, Save([String;4]), Cancel, Toggle(usize), Delete, Select(usize), View(usize), Filter(String).
         Edit and Delete act on the current selection. Toggle carries a visible row index, not an ID. Normalize selection on every change.
         Apply Filter using its supplied text, keep it across view changes until explicitly cleared. Empty resets.
+        Restart defaults to All with first visible row selected. Persist records only. Make data path use APPDATA
+        on Windows, XDG_DATA_HOME or HOME on Linux via std::env::var_os (never use shell folders APIs).
         Reject invalid dates or unknown priority with inline feedback. Store high/low lowercase. Keep other fields intact.
         Save edits in place preserving completion. Show editor with Required for empty title. Never echo removed titles or filtered values in status.
         Render after every action. No store, business logic or tests are supplied. Use a headless reducer and test it.

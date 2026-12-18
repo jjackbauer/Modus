@@ -240,6 +240,8 @@ public sealed class ImplementationStageTests
         Assert.DoesNotContain("private", plan);
         Assert.DoesNotContain("other", plan);
         Assert.Empty(RealModelImplementationRunner.InteractionPlan(null));
+        var staticLabels = contract with { Desktop = [new DesktopScenario("AC-1", ["see:Tasks", "key:enter", "see:Required"])] };
+        Assert.EndsWith("heading-visible enter required-error-visible", RealModelImplementationRunner.InteractionPlan(staticLabels));
     }
 
     [Theory]
