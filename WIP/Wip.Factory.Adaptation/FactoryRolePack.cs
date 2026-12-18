@@ -171,6 +171,16 @@ public static class FactoryRolePack
             "Specify accessible visual hierarchy, interaction states and responsive desktop layout.",
             ["design task flows", "check layout constraints"], [PermissionCatalog.ModelInvoke], "model.deepseek");
 
+    public static FactoryAgentDefinition DeliveryQa { get; } =
+        Definition("delivery-qa", "Delivery QA", "Challenge the candidate through the isolated desktop driver before merge.",
+            ["plan a pointer-driven journey", "review observed evidence"], [PermissionCatalog.ModelInvoke], "model.deepseek");
+
+    public static AgentProfileDraft DeliveryQaProfile { get; } = CreateInitialProfile(DeliveryQa) with
+    {
+        Tools = [],
+        ExecutionPolicy = new AgentProfileExecutionPolicy(1, 120, 1_048_576, 1)
+    };
+
     public static AgentProfileDraft DesignerProfile { get; } = CreateInitialProfile(DesktopDesigner) with
     {
         Tools = [],

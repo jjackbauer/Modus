@@ -12,10 +12,10 @@
     "Escalation": "Audit clipping and overlapping details. Verify that the error is visible while the invalid editor still owns focus."
   },
   "dispatch": {
-    "Skill": "Trace one keyboard action through actual widget focus, dispatch, mutation and visible selection after redraw.",
-    "Rule": "Exercise keyboard and pointer paths against the same reducer. A visible field value does not prove persistence.",
+    "Skill": "Trace one keyboard action from the actual focus owner. A verified FLTK implementation used a persistent HoldBrowser, with the same KeyDown router on list, filter and window. Focus the list after save and view changes.",
+    "Rule": "Never park focus on New or another action button. Space can activate that button before a window handler sees it. Share a reducer for pointer and keyboard actions.",
     "Script": "trace-input",
-    "Escalation": "Inspect the previous transition and the next filter together. Test a failed save and a successful save from an empty view."
+    "Escalation": "If Space opens an editor, trace focus to New before changing storage. Check the exact number of keystrokes against the contract. A pending confirmation cannot satisfy immediate removal."
   },
   "build": {
     "Skill": "Resolve the first compiler diagnostic against the locked package and compiled entry point.",

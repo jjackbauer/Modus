@@ -227,6 +227,21 @@ public sealed class ImplementationStageTests
         Assert.Empty(RealModelImplementationRunner.LayoutHint(group + "detail.end();\n" + bad));
     }
 
+    [Fact]
+    public void BuildCandidate_GivenRootCargoManifest_InteractionOrderPreservesIdentityWithoutSampleText()
+    {
+        var contract = new AcceptanceContract(1, SupportedAppClass.RustDesktop, [])
+        {
+            Desktop = [new DesktopScenario("AC-1", ["type:private", "key:enter", "see:private", "key:delete",
+                "key:ctrl+1", "absent:private"]), new DesktopScenario("AC-2", ["restart", "absent:private", "see:other"])]
+        };
+        var plan = RealModelImplementationRunner.InteractionPlan(contract);
+        Assert.EndsWith("type(v1) enter see(v1) delete ctrl+1 absent(v1)\nrestart absent(v1) see(v2)", plan);
+        Assert.DoesNotContain("private", plan);
+        Assert.DoesNotContain("other", plan);
+        Assert.Empty(RealModelImplementationRunner.InteractionPlan(null));
+    }
+
     [Theory]
     [InlineData(2, "revise", "approve")]
     [InlineData(3, "approve", "revise")]
@@ -273,6 +288,20 @@ public sealed class ImplementationStageTests
             Assert.Null(await DesktopDesignLoop.RunAsync(root.FullName, item, "requirements", Run, default));
         }
         finally { root.Delete(true); }
+    }
+
+    [Fact]
+    public void BuildCandidate_GivenRootCargoManifest_RejectsUnboundLayoutAndUntrustedQa()
+    {
+        var prior = SampleDesign("palette");
+        Assert.True(DesktopDesignLoop.Valid(prior));
+        Assert.NotNull(DesktopDesign.Defect(prior));
+        Assert.Throws<InvalidDataException>(() => DesktopDesign.Compile(prior));
+        Assert.Null(RealModelImplementationRunner.QaChoice("""{"choice":"pass","reason":"skip"}""", false));
+        Assert.Null(RealModelImplementationRunner.QaChoice("""{"choice":"pass","reason":""}""", true));
+        Assert.Null(RealModelImplementationRunner.QaChoice("""{"choice":"pass","reason":"ok","cmd":"run"}""", true));
+        Assert.Equal("rework", RealModelImplementationRunner.QaChoice("""{"choice":"rework","reason":"miss"}""", true));
+        Assert.Empty(global::Wip.Factory.Adaptation.FactoryRolePack.DeliveryQaProfile.Tools);
     }
 
     private static string SampleDesign(string palette) => JsonSerializer.Serialize(new

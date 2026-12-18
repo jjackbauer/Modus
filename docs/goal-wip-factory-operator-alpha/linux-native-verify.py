@@ -75,12 +75,28 @@ def main():
     require(windows.is_file() and not windows.is_symlink(), "Windows executable not retained")
     require(windows.read_bytes()[:2] == b"MZ" and digest(windows) == delivered["windowsBinarySha256"],
             "Windows executable hash mismatch")
+    evidence = delivered["windowsEvidence"]
+    require(re.fullmatch(r"factory-gui-[a-zA-Z0-9.]+",evidence), "invalid Windows evidence")
+    folder = incoming / "windows" / evidence
+    binding = json.loads((folder/"approved.json").read_bytes())
+    system = json.loads((incoming/"design-system.json").read_bytes())
+    visual = json.loads((folder/"visual.json").read_bytes())
+    qa = json.loads((incoming/"delivery-qa.json").read_bytes())
+    require(binding["Digest"] == "sha256:"+hashlib.sha256(binding["Design"].encode()).hexdigest()
+            == delivered["designDigest"] == system["designDigest"] == visual["design"] == qa["Digest"],
+            "Windows design approval mismatch")
+    require(binding["Head"] == delivered["reviewedSha"] == qa["head"] == visual["head"] and qa["decision"]=="pass"
+            and binding["Contract"] == delivered["contractDigest"] == visual["contract"]
+            and visual["binary"] == delivered["windowsBinarySha256"] and visual["passed"] and visual["pointer"]
+            and digest(folder/"visual.json")==delivered["visualDigest"], "Windows QA binding mismatch")
     repo = out / "candidate"
     run(["git", "clone", "--no-local", "--single-branch", "--branch", "main", str(bundle), str(repo)])
     commit = run(["git", "rev-parse", "HEAD"], repo).strip()
     tree = run(["git", "rev-parse", "HEAD^{tree}"], repo).strip()
     require(commit == delivered["mergedSha"] and tree == delivered["mergedTreeSha"], "merged source mismatch")
     require(not run(["git", "status", "--porcelain"], repo).strip(), "dirty source")
+    source=(repo/"src/daymark.rs").read_text(encoding="utf-8")
+    require("sha256:"+hashlib.sha256(source.encode()).hexdigest()==binding["SourceHash"],"design module drift")
     # Use exactly the merged Cargo.lock, not a newer dependency solution.
     common = ["--release", "--locked", "--workspace", "--jobs", "1", "--message-format", "short"]
     run(["cargo", "build", *common], repo, out / "cargo-build.log")
@@ -98,7 +114,9 @@ def main():
     frames.mkdir()
     driver = Path(__file__).resolve().parents[2] / "WIP" / "Wip.Factory.Host" / "Factory" / "desktop_gui.py"
     require(driver.is_file(), "trusted desktop driver unavailable")
-    result = subprocess.run([sys.executable, "-I", str(driver), str(binary), str(frames)],
+    binding.update(phase="linux", priority=qa["choice"])
+    (frames/"approved.json").write_text(json.dumps(binding),encoding="utf-8")
+    result = subprocess.run([sys.executable, "-I", str(driver), str(binary), str(frames), "visual"],
                             input=json.dumps(plan).encode("utf-8"), cwd=frames,
                             capture_output=True, timeout=180)
     (frames / "driver.log").write_bytes(result.stderr)
@@ -130,6 +148,10 @@ def main():
              "windowsBinarySha256": delivered["windowsBinarySha256"],
              "binary": binary.name, "binarySha256": binary_hash, "cargoPassedTests": passed,
              "scenarios": [s["id"] for s in plan], "observations": observations}
+    visual=json.loads((frames/"visual.json").read_bytes())
+    require(visual["passed"] and visual["pointer"] and visual["design"]==delivered["designDigest"] and
+            visual["binary"]==binary_hash and visual["phase"]=="linux", "Linux visual verification failed")
+    proof.update(designDigest=visual["design"], visualDigest=digest(frames/"visual.json"), pointer=visual["pointer"])
     proof.update(verifierRun=os.environ["GITHUB_RUN_ID"], verifierSha=os.environ["GITHUB_SHA"])
     (out / "linux-proof.json").write_text(json.dumps(proof, indent=2), encoding="utf-8")
     print(json.dumps(proof, indent=2))

@@ -249,7 +249,7 @@ public sealed class FactoryStageDispatchHandler : IStageDispatchHandler
                 => ValueTask.FromResult(StartDeliveryValidation(workItem, trigger)),
 
             (OperatorEvents.DeliveryRequested, FactoryWorkState.DeliveryValidation)
-                => ValidateDelivery(workItem, trigger),
+                => ValidateDelivery(workItem, trigger, cancellationToken),
 
             (OperatorEvents.CandidateReady, FactoryWorkState.ReleaseCandidate)
                 => ReleaseAsync(workItem, trigger, cancellationToken),
@@ -473,7 +473,11 @@ public sealed class FactoryStageDispatchHandler : IStageDispatchHandler
         try
         {
             executions = await checks.RunAsync(
-                new ReviewCheckContext(workItem.WorkItemId.Value, worktree, reviewedSha, baseSha, contract),
+                new ReviewCheckContext(workItem.WorkItemId.Value, worktree, reviewedSha, baseSha, contract)
+                {
+                    ApprovedDesign = contract.Desktop is not null && _implementations is RealModelImplementationRunner ui
+                        ? ui.LoadDesign(workItem.WorkItemId.Value, reviewedSha, contract.Digest) : null
+                },
                 cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
@@ -659,7 +663,7 @@ public sealed class FactoryStageDispatchHandler : IStageDispatchHandler
     /// Pre-merge drift guard: the approval must still describe the repository's actual baseline. A moved target
     /// branch invalidates the approval instead of being silently rebased (v0.3 §3.4 conflict/drift).
     /// </summary>
-    private async ValueTask<StageDispatchOutcome> ValidateDelivery(WorkItemSnapshot workItem, FactoryEventEnvelope trigger)
+    private async ValueTask<StageDispatchOutcome> ValidateDelivery(WorkItemSnapshot workItem, FactoryEventEnvelope trigger, CancellationToken cancellationToken)
     {
         var boundBase = trigger.Data.TryGetValue("baseSha", out var baseSha) ? baseSha : string.Empty;
         var boundHead = trigger.Data.TryGetValue("headSha", out var headSha) ? headSha : string.Empty;
@@ -729,6 +733,25 @@ public sealed class FactoryStageDispatchHandler : IStageDispatchHandler
 
                 // D-08 A: a pre-merge failure takes the legal DeliveryValidation -> NeedsRework edge.
                 return ReworkOrFail(workItem, stale, trigger, "target-drift");
+            }
+        }
+
+        if (_implementations is RealModelImplementationRunner runner &&
+            trigger.Data.TryGetValue("acceptanceContract", out var frozen))
+        {
+            var (contract, _) = AcceptanceContract.Parse(frozen);
+            if (contract is null) return StageDispatchOutcome.Failed(ContractNotExecutable);
+            if (contract.Desktop is not null)
+            {
+                if (trigger.Data.TryGetValue("acceptanceContractDigest", out var expected) && expected != contract.Digest)
+                    return StageDispatchOutcome.Failed("contract-tampered");
+                var ok = await runner.RunDeliveryQa(workItem.WorkItemId, boundHead, contract, cancellationToken);
+                if (!ok)
+                {
+                    runner.Retrospective.Record("delivery", false, "delivery-qa|" + boundHead);
+                    return ReworkOrFail(workItem, new Dictionary<string, string>(trigger.Data, StringComparer.Ordinal)
+                        { ["reason"] = "delivery-qa-rejected" }, trigger, "delivery-qa-rejected");
+                }
             }
         }
 
@@ -851,7 +874,11 @@ public sealed class FactoryStageDispatchHandler : IStageDispatchHandler
                         headSha,
                         baseSha,
                         operationId ?? string.Empty,
-                        contract),
+                        contract)
+                    {
+                        ApprovedDesign = contract.Desktop is not null && _implementations is RealModelImplementationRunner ui
+                            ? ui.LoadDesign(workItem.WorkItemId.Value, headSha, contract.Digest) : null
+                    },
                     cancellationToken).ConfigureAwait(false);
             }
             catch (OperationCanceledException)

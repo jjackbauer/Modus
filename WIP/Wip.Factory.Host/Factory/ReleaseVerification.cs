@@ -128,7 +128,10 @@ public sealed record ReleaseVerificationRequest(
     string ApprovedHeadSha,
     string BaseSha,
     string MergeOperationId,
-    AcceptanceContract Contract);
+    AcceptanceContract Contract)
+{
+    internal DesktopDesign? ApprovedDesign { get; init; }
+}
 
 /// <summary>Outcome of executing the post-merge checks, with a digest for each mandatory evidence class.</summary>
 public sealed record ReleaseVerificationResult(
@@ -328,7 +331,7 @@ public sealed class PostMergeReleaseVerifier : IReleaseVerifier
                 buildDigest, regressionDigest, string.Empty, string.Empty, version, treeSha);
         }
 
-        var run = await DesktopContractRunner.RunAsync(request.Contract, revisionPath, cancellationToken)
+        var run = await DesktopContractRunner.RunAsync(request.Contract, revisionPath, cancellationToken, request.ApprovedDesign, "release")
             .ConfigureAwait(false);
         var scenarios = string.Join(",", run.Scenarios.Select(static s => s.Id + "=" + (s.Passed ? "pass" : "fail")));
         var contractDigest = ReleaseEvidence.Digest(request.Contract.Digest + "|" + request.MergedSha + "|" +

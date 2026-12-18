@@ -147,7 +147,8 @@ internal static class DesktopContractRunner
     }
 
     internal static async Task<ContractRunResult> RunAsync(
-        AcceptanceContract contract, string worktree, CancellationToken cancellationToken)
+        AcceptanceContract contract, string worktree, CancellationToken cancellationToken,
+        DesktopDesign? design = null, string phase = "review", string priority = "high")
     {
         ContractRunResult Refuse(string reason) => new(false,
             [new ScenarioResult("desktop", false, null, reason, null)], contract.Digest);
@@ -156,6 +157,8 @@ internal static class DesktopContractRunner
         if (plan is not { Count: > 0 } || plan.Where((scenario, index) => !scenario.Valid(index)).Any())
             return Refuse("invalid-desktop-plan");
 
+        if (design is not null && (design.Contract != contract.Digest || !DesktopDesign.Matches(worktree,design.SourceHash)))
+            return Refuse("approved-design-mismatch");
         var output = Path.Combine(Path.GetFullPath(worktree), "target", "release");
         if (!Directory.Exists(output)) return Refuse("cargo-release-missing");
         var binaries = Directory.GetFiles(output).Where(path => OperatingSystem.IsWindows()
@@ -177,6 +180,13 @@ internal static class DesktopContractRunner
             RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
             ArgumentList = { "-I", Path.Combine(AppContext.BaseDirectory, "Factory", "desktop_gui.py"), binaries[0], evidence }
         };
+        if (design is not null)
+        {
+            var binding = JsonSerializer.Serialize(new { design.Digest, design.Design, design.SourceHash,
+                design.Head, design.Contract, phase, priority });
+            await File.WriteAllTextAsync(Path.Combine(evidence, "approved.json"), binding, cancellationToken);
+            start.ArgumentList.Add("visual");
+        }
         start.Environment.Remove("DEEPSEEK_API_KEY");
         start.Environment.Remove("DEEPSEEK_BASE_URL");
         using var process = Process.Start(start);
@@ -197,6 +207,20 @@ internal static class DesktopContractRunner
             if (process.ExitCode != 0 || lines.Length != plan.Count)
                 return Refuse(DriverFailure(evidence, contract, hash));
 
+            JsonElement? visual = null;
+            string proof = "";
+            if (design is not null)
+            {
+                var report = await File.ReadAllTextAsync(Path.Combine(evidence, "visual.json"), cancellationToken);
+                var result = JsonSerializer.Deserialize<JsonElement>(report);
+                if (!result.GetProperty("passed").GetBoolean() || result.GetProperty("design").GetString() != design.Digest ||
+                    result.GetProperty("phase").GetString() != phase || result.GetProperty("head").GetString() != design.Head ||
+                    result.GetProperty("binary").GetString() != hash || result.GetProperty("contract").GetString() != contract.Digest ||
+                    result.GetProperty("priority").GetString() != priority || !result.GetProperty("pointer").GetBoolean())
+                    return Refuse("visual-proof-mismatch");
+                visual = result;
+                proof = "|" + ReviewEvidence.Digest(report);
+            }
             var results = new List<ScenarioResult>();
             foreach (var scenario in plan)
             {
@@ -218,10 +242,10 @@ internal static class DesktopContractRunner
                         return Refuse("desktop-frame-mismatch");
                 }
                 if (frame != fields.Length) return Refuse("unexpected-screen-evidence");
-                results.Add(new ScenarioResult(scenario.Id, true, null, null, AcceptanceContract.DigestOf(line)));
+                results.Add(new ScenarioResult(scenario.Id, true, null, null, AcceptanceContract.DigestOf(line + proof)));
             }
             await File.WriteAllLinesAsync(Path.Combine(evidence, "frames.log"), lines, cancellationToken).ConfigureAwait(false);
-            return new ContractRunResult(true, results, contract.Digest);
+            return new ContractRunResult(true, results, contract.Digest) { VisualEvidence = visual };
         }
         finally
         {

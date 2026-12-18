@@ -10,6 +10,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Wip.Factory.Host.Tests" />
+    <EmbeddedResource Include="Factory/board.rs.in" LogicalName="factory.daymark.rs" />
+    <None Update="Factory/design_review.py" CopyToOutputDirectory="PreserveNewest" />
     <None Update="Factory/desktop_gui.py" CopyToOutputDirectory="PreserveNewest" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.0" />

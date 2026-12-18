@@ -236,6 +236,8 @@ public sealed record ContractRunResult(
     IReadOnlyList<ScenarioResult> Scenarios,
     string ContractDigest)
 {
+    internal JsonElement? VisualEvidence { get; init; }
+
     [JsonIgnore]
     public string FailureSummary => string.Join(
         "; ",

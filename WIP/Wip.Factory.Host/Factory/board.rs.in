@@ -1,0 +1,346 @@
+//! Daymark • approved native view. No persistence, domain model or test data.
+// Design digest __DESIGN__. Palette compiled from the approved system.
+use fltk::{app, button::{Button, CheckButton}, draw, enums::{Align, Color, Event, Font, FrameType, Key}, frame::Frame, input::Input, prelude::*, window::Window};
+use std::{cell::{Cell, RefCell}, rc::Rc, sync::mpsc::{channel, Receiver, Sender}};
+
+const SURFACE: u32 = 0x__surface__;
+const INK: u32 = 0x__text__;
+const BRAND: u32 = 0x__accent__;
+const WHITE: u32 = 0x__onAccent__;
+const FOCUS: u32 = 0x__focus__;
+const ERROR: u32 = 0x__error__;
+const NAV: u32 = 0x19223C;
+const BG: u32 = 0xF3F5FB;
+const MUTED: u32 = 0x53637C;
+const RULE: u32 = 0xDEE4F0;
+const TINT: u32 = 0xEAF0FF;
+const META: i32 = __meta__;
+const BODY: i32 = __body__;
+const TITLE: i32 = __title__;
+const GAP: i32 = __small__;
+const PAD: i32 = __medium__;
+const EDGE: i32 = __large__;
+const PAGE: usize = 5;
+const TOP: i32 = 218;
+const ROW: i32 = 66;
+
+#[derive(Debug,Clone)]
+pub struct Row {
+    pub title:String, pub project:String, pub date:String, pub priority:String, pub done:bool
+}
+#[derive(Debug,Clone)]
+pub enum Action {
+    New, Edit, Save([String;4]), Cancel, Toggle(usize), Delete, Select(usize),
+    View(usize), Filter(String)
+}
+#[derive(Default)]
+struct Screen {
+    rows:Vec<Row>, selected:Option<usize>, view:usize, counts:[usize;3],
+    editing:bool, existing:bool, message:String
+}
+impl Screen {
+    fn offset(&self)->usize {self.selected.unwrap_or(0)/PAGE*PAGE}
+}
+type State = Rc<RefCell<Screen>>;
+
+fn color(c:u32)->Color { Color::from_rgb((c>>16) as u8,(c>>8) as u8,c as u8) }
+fn ink(c:u32){draw::set_draw_color(color(c));}
+fn rect(x:i32,y:i32,w:i32,h:i32,c:u32){
+    ink(c);draw::draw_rectf(x,y,w,h);
+}
+fn round(x:i32,y:i32,w:i32,h:i32,r:i32,c:u32){
+    rect(x+r,y,w-2*r,h,c);rect(x,y+r,w,h-2*r,c);
+    for a in [x,x+w-2*r] {for b in [y,y+h-2*r] {draw::draw_pie(a,b,r*2,r*2,0.,360.);}}
+}
+fn stroke(x:i32,y:i32,a:i32,b:i32,c:u32){
+    ink(c);draw::draw_line(x,y,a,b);draw::draw_line(x,y+1,a,b+1);
+}
+fn tick(x:i32,y:i32,c:u32){
+    stroke(x,y+5,x+5,y+10,c);stroke(x+5,y+10,x+15,y,c);
+}
+fn font(sz:i32,bold:bool){draw::set_font(if bold {Font::HelveticaBold} else {Font::Helvetica},sz);}
+fn text(t:&str,x:i32,y:i32,w:i32,h:i32,sz:i32,c:u32,bold:bool,center:bool){
+    font(sz,bold);ink(c);
+    let mut s=t.replace('@',"@@");
+    if draw::measure(&s,false).0>w-2 {
+        while !s.is_empty() && draw::measure(&s,false).0>w-18 {s.pop();}
+        s.push_str("...");
+    }
+    let a=if center {Align::Center} else {Align::Left};
+    draw::draw_text2(&s,x,y,w,h,a|Align::Inside|Align::Clip);
+}
+fn label(t:&str,x:i32,y:i32,w:i32,sz:i32,c:u32,bold:bool){text(t,x,y,w,24,sz,c,bold,false);}
+fn card(x:i32,y:i32,w:i32,h:i32){
+    round(x,y+2,w,h,14,0xE5EAF4);
+    round(x,y,w,h,14,SURFACE);
+}
+fn field(x:i32,y:i32,w:i32,focused:bool){
+    round(x,y,w,42,9,if focused {FOCUS} else {0xB9C5DA});
+    let p=if focused {2} else {1};
+    round(x+p,y+p,w-p*2,42-p*2,8,SURFACE);
+}
+fn draw_screen(s:&Screen){
+    rect(0,0,920,640,BG);
+    rect(0,0,196,640,NAV);
+    round(24,30,34,34,10,BRAND);
+    tick(33,41,WHITE);
+    label("Daymark",68,35,118,21,WHITE,true);
+    rect(EDGE,91,148,1,0x333E59);
+    label("WORKSPACE",26,114,152,META,0xAEBBD7,true);
+    rect(24,555,148,1,0x333E59);
+    round(25,585,10,10,5,0x5CDAC3);
+    label("Saved locally",45,578,138,14,0xCED8EF,false);
+    if s.editing {
+        label("TASK DETAILS",228,31,400,META,BRAND,true);
+        text(if s.existing {"Edit task"} else {"New task"},228,57,560,44,TITLE,INK,true,false);
+        card(228,126,660,462);
+        for (i,(name,x,y,w)) in [("Title",260,176,596),("Project",260,270,596),
+             ("Due date",260,364,286),("Priority",570,364,286)].iter().enumerate(){
+            label(name,*x,*y-30,*w,BODY,INK,true);
+            field(*x,*y,*w,i==0);
+        }
+        label("YYYY-MM-DD",260,411,268,META,MUTED,false);
+        label("High or low",570,411,268,META,MUTED,false);
+        rect(260,509,596,1,RULE);
+        if !s.message.is_empty(){
+            round(260,450,596,42,8,0xFFF1F2);
+            rect(260,457,4,28,ERROR);
+            text(&s.message,276,450,568,42,BODY,ERROR,true,false);
+        }
+        return;
+    }
+    text("Tasks",228,24,420,43,TITLE,INK,true,false);
+    let sub=format!("{} active    /    {} completed",s.counts[1],s.counts[2]);
+    label(&sub,229,67,445,15,MUTED,false);
+    label("Project",228,112,74,BODY,INK,true);
+    field(308,103,468,false);
+    card(228,166,660,390);
+    if s.rows.is_empty(){
+        // Empty-state illustration, drawn with native primitives at client resolution.
+        let cx=558;
+        round(cx-66,228,132,132,66,TINT);
+        round(cx-32,252,78,94,10,0xCED9FA);
+        round(cx-39,245,78,94,10,0xCFD9EF);
+        round(cx-38,246,76,92,9,WHITE);
+        round(cx-16,241,32,12,5,BRAND);
+        for j in 0..3 {
+            let y=267+20*j;
+            round(cx-26,y,9,9,3,if j==0 {BRAND} else {0xBCCAE7});
+            round(cx-10,y+2,if j==2 {22} else {34},5,2,0xCAD5EA);
+        }
+        round(cx+11,308,42,42,21,WHITE);
+        round(cx+14,311,36,36,18,BRAND);
+        tick(cx+24,323,WHITE);
+        for (x,y) in [(488,276),(620,247),(490,339)] {
+            rect(x-5,y,12,2,BRAND);rect(x,y-5,2,12,BRAND);
+        }
+        let empty=s.counts[0]==0;
+        text(if empty {"No tasks yet"} else {"No matching tasks"},236,378,644,36,23,INK,true,true);
+        text(if empty {"Choose New task or press Ctrl+N to get started."} else {"Try another view or clear the project filter."},236,418,644,28,BODY,MUTED,false,true);
+    }else{
+        for (name,x,w) in [("TASK",286,164),("PROJECT",464,125),("DUE DATE",604,130),("PRIORITY",768,100)]{
+            label(name,x,181,w,META,MUTED,true);
+        }
+        rect(228+PAD,214,660-2*PAD,1,RULE);
+    }
+    let status=if !s.message.is_empty(){s.message.clone()}else if s.rows.len()>PAGE {
+        format!("{}–{} of {}    /    PgUp   PgDn",s.offset()+1,(s.offset()+PAGE).min(s.rows.len()),s.rows.len())
+    }else{format!("{} shown",s.rows.len())};
+    label(&status,228,590,378,14,MUTED,false);
+}
+fn draw_row(s:&Screen,i:usize){
+    let idx=s.offset()+i;
+    let Some(r)=s.rows.get(idx) else {return;};
+    let y=TOP+i as i32*ROW;
+    let selected=s.selected==Some(idx);
+    rect(278,y,606,ROW,SURFACE);
+    if selected{
+        round(278,y+3,602,60,9,TINT);
+    }
+    if i>0 {rect(278,y,590,1,RULE);}
+    let fg=if r.done {MUTED} else {INK};
+    text(&r.title,278+GAP,y,166,ROW,BODY,fg,true,false);
+    text(&r.project,464,y,126,ROW,BODY,INK,false,false);
+    text(&r.date,604,y,136,ROW,BODY,INK,false,false);
+    let (chip,fg)=if r.priority.eq_ignore_ascii_case("high") {(0xFDE8E5,0x9D3424)} else {(0xDDF5EE,0x126451)};
+    round(760,y+16,96,34,12,chip);
+    text(&r.priority,762,y+16,92,34,BODY,fg,true,true);
+}
+fn button(x:i32,y:i32,w:i32,h:i32,name:&'static str,style:i32,tx:&Sender<Action>,action:Action,s:&State)->Button{
+    let mut b=Button::new(x,y,w,h,None);
+    let state=s.clone();
+    let send=tx.clone();
+    b.set_callback(move |_| {let _=send.send(action.clone());});
+    let hover=Rc::new(Cell::new(false));
+    let hot=hover.clone();
+    b.handle(move |b,e|{
+        if e==Event::Enter || e==Event::Leave {hot.set(e==Event::Enter);b.redraw();return true;}
+        false
+    });
+    b.draw(move |b|{
+        let s=state.borrow();
+        let hot=hover.get() || b.value();
+        let border=if b.has_focus() {FOCUS} else {0xC9D2E3};
+        if style>=10 {
+            let i=(style-10) as usize;
+            let on=s.view==i;
+            let fg=if on {WHITE} else {0xD4DDF2};
+            rect(x,y,w,h,NAV);
+            round(x,y,w,h,9,if on {BRAND} else if hot {0x313F61} else {NAV});
+            if i==2 {tick(x+15,y+17,fg);}
+            else if i==1 {ink(fg);draw::draw_arc(x+15,y+14,16,16,0.,360.);stroke(x+23,y+17,x+23,y+22,fg);stroke(x+23,y+22,x+27,y+24,fg);}
+            else {for j in 0..3 {rect(x+15,y+15+6*j,3,2,fg);rect(x+21,y+15+6*j,10,2,fg);}}
+            text(name,x+40,y,92,h,15,fg,on,false);
+            text(&s.counts[i].to_string(),x+132,y,30,h,META,fg,true,true);
+        } else{
+            let primary=style==1;
+            let bg=if primary {if hot {0x3544AF} else {BRAND}} else if hot {TINT} else {SURFACE};
+            rect(x,y,w,h,if s.editing {SURFACE} else {BG});
+            round(x,y,w,h,9,if primary {bg} else {border});
+            round(x+1,y+1,w-2,h-2,8,bg);
+            let fg=if !b.active() {0x737F96} else if primary {WHITE} else if style==2 {ERROR} else {INK};
+            if name=="New task"{
+                rect(x+17,y+20,14,2,WHITE);rect(x+23,y+14,2,14,WHITE);
+                text(name,x+40,y,w-44,h,BODY,fg,true,false);
+            }else{text(name,x,y,w,h,15,fg,true,true);}
+        }
+        if b.has_focus() {ink(if style==1||style>=10 {WHITE} else {FOCUS});draw::draw_rect(x+4,y+4,w-8,h-8);}
+    });
+    b
+}
+fn input(x:i32,y:i32,w:i32)->Input{
+    let mut f=Input::new(x+10,y+5,w-20,32,None);
+    f.set_frame(FrameType::FlatBox);f.set_color(color(SURFACE));
+    f.set_text_color(color(INK));f.set_text_size(BODY);
+    f.set_selection_color(color(BRAND));
+    f
+}
+fn values(f:&[Input;4])->[String;4]{std::array::from_fn(|i|f[i].value())}
+
+pub struct Board {
+    win:Window, state:State, rx:Receiver<Action>, filter:Input,
+    list:Vec<Button>, edit:Vec<Button>, fields:[Input;4], rows:Vec<Button>, checks:Vec<CheckButton>,
+    filter_mode:Rc<Cell<bool>>
+}
+impl Board {
+    pub fn new()->Self{
+        let (tx,rx)=channel::<Action>();
+        let state=Rc::new(RefCell::new(Screen::default()));
+        let mut win=Window::new(0,0,920,640,"Daymark").center_screen();
+        win.set_color(color(BG));
+        let mut backdrop=Frame::new(0,0,920,640,None);
+        let s=state.clone();
+        backdrop.draw(move |_|draw_screen(&s.borrow()));
+        let mut list=vec![
+            button(680,582,98,40,"Edit",0,&tx,Action::Edit,&state),
+            button(786,582,102,40,"Delete",2,&tx,Action::Delete,&state),
+            button(748,32,140,42,"New task",1,&tx,Action::New,&state),
+            button(784,103,104,42,"Apply",0,&tx,Action::Filter(String::new()),&state)
+        ];
+        for (i,label) in ["All tasks","Active","Completed"].iter().enumerate(){
+            list.push(button(12,152+i as i32*52,172,44,label,10+i as i32,&tx,Action::View(i),&state));
+        }
+        let mut filter=input(308,103,468);
+        let filter_mode=Rc::new(Cell::new(false));
+        let mode=filter_mode.clone();
+        filter.handle(move |_,e|{if e==Event::Push {mode.set(true);} false});
+        let copy=filter.clone();let send=tx.clone();
+        list[3].set_callback(move |_|{let _=send.send(Action::Filter(copy.value()));});
+        let mut rows=vec![];let mut checks=vec![];
+        for i in 0..PAGE{
+            let y=TOP+i as i32*ROW;
+            let mut row=Button::new(278,y,606,ROW,None);
+            let s=state.clone();
+            row.draw(move |_|draw_row(&s.borrow(),i));
+            let s=state.clone();let send=tx.clone();
+            row.set_callback(move |_|{let _=send.send(Action::Select(s.borrow().offset()+i));});
+            rows.push(row);
+            let mut c=CheckButton::new(248,y+19,28,28,None);
+            c.draw(move |c|{
+                let bg=SURFACE;
+                let x=251;let y=y+22;
+                rect(x-3,y-3,28,28,bg);
+                round(x,y,22,22,6,if c.value(){BRAND}else{0x7989A6});
+                if c.value(){tick(x+3,y+5,WHITE);}else{round(x+2,y+2,18,18,4,SURFACE);}
+            });
+            let s=state.clone();let send=tx.clone();
+            c.set_callback(move |_|{let _=send.send(Action::Toggle(s.borrow().offset()+i));});
+            checks.push(c);
+        }
+        let fields=[input(260,176,596),input(260,270,596),input(260,364,286),input(570,364,286)];
+        let mut edit=vec![button(594,528,112,42,"Cancel",0,&tx,Action::Cancel,&state),
+            button(718,528,138,42,"Save task",1,&tx,Action::Cancel,&state)];
+        let form=fields.clone();let send=tx.clone();
+        edit[1].set_callback(move |_|{let _=send.send(Action::Save(values(&form)));});
+        win.end();
+        let s=state.clone();let mut field=filter.clone();let form=fields.clone();let mode=filter_mode.clone();
+        win.handle(move |_,e|{
+            if e==Event::Close {app::quit();return true;}
+            if e!=Event::KeyDown {return false;}
+            let k=app::event_key();let ctrl=app::is_event_ctrl();
+            let (editing,selected,n)={let s=s.borrow();(s.editing,s.selected,s.rows.len())};
+            let send=|a|{let _=tx.send(a);true};
+            if editing {
+                if k==Key::Enter{return send(Action::Save(values(&form)));}
+                if k==Key::Escape{return send(Action::Cancel);}
+                return false;
+            }
+            if ctrl {
+                if k==Key::from_char('n'){return send(Action::New);}
+                if k==Key::from_char('e'){return send(Action::Edit);}
+                if k==Key::from_char('f'){mode.set(true);let _=field.take_focus();return true;}
+                for (i,digit) in ['1','2','3'].iter().enumerate(){
+                    if k==Key::from_char(*digit){return send(Action::View(i));}
+                }
+            }
+            if mode.get() && field.has_focus(){
+                if k==Key::Enter{return send(Action::Filter(field.value()));}
+                return false;
+            }
+            if let Some(i)=selected {
+                if k==Key::from_char(' '){return send(Action::Toggle(i));}
+                if k==Key::Delete{return send(Action::Delete);}
+                if k==Key::Down||k==Key::PageDown{return send(Action::Select((i+if k==Key::Down {1}else{PAGE}).min(n-1)));}
+                if k==Key::Up||k==Key::PageUp{return send(Action::Select(i.saturating_sub(if k==Key::Up {1}else{PAGE})));}
+            }
+            false
+        });
+        let mut board=Self{win,state,rx,filter,list,edit,fields,rows,checks,filter_mode};
+        board.render();
+        board.win.show();
+        board.win.redraw();
+        board
+    }
+    pub fn next(&self)->Option<Action>{self.rx.try_recv().ok()}
+    pub fn show_list(&mut self,rows:Vec<Row>,selected:Option<usize>,view:usize,counts:[usize;3],filter:&str,message:&str){
+        let selected=selected.filter(|&i|i<rows.len());
+        *self.state.borrow_mut()=Screen{rows,selected,view,counts,message:message.into(),..Screen::default()};
+        self.filter.set_value(filter);
+        self.render();
+        if let Some(i)=selected {let _=self.rows[i%PAGE].take_focus();}
+        self.win.redraw();
+    }
+    pub fn show_editor(&mut self,existing:bool,fields:[String;4],message:&str){
+        {let mut s=self.state.borrow_mut();s.editing=true;s.existing=existing;s.message=message.into();}
+        for (w,text) in self.fields.iter_mut().zip(fields.iter()){w.set_value(text);}
+        self.render();
+        let _=self.fields[0].take_focus();
+        self.win.redraw();
+    }
+    fn render(&mut self){
+        self.filter_mode.set(false);
+        let (editing,selected,n,offset)={let s=self.state.borrow();(s.editing,s.selected,s.rows.len(),s.offset())};
+        for w in &mut self.list {if editing {w.hide();}else{w.show();}}
+        for b in &mut self.list[..2]{if selected.is_some(){b.activate();}else{b.deactivate();}}
+        for w in &mut self.edit {if editing{w.show();}else{w.hide();}}
+        for w in &mut self.fields {if editing {w.show();}else{w.hide();}}
+        if editing {self.filter.hide();}else{self.filter.show();}
+        for i in 0..PAGE{
+            if !editing && offset+i<n{
+                let done=self.state.borrow().rows[offset+i].done;
+                self.rows[i].show();self.checks[i].set_value(done);self.checks[i].show();
+            }else{self.rows[i].hide();self.checks[i].hide();}
+        }
+        self.win.redraw();
+    }
+}

@@ -29,6 +29,13 @@ class ObservationTests(unittest.TestCase):
                 patch("subprocess.check_output", side_effect=lambda cmd, **kw: readings[2 if len(readings) == 3 and cmd[-1] == "6" else int("input" in kw)]):
             return self.observe(Mock(), self.checks, self.prefix)
 
+    def test_blank_and_legacy_frames_cannot_pass_design(self):
+        gate = runpy.run_path(str(Path(__file__).resolve().parents[2] / "WIP/Wip.Factory.Host/Factory/design_review.py"))
+        colors = dict(accent="#4F46D8",text="#19223C",surface="#FFFFFF",error="#AD223C")
+        for size in ((920,640),(936,679)):
+            with self.assertRaisesRegex(RuntimeError, "navigation-rail"):
+                gate["check"](Image.new("RGB", size, "white"),colors,"empty")
+
     def test_scaled_read_preserves_original_frame(self):
         result = self.check([b"ledger office 2032-05-23 iow", b"ledger office 2032-05-23 low"])
         self.assertEqual(result, hashlib.sha256(self.prefix.with_suffix(".png").read_bytes()).hexdigest())

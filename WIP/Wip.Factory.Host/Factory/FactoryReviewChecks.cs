@@ -26,7 +26,10 @@ public sealed record ReviewCheckContext(
     string HeadSha,
     string BaseSha,
     AcceptanceContract Contract,
-    bool ValidationPassed = false);
+    bool ValidationPassed = false)
+{
+    internal DesktopDesign? ApprovedDesign { get; init; }
+}
 
 /// <summary>One independently executed review check.</summary>
 public interface IReviewCheck
@@ -256,7 +259,7 @@ public sealed class RequirementCoverageReviewCheck : IReviewCheck
 
         if (context.Contract.Desktop is not null)
         {
-            var run = await DesktopContractRunner.RunAsync(context.Contract, context.Worktree, cancellationToken).ConfigureAwait(false);
+            var run = await DesktopContractRunner.RunAsync(context.Contract, context.Worktree, cancellationToken, context.ApprovedDesign).ConfigureAwait(false);
             var summary = "scenarios=" + string.Join(",", run.Scenarios.Select(static s => s.Id + "=" + (s.Passed ? "pass" : "fail")))
                 + ";platform=" + Environment.OSVersion.Platform + ";failures=" + run.FailureSummary;
             return new ReviewCheckExecution(Kind, "contract.desktop-gui", "desktop-contract-runner",

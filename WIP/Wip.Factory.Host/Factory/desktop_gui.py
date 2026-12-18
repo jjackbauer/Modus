@@ -150,7 +150,7 @@ def close(app):
         raise RuntimeError("abnormal-window-close")
 
 
-def run(binary, scenarios, evidence):
+def run(binary, scenarios, evidence, visual=False):
     digest = hashlib.sha256(binary.read_bytes()).hexdigest()
     with tempfile.TemporaryDirectory() as home:
         env = dict(os.environ, HOME=home, USERPROFILE=home, APPDATA=home,
@@ -234,6 +234,18 @@ def run(binary, scenarios, evidence):
                     raise RuntimeError("missing-screen-observation")
                 print(scenario["id"], digest, app.pid, *frames, flush=True)
             close(app)
+            if visual:
+                import runpy
+                gate = runpy.run_path(str(Path(__file__).with_name("design_review.py")))
+                approved = json.loads((evidence/"approved.json").read_bytes())
+                qa = Path(home) / "qa"
+                qa.mkdir()
+                for name in ("HOME","APPDATA","USERPROFILE","LOCALAPPDATA","XDG_DATA_HOME","XDG_CONFIG_HOME"):
+                    env[name] = str(qa)
+                app = launch()
+                report = gate["review"](approved, digest, evidence, scenarios, app, focused, keys)
+                close(app)
+                (evidence/"visual.json").write_text(json.dumps(report,sort_keys=True),encoding="utf-8")
         finally:
             if app.poll() is None:
                 app.kill()
@@ -242,4 +254,4 @@ def run(binary, scenarios, evidence):
 
 
 if __name__ == "__main__":
-    run(Path(sys.argv[1]), json.load(sys.stdin), Path(sys.argv[2]))
+    run(Path(sys.argv[1]), json.load(sys.stdin), Path(sys.argv[2]), sys.argv[3:] == ["visual"])

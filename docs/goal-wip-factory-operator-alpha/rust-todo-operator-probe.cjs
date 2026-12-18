@@ -592,12 +592,28 @@ function verifyDispatch(manifest) {
         if(!existsSync(path.join(folder,'identity.json')) || !existsSync(path.join(folder,'frames.log')))return false;
         const identity=JSON.parse(readFileSync(path.join(folder,'identity.json'),'utf8'));
         const frames=readFileSync(path.join(folder,'frames.log'),'utf8').trim().split(/\r?\n/);
-        return identity.binary===exes[0].name && identity.sha256===binarySha256 &&
+        const visual=JSON.parse(readFileSync(path.join(folder,'visual.json'),'utf8'));
+        return visual.phase==='release' && visual.passed===true && visual.pointer===true &&
+          visual.binary===binarySha256 && visual.head===review.headSha && identity.binary===exes[0].name && identity.sha256===binarySha256 &&
           identity.contractDigest===sha(contract) && identity.platform==='Win32NT' &&
           frames.length===plan.desktop.length &&
           frames.every((line,i)=>line.startsWith(plan.desktop[i].id+' '+binarySha256+' '));
       });
     assert.equal(matching.length,1,'Missing post-merge native frame evidence');
+    const folder=path.join(scratch,matching[0].name);
+    const approved=JSON.parse(readFileSync(path.join(folder,'approved.json'),'utf8'));
+    const visual=JSON.parse(readFileSync(path.join(folder,'visual.json'),'utf8'));
+    const qa=JSON.parse(readFileSync(path.join(workspace,'control','delivery-qa',review.headSha+'.json'),'utf8'));
+    assert.equal(approved.Digest,sha(approved.Design));
+    assert.equal(approved.Contract,sha(contract));
+    assert.equal(approved.Head,review.headSha);
+    assert.equal(visual.design,approved.Digest);
+    assert.equal(qa.Digest,approved.Digest);
+    assert.equal(qa.head,review.headSha);
+    assert.equal(qa.decision,'pass');
+    assert.equal(qa.VisualEvidence.phase,'delivery');
+    assert.equal(qa.VisualEvidence.pointer,true);
+    writeFileSync(path.join(dir,'delivery-qa.json'),JSON.stringify(qa,null,2));
     const bundlePath=path.join(workspace,'delivered.bundle');
     git('bundle','create',bundlePath,'main');
     git('bundle','verify',bundlePath);
@@ -610,6 +626,7 @@ function verifyDispatch(manifest) {
     writeFileSync(path.join(dir,'delivered.bundle'),bundle);
     const delivery={factorySha:process.env.GITHUB_SHA,runId:process.env.GITHUB_RUN_ID,
       attempt:process.env.GITHUB_RUN_ATTEMPT,workItemId:submission.workItemId,baseSha:baseline,
+      designDigest:approved.Digest,visualDigest:shaByte(readFileSync(path.join(folder,'visual.json'))),
       reviewedSha:review.headSha,mergedSha,mergedTreeSha,contractDigest:sha(contract),
       reviewDigest:review.reviewDigest,bundleSha256:shaByte(bundle),windowsBinary:exes[0].name,
       windowsBinarySha256:binarySha256,releaseRecordDigest:release.RecordDigest,windowsEvidence:matching[0].name};
@@ -682,6 +699,12 @@ function verifyDispatch(manifest) {
     }
     if(manifest.dispatch.some(t=>t.ToolNames.length) && !manifest.designReviews.some(d=>d.approved))
       throw new Error('Editor activity without a reviewed design');
+    if(stage==='windows-release-verified'){
+      const delivery=JSON.parse(readFileSync(path.join(dir,'delivery.json'),'utf8'));
+      if(manifest.designSystem?.Digest!==delivery.designDigest ||
+         manifest.dispatch.filter(t=>t.AgentDefinitionId.Value==='factory.delivery-qa' && t.Outcome==='Completed' && !t.ToolNames.length).length<2)
+        throw new Error('Delivery missing approved design or independent QA dispatch');
+    }
     manifest.desktop=[];
     for(const entry of readdirSync(scratch,{withFileTypes:true})){
       if(!entry.isDirectory() || !/^factory-gui-[a-z0-9.]+$/i.test(entry.name))continue;
@@ -690,7 +713,7 @@ function verifyDispatch(manifest) {
       const folder=path.join('windows',entry.name);
       mkdirSync(path.join(dir,folder),{recursive:true});
       for(const name of readdirSync(from)){
-        if(!/^(?:driver\.log|frames\.log|identity\.json|candidate-(?:stdout|stderr)-\d+\.log|candidate-exit-\d+\.json|AC-\d+-\d+\.(?:png|txt|delta|before|space))$/.test(name))continue;
+        if(!/^(?:driver\.log|frames\.log|identity\.json|visual\.json|approved\.json|qa-[a-z-]+\.png|candidate-(?:stdout|stderr)-\d+\.log|candidate-exit-\d+\.json|AC-\d+-\d+\.(?:png|txt|delta|before|space))$/.test(name))continue;
         const file=path.join(from,name);
         if(!lstatSync(file).isFile())throw new Error('Refused non-file desktop evidence');
         const hash=retain(path.join(folder,name),readFileSync(file));
