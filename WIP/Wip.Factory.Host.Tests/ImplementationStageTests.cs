@@ -228,6 +228,88 @@ public sealed class ImplementationStageTests
     }
 
     [Fact]
+    public async Task BuildCandidate_GivenRootCargoManifest_BothArchitectsMustApproveSameRevision()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            var item = new WorkItemId("work-test");
+            var calls = new List<string>();
+            Task<string?> Run(global::Wip.Factory.Wip.Fanout.FactoryWorkDispatch job)
+            {
+                Assert.Empty(job.Tools!);
+                calls.Add(job.AgentDefinitionId.Value);
+                if (job.AgentDefinitionId.Value == "factory.ui-ux-designer")
+                {
+                    if (calls.Count == 4) Assert.Contains("increase contrast", job.Task);
+                    return Task.FromResult<string?>(SampleDesign("palette-" + calls.Count));
+                }
+                Assert.Contains(calls.Count < 4 ? "palette-1" : "palette-4", job.Task);
+                Assert.DoesNotContain("increase contrast", job.Task);
+                return Task.FromResult<string?>(calls.Count == 3
+                    ? """{"decision":"revise","finding":"increase contrast"}"""
+                    : """{"decision":"approve","finding":"checked dimensions and contrast"}""");
+            }
+            var approved = await DesktopDesignLoop.RunAsync(root.FullName, item, "requirements", Run, default);
+            Assert.NotNull(approved);
+            Assert.Contains("palette-4", approved);
+            Assert.DoesNotContain("palette-1", approved);
+            Assert.Equal(new[] { "factory.ui-ux-designer", "factory.tactical-architecture-analyst",
+                "factory.strategic-architecture-analyst" }.Concat(calls.Take(3)).ToArray(), calls.ToArray());
+            Assert.Equal(approved, await DesktopDesignLoop.RunAsync(root.FullName, item, "requirements", Run, default));
+            Assert.Equal(6, calls.Count);
+            var receipt = Directory.GetFiles(root.FullName, "*-2.json").Single();
+            File.WriteAllText(receipt, File.ReadAllText(receipt).Replace("palette-4", "tampered"));
+            Assert.Null(await DesktopDesignLoop.RunAsync(root.FullName, item, "requirements", Run, default));
+        }
+        finally { root.Delete(true); }
+    }
+
+    private static string SampleDesign(string palette) => JsonSerializer.Serialize(new
+    {
+        palette, typography = "16px body", spacing = "8px grid", row = "48px with separate title",
+        states = "empty populated selected filter validation edit", keyboard = "visible focus order",
+        checks = "contrast and minimum widths",
+        list = new[] { new object[] { "header", 0, 0, 920, 80 }, new object[] { "rows", 0, 80, 920, 560 } },
+        editor = new[] { new object[] { "fields", 0, 0, 920, 540 }, new object[] { "save", 0, 540, 920, 100 } }
+    });
+
+    [Theory]
+    [InlineData("approve")]
+    [InlineData("""{"decision":"approve","decision":"revise","finding":"contradiction"}""")]
+    [InlineData("""{"decision":"revise","finding":"bad focus order"}""")]
+    public async Task BuildCandidate_GivenRootCargoManifest_InvalidOrRejectedReviewCannotUnlockEditor(string response)
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            int count = 0;
+            Task<string?> Run(global::Wip.Factory.Wip.Fanout.FactoryWorkDispatch job)
+            {
+                count++;
+                return Task.FromResult<string?>(job.AgentDefinitionId.Value == "factory.ui-ux-designer" ? SampleDesign("palette-" + count)
+                    : job.AgentDefinitionId.Value.Contains("tactical", StringComparison.Ordinal) ? response
+                    : """{"decision":"approve","finding":"consistent"}""");
+            }
+            Assert.Null(await DesktopDesignLoop.RunAsync(root.FullName, new("work-test"), "request", Run, default));
+            Assert.Equal(12, count);
+            Assert.Null(await DesktopDesignLoop.RunAsync(root.FullName, new("work-test"), "request", Run, default));
+            Assert.Equal(12, count);
+        }
+        finally { root.Delete(true); }
+    }
+
+    [Fact]
+    public void BuildCandidate_GivenRootCargoManifest_InvalidGeometryCannotReachArchitects()
+    {
+        var valid = SampleDesign("blue");
+        Assert.True(DesktopDesignLoop.Valid(valid));
+        Assert.False(DesktopDesignLoop.Valid(valid.Replace("920", "921")));
+        Assert.False(DesktopDesignLoop.Valid(valid.Replace("80,920,560", "79,920,560")));
+        Assert.False(DesktopDesignLoop.Valid("{}"));
+    }
+
+    [Fact]
     public void BuildCandidate_GivenRootCargoManifest_DesignerHasNoEditorAuthority()
     {
         var profile = global::Wip.Factory.Adaptation.FactoryRolePack.DesignerProfile;

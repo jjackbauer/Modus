@@ -639,6 +639,23 @@ function verifyDispatch(manifest) {
     }
     // Retain the driver's own evidence from this run only, including failed observations.
     const {readdirSync,lstatSync}=require('node:fs');
+    manifest.designReviews=[];
+    const designs=path.join(control,'desktop-design');
+    if(existsSync(designs) && !lstatSync(designs).isSymbolicLink()){
+      for(const name of readdirSync(designs).sort()){
+        if(!/^[a-f0-9]{64}-[1-4]\.json$/i.test(name))continue;
+        const file=path.join(designs,name);
+        if(!lstatSync(file).isFile())throw new Error('Invalid design receipt');
+        const bytes=readFileSync(file);
+        const {Number:round,Design,Digest,Votes}=JSON.parse(bytes);
+        if('sha256:'+digest(Buffer.from(Design))!==Digest)throw new Error('Design digest mismatch');
+        const approved=Votes.length===2 && ['factory.tactical-architecture-analyst','factory.strategic-architecture-analyst']
+          .every((role,i)=>Votes[i].Role===role && Votes[i].Digest===Digest && Votes[i].Decision==='approve');
+        manifest.designReviews.push({round,Digest,approved,hash:retain('design-'+name,bytes)});
+      }
+    }
+    if(manifest.dispatch.some(t=>t.ToolNames.length) && !manifest.designReviews.some(d=>d.approved))
+      throw new Error('Editor activity without a reviewed design');
     manifest.desktop=[];
     for(const entry of readdirSync(scratch,{withFileTypes:true})){
       if(!entry.isDirectory() || !/^factory-gui-[a-z0-9.]+$/i.test(entry.name))continue;
