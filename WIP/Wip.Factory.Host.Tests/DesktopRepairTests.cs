@@ -40,6 +40,31 @@ public sealed class DesktopRepairTests
     }
 
     [Fact]
+    public void ObservedInputs_GivenEditedTitleWithoutPreservedFields_TracesHydrationOnlyForBoundEdit()
+    {
+        var dir = Directory.CreateTempSubdirectory("factory-gui-");
+        try
+        {
+            string path = Path.Combine(dir.FullName, "AC-2-21.txt");
+            string Inspect(string text, string[]? before)
+            {
+                File.WriteAllText(path, text);
+                return DesktopRepair.ObservedInputs(dir.FullName, "AC-2", 21, ReviewEvidence.Digest(text)[7..],
+                    ["renamed"], ["absent:old", "see:renamed", "see:alpha", "see:2031-01-01", "see:high"], 12, before);
+            }
+            string[] previous = ["see:old", "see:alpha", "see:2031-01-01", "see:high"];
+            var signal = Inspect("renamed low private-marker", previous);
+            Assert.Contains("3 previously matched unchanged fields", signal);
+            Assert.DoesNotContain("private-marker", signal);
+            Assert.DoesNotContain("check initial focus", signal);
+            Assert.DoesNotContain("unchanged fields", Inspect("renamed", null));
+            Assert.DoesNotContain("unchanged fields", Inspect("old low", previous));
+            Assert.DoesNotContain("unchanged fields", Inspect("renamed alpha high", previous));
+        }
+        finally { dir.Delete(true); }
+    }
+
+    [Fact]
     public void LayoutHint_GivenUndersizedButton_DiagnosesOverlapWithoutCopyingLabel()
     {
         const string row = "let toggle = Button::new(LIST_X + 40, y + 16, 24, 24, Some(\"Not done\"));";

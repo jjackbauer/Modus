@@ -151,7 +151,9 @@ internal sealed record DesktopRepair(
         var typed = steps.Skip(action).Take(failed - action).Where(s => s.StartsWith("type:", StringComparison.Ordinal))
             .Select(s => s[5..]).ToArray();
         transition += ObservedInputs(latest.Groups[6].Value, id, step, latest.Groups[5].Value, typed,
-            steps.Skip(failed).Take(step - failed + 1).ToArray(), action - 1);
+            steps.Skip(failed).Take(step - failed + 1).ToArray(), action - 1,
+            steps.Skip(action).Take(failed - action).Contains("key:ctrl+e")
+                ? steps.Skip(start).Take(action - start).ToArray() : null);
         if (passedPrefix is not null)
             transition += $" Regression: revision {passedPrefix} passed this group before failing step {later} in {laterScenario}. "
                 + "Check for an editor echo before restoring anything. A previously matched group can be an unsaved form. "
@@ -160,7 +162,7 @@ internal sealed record DesktopRepair(
             { PassedPrefixSha = passedPrefix };
     }
 
-    internal static string ObservedInputs(string directory, string scenario, int step, string expectedHash, string[] typed, string[]? checks = null, int previousStep = -1)
+    internal static string ObservedInputs(string directory, string scenario, int step, string expectedHash, string[] typed, string[]? checks = null, int previousStep = -1, string[]? beforeEdit = null)
     {
         try
         {
@@ -211,6 +213,21 @@ internal sealed record DesktopRepair(
                     "A value echoed in a field or helper label cannot establish a saved row. " +
                     "Inspect hidden group ownership, Tab routing, priority input type and Enter delivery before changing storage.";
             bool titleLost = false;
+            bool fieldsLost = false;
+            if (typed.Length == 1 && beforeEdit is not null && checks is not null &&
+                checks.Contains("see:" + typed[0]) && ocr.Contains(typed[0], StringComparison.OrdinalIgnoreCase))
+            {
+                var unchanged = beforeEdit.Intersect(checks, StringComparer.Ordinal)
+                    .Where(c => c.StartsWith("see:", StringComparison.Ordinal) && c.Length > 4 && c[4..] != typed[0])
+                    .ToArray();
+                int missing = unchanged.Count(c => !ocr.Contains(c[4..], StringComparison.OrdinalIgnoreCase));
+                fieldsLost = missing >= 2;
+                if (fieldsLost)
+                    result += $" Edited title recognized but {missing} previously matched unchanged fields are missing. " +
+                        "Trace selected row -> draft -> live input initialization -> save snapshot. " +
+                        "A reducer can retain fields while empty widgets overwrite them. Populate all edit fields once on open, " +
+                        "before focusing the title. Never repopulate on every keystroke. Verify a title-only edit retains metadata after restart.";
+            }
             var flags = new FileInfo(WorkspacePaths.Resolve(root, Path.Combine(name, $"{scenario}-{step}.before")));
             if (flags.Exists && flags.Length == typed.Length && typed.Length <= 128)
             {
@@ -242,7 +259,7 @@ internal sealed record DesktopRepair(
             var observations = typed.Select((value, index) =>
                 $"input {index + 1} " + (ocr.Contains(value, StringComparison.OrdinalIgnoreCase) ? "seen" : "not recognized"));
             return result + " OCR after this group (presence only, not correctness): " + string.Join(", ", observations) +
-                (titleLost ? "." : ". If early inputs are missing but later ones are visible, check initial focus and Tab order before changing save logic.");
+                (titleLost || fieldsLost ? "." : ". If early inputs are missing but later ones are visible, check initial focus and Tab order before changing save logic.");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
         {

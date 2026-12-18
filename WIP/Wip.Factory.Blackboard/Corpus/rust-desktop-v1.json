@@ -403,5 +403,155 @@
         "current": "layout"
       }
     ]
+  },
+  {
+    "run": "50348385813",
+    "attempt": "1",
+    "factory": "2170d2488913fd39926f7eb05f4440ab3fcec005",
+    "contract": "ab3580df8b6cba1c1cd8a4f21732d1fcd0371e2e67584b4ceded0f6fe8d55c13",
+    "outcome": "failed",
+    "windows": "failure",
+    "linux": "skipped",
+    "bound": true,
+    "retries": 10,
+    "dispatches": 32,
+    "inputTokens": 12470003,
+    "outputTokens": 112216,
+    "used": [
+      "delivery",
+      "dispatch",
+      "shutdown",
+      "startup"
+    ],
+    "methods": [
+      [
+        "delivery",
+        "80efb0412fc9d7b19ec1fd627ff063c1abd2d87c971978a593533bcd73eee013"
+      ],
+      [
+        "dispatch",
+        "f10032acfee472ef4307549982e3a67af44fddfbbca9b7038ba0a116d0b32d02"
+      ],
+      [
+        "shutdown",
+        "dca6f0a706c3157c475f40777f09d4212e8eee37a8465561fdc14d3d61c7ec9c"
+      ],
+      [
+        "startup",
+        "273ad7ce3e6a8515c9da381d0520c42cce0ddeae13146b9ed817b7e1ea358b2e"
+      ]
+    ],
+    "failures": [
+      [
+        "dispatch",
+        "AC-2",
+        12
+      ],
+      [
+        "dispatch",
+        "AC-2",
+        21
+      ],
+      [
+        "dispatch",
+        "AC-2",
+        27
+      ],
+      [
+        "dispatch",
+        "AC-2",
+        27
+      ],
+      [
+        "dispatch",
+        "AC-2",
+        27
+      ],
+      [
+        "dispatch",
+        "AC-2",
+        27
+      ],
+      [
+        "dispatch",
+        "AC-2",
+        21
+      ],
+      [
+        "dispatch",
+        "AC-2",
+        12
+      ],
+      [
+        "dispatch",
+        "AC-2",
+        12
+      ],
+      [
+        "dispatch",
+        "AC-2",
+        21
+      ],
+      [
+        "dispatch",
+        "AC-2",
+        12
+      ]
+    ],
+    "signals": [
+      [
+        "edit",
+        "failed",
+        "4eb5a1e780523cfe3bab0047470f4c1094210c8b1ac3b0fa079140226b8a3259"
+      ],
+      [
+        "edit",
+        "failed",
+        "3e6cea03d75708fcdee8e6dc2ff8536d7dd78d184ae23f27c0e35e31a82e6ea0"
+      ]
+    ],
+    "cases": [
+      {
+        "Contract": "ab3580df8b6cba1c1cd8a4f21732d1fcd0371e2e67584b4ceded0f6fe8d55c13",
+        "Lesson": "edit",
+        "Scenario": "AC-2",
+        "Step": 21,
+        "Cause": "observation-mismatch",
+        "Evidence": "4eb5a1e780523cfe3bab0047470f4c1094210c8b1ac3b0fa079140226b8a3259",
+        "Result": "failed"
+      },
+      {
+        "Contract": "ab3580df8b6cba1c1cd8a4f21732d1fcd0371e2e67584b4ceded0f6fe8d55c13",
+        "Lesson": "edit",
+        "Scenario": "AC-2",
+        "Step": 21,
+        "Cause": "observation-mismatch",
+        "Evidence": "3e6cea03d75708fcdee8e6dc2ff8536d7dd78d184ae23f27c0e35e31a82e6ea0",
+        "Result": "failed"
+      }
+    ],
+    "applied": [
+      "05df7b9af4adb5a2c37179cbfaf630063740997087ff9ebf39e64a5e11475ea7",
+      "1988c91f69a199d92efe360dd9637c6e6f58a016595bb58631fd4e331c2ffe83",
+      "5beb764974762aa326d83731589c0d5b9b7a8cb1288f3bb428dd32c4f8492d13"
+    ],
+    "recurring": [
+      "dispatch"
+    ],
+    "reclassifications": [
+      {
+        "review": "4eb5a1e780523cfe3bab0047470f4c1094210c8b1ac3b0fa079140226b8a3259",
+        "file": "1cf4b772199e3f07f9521fe461bbb12fb7db497c52c585e0efc571904bac8fcc",
+        "previous": "dispatch",
+        "current": "edit"
+      },
+      {
+        "review": "3e6cea03d75708fcdee8e6dc2ff8536d7dd78d184ae23f27c0e35e31a82e6ea0",
+        "file": "620bd3915159426156f79e3509b05f8a422e3abe8bc6281182ff25388e97032f",
+        "previous": "dispatch",
+        "current": "edit"
+      }
+    ],
+    "evidenceNote": "Two title-only edits reached the list with a new title and lost unchanged fields. The event trace alone did not distinguish this from an input-routing issue. Original failure labels retained in failures."
   }
 ]

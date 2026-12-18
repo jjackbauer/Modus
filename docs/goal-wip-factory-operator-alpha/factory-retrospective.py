@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 SCOPE = "rust-desktop-v1"
-LESSONS = ("layout", "startup", "shutdown", "dispatch", "validation", "build", "delivery")
+LESSONS = ("edit", "layout", "startup", "shutdown", "dispatch", "validation", "build", "delivery")
 HEX = re.compile("[0-9a-f]{64}")
 SEED = Path(__file__).resolve().parents[2] / "WIP/Wip.Factory.Blackboard/Corpus/rust-desktop-v1.json"
 
@@ -62,7 +62,7 @@ def case_key(case):
     fields = ["Contract", "Lesson", "Scenario", "Step", "Cause", "Evidence", "Result"]
     if set(fields) != set(case) or not HEX.fullmatch(str(case["Contract"])) or not HEX.fullmatch(str(case["Evidence"])):
         return None
-    if (case["Lesson"] not in ("dispatch", "shutdown", "validation", "layout")
+    if (case["Lesson"] not in ("dispatch", "shutdown", "validation", "layout", "edit")
             or not re.fullmatch(r"AC-[1-9][0-9]?", str(case["Scenario"]))
             or type(case["Step"]) != int or not 0 <= case["Step"] <= 127
             or case["Cause"] not in ("close-timeout", "observation-mismatch")
@@ -160,6 +160,8 @@ def summarize(win, linux, run, attempt, sha, windows_status, linux_status):
                 label = "shutdown" if kind == "close-timeout" else "validation" if sequence[int(index)] == "see:Required" else "dispatch"
                 if label == "dispatch" and "title was recognized BEFORE Enter" in str((reject.get("desktopRepair") or {}).get("transition", "")):
                     label = "layout"
+                if label == "dispatch" and "previously matched unchanged fields" in str((reject.get("desktopRepair") or {}).get("transition", "")):
+                    label = "edit"
                 steps.append([label, scenario, int(index)])
                 identity = digest("review|" + reject["headSha"] + "|" + reject["evidenceDigest"])
                 cases.append(dict(Contract=contract_hash, Lesson=label, Scenario=scenario, Step=int(index),

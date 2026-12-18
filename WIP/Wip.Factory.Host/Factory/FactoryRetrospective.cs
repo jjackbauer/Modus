@@ -47,6 +47,8 @@ internal sealed class FactoryRetrospective(FactoryControlRoot control)
             if (signal == "dispatch" && steps[repair.Step] == "see:Required") signal = "validation";
             else if (signal == "dispatch" && repair.Transition.Contains("title was recognized BEFORE Enter", StringComparison.Ordinal))
                 signal = "layout";
+            else if (signal == "dispatch" && repair.Transition.Contains("previously matched unchanged fields", StringComparison.Ordinal))
+                signal = "edit";
             try
             {
                 _corpus.PublishCase(new CaseReplay(contract.Digest[7..], signal, repair.Scenario, repair.Step,

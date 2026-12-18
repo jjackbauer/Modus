@@ -40,5 +40,11 @@
     "Rule": "Use a native checkbox without a text caption in compact cells. Select via the row. Reserve a gap before the title and fit the longest dynamic label inside its bounds.",
     "Script": "trace-layout",
     "Escalation": "Compare identical frames against changed source. A prior match with negligible change after Enter can be an editor echo. Inspect both widget geometry and editor dismissal."
+  },
+  "edit": {
+    "Skill": "Trace edit initialization in both directions. Copy the selected record into visible editor fields once, then snapshot those live fields on save.",
+    "Rule": "A title-only edit must preserve the original project, due date, priority and completion state after restart. Test the production UI adapter, including fields the user never touches.",
+    "Script": "trace-edit",
+    "Escalation": "Look for a clear-on-hide path without a matching populate-on-open path. Compare open edit with new. Verify any field-population helper actually reaches every editor widget, rather than just a filter."
   }
 }
