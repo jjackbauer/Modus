@@ -37,36 +37,92 @@ internal sealed class FactoryRetrospective(FactoryControlRoot control)
         string signal = detail.Contains(":cause=desktop-close-timeout;", StringComparison.Ordinal) ? "shutdown"
             : detail.Contains(":cause=desktop-observation-mismatch;", StringComparison.Ordinal) ? "dispatch"
             : checks.Any(e => e.Kind == ReviewCheckKind.Validation && !e.Passed) ? "build" : "delivery";
-        if (signal == "dispatch" && DesktopRepair.Identify(contract, revision, checks) is { } repair)
+        if ((signal is "dispatch" or "shutdown") && DesktopRepair.Identify(contract, revision, checks) is { } repair)
         {
             var steps = contract.Desktop.First(s => s.Id == repair.Scenario).Steps;
-            if (steps.Take(repair.Step + 1).Any(step => step == "see:Required")) signal = "validation";
+            if (signal == "dispatch" && steps[repair.Step] == "see:Required") signal = "validation";
+            try
+            {
+                _corpus.PublishCase(new CaseReplay(contract.Digest[7..], signal, repair.Scenario, repair.Step,
+                    signal == "shutdown" ? "close-timeout" : "observation-mismatch",
+                    FactoryLessonCorpus.Digest(proof), "unresolved"));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+            {
+                Console.Error.WriteLine("Case publication unavailable: " + ex.GetType().Name);
+            }
         }
         Record(signal, false, proof);
     }
 
+    // Resolve script coordinates only against the current frozen contract. No imported
+    // instruction, input value or previous customer's OCR is included in the prompt.
+    internal static string? Replay(CaseReplay item, AcceptanceContract contract)
+    {
+        if (contract.Digest != "sha256:" + item.Contract) return null;
+        var steps = contract.Desktop?.FirstOrDefault(s => s.Id == item.Scenario)?.Steps;
+        static bool IsCheck(string s) => s.StartsWith("see:", StringComparison.Ordinal) ||
+            s.StartsWith("absent:", StringComparison.Ordinal);
+        if (steps is null || item.Step < 0 || item.Step >= steps.Count || !IsCheck(steps[item.Step]) ||
+            item.Step + 1 < steps.Count && IsCheck(steps[item.Step + 1])) return null;
+        if (item.Cause == "close-timeout")
+        {
+            int next = Array.FindIndex(contract.Desktop!.ToArray(), s => s.Id == item.Scenario) + 1;
+            if (item.Step != steps.Count - 1) return null;
+            if (next == contract.Desktop!.Count) return "verify normal window close and clean process termination";
+            return contract.Desktop[next].Steps[0] == "restart"
+                ? "close the window normally and restart using the same store" : null;
+        }
+        int i = item.Step;
+        while (i >= 0 && IsCheck(steps[i])) i--;
+        int end = i;
+        while (i >= 0 && !IsCheck(steps[i])) i--;
+        string sequence = string.Join(" -> ", steps.Skip(i + 1).Take(end - i).TakeLast(16)
+            .Select(s => s.StartsWith("type:", StringComparison.Ordinal) ? "type" : s));
+        return sequence.Length > 0 ? sequence : "initial window visibility";
+    }
+
     internal async ValueTask<FactoryWorkDispatch> PrepareAsync(FactoryWorkDispatch job, string source,
-        CancellationToken cancellationToken)
+        AcceptanceContract? contract, CancellationToken cancellationToken)
     {
         try
         {
             var reader = new AgentExecutionIdentity(job.AgentDefinitionId, job.AgentProfileVersion, job.SessionId, "implementation");
+            var cases = contract?.Desktop is not null
+                ? _corpus.Cases(contract.Digest["sha256:".Length..]).ToArray() : Array.Empty<CaseReplay>();
             var selected = await _corpus.ResolveAsync(new ContextQuery(job.WorkItemId, job.AgentDefinitionId,
-                job.AgentProfileVersion, [BlackboardView.AgentCapabilities], 720), reader, cancellationToken);
+                job.AgentProfileVersion, [BlackboardView.AgentCapabilities], 720), reader, cancellationToken,
+                cases.Select(c => c.Lesson).ToHashSet(StringComparer.Ordinal));
             if (selected.Count == 0) return job;
             var guidance = new StringBuilder("\nSHARED FACTORY EXPERIENCE (advisory, verify on this revision).");
             var folder = Path.Combine(control.Root, "telemetry", "lesson-use");
             Directory.CreateDirectory(folder);
-            foreach (var entry in selected)
+            foreach (var entry in selected.OrderByDescending(e => cases.Any(c => c.Lesson == e.Id)))
             {
                 string locations = FactoryLessonCorpus.Inspect(entry, source);
                 guidance.Append($"\n{entry.Id} ({entry.Failures} negative, {entry.Successes} positive observations). ")
                     .Append(entry.Content.Skill).Append(' ').Append(entry.Content.Rule);
                 if (entry.Failures >= 2) guidance.Append(" Recurrence: ").Append(entry.Content.Escalation);
                 if (locations.Length > 0) guidance.Append(" Inspect src/main.rs lines: ").Append(locations);
+                var scripts = new List<string>();
+                foreach (var group in cases.Where(c => c.Lesson == entry.Id)
+                    .GroupBy(c => (c.Scenario, c.Step, c.Cause))
+                    .OrderByDescending(g => g.Count(c => c.Result == "failed")).ThenByDescending(g => g.Count())
+                    .ThenBy(g => g.Key.Scenario, StringComparer.Ordinal).ThenBy(g => g.Key.Step).Take(2))
+                {
+                    var script = group.OrderByDescending(c => c.Result == "failed")
+                        .ThenByDescending(c => c.Result == "recovered").ThenBy(c => c.Id, StringComparer.Ordinal).First();
+                    var sequence = Replay(script, contract!);
+                    if (sequence is null) continue;
+                    scripts.Add(script.Id);
+                    guidance.Append($" Add a production-path regression for [{sequence}]. ")
+                        .Append(group.Any(c => c.Result == "failed")
+                            ? "This transition was unresolved in a prior failed run. Test the input route before changing the reducer."
+                            : "Check the transition against the original contract, including after later edits.");
+                }
                 string session = FactoryLessonCorpus.Digest(job.SessionId.Value);
                 var receipt = new { session, entry.Id, entry.Version, entry.Content.Script,
-                    entry.Failures, entry.Successes, hits = locations.Length > 0 };
+                    entry.Failures, entry.Successes, scripts, hits = locations.Length > 0 };
                 await File.WriteAllTextAsync(Path.Combine(folder, session + "-" + entry.Id + ".json"),
                     JsonSerializer.Serialize(receipt), cancellationToken);
             }

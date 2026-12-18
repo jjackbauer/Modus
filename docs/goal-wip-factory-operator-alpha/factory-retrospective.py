@@ -58,9 +58,40 @@ def write_rows(root, rows):
         save(root / SCOPE / "experience" / (key(row) + ".json"), row)
 
 
+def case_key(case):
+    fields = ["Contract", "Lesson", "Scenario", "Step", "Cause", "Evidence", "Result"]
+    if set(fields) != set(case) or not HEX.fullmatch(str(case["Contract"])) or not HEX.fullmatch(str(case["Evidence"])):
+        return None
+    if (case["Lesson"] not in ("dispatch", "shutdown", "validation")
+            or not re.fullmatch(r"AC-[1-9][0-9]?", str(case["Scenario"]))
+            or type(case["Step"]) != int or not 0 <= case["Step"] <= 127
+            or case["Cause"] not in ("close-timeout", "observation-mismatch")
+            or (case["Cause"] == "close-timeout") != (case["Lesson"] == "shutdown")
+            or case["Result"] not in ("failed", "recovered", "unresolved")):
+        return None
+    return digest("|".join(str(case[k]) for k in fields))
+
+
+def write_cases(root, cases):
+    for case in cases:
+        identity = case_key(case)
+        if identity:
+            save(root / SCOPE / "scripts" / (identity + ".json"), case)
+
+
+def load_cases(root):
+    for path in (root / SCOPE / "scripts").glob("*.json"):
+        case = read(path)
+        if isinstance(case, dict) and case_key(case) == path.stem:
+            yield case
+
+
 def restore(prior, root):
     write_rows(root, load_rows(prior))
+    copy_metrics(prior, root)
+    write_cases(root, load_cases(prior))
     for example in read(SEED, []):
+        write_cases(root, example.get("cases", []))
         for row in example["signals"]:
             write_rows(root, [receipt(*row)])
     print("Shared factory observations restored", len(list(load_rows(root))))
@@ -87,13 +118,14 @@ def summarize(win, linux, run, attempt, sha, windows_status, linux_status):
                    and all(proof.get(k) and proof[k] == delivery.get(k) for k in
                            ("runId", "factorySha", "mergedSha", "mergedTreeSha", "contractDigest", "windowsBinarySha256")))
     sessions = trial.get("dispatch", []) if bound else []
-    used = set()
+    used, applied = set(), set()
     sessions_seen = {digest(s["SessionId"]["Value"]) for s in sessions if isinstance(s.get("SessionId"), dict)}
     for entry in (win / "lesson-use").glob("*.json"):
         use = read(entry, {})
         if use.get("session") in sessions_seen and use.get("Id") in LESSONS and HEX.fullmatch(str(use.get("Version"))):
             used.add((use["Id"], use["Version"]))
-    rows, steps = [], []
+            applied.update(s for s in use.get("scripts", []) if isinstance(s, str) and HEX.fullmatch(s))
+    rows, steps, cases = [], [], []
     if bound:
         plan = read(contract, {}).get("desktop", [])
         for file in sorted(win.glob("implementation*-review-rejected.json")):
@@ -113,6 +145,8 @@ def summarize(win, linux, run, attempt, sha, windows_status, linux_status):
                     continue
                 label = "shutdown" if kind == "close-timeout" else "validation" if sequence[int(index)] == "see:Required" else "dispatch"
                 steps.append([label, scenario, int(index)])
+                cases.append(dict(Contract=contract_hash, Lesson=label, Scenario=scenario, Step=int(index),
+                                  Cause=kind, Evidence=digest(file.read_bytes()), Result="recovered" if success else "unresolved"))
                 # The live review hook owns these rows. Only backfill pre-hook runs.
                 if not (win / "corpus" / SCOPE / "experience").is_dir():
                     rows.append([label, "failed", digest(file.read_bytes())])
@@ -121,8 +155,29 @@ def summarize(win, linux, run, attempt, sha, windows_status, linux_status):
                 continue
             trace = log.read_text(errors="replace")
             if "in close" in trace and "subprocess.TimeoutExpired:" in trace and "timed out after 8 seconds" in trace:
-                rows.append(["shutdown", "failed", digest(log.read_bytes())])
+                evidence = digest(log.read_bytes())
+                rows.append(["shutdown", "failed", evidence])
+                # Backfill the historic pre-marker driver only at an observed restart boundary.
+                for pos, scenario in enumerate(plan[:-1]):
+                    i = len(scenario["steps"]) - 1
+                    prefix = log.parent / (scenario["id"] + "-" + str(i))
+                    following = plan[pos+1]
+                    if (following["steps"][0] == "restart" and prefix.with_suffix(".png").is_file()
+                            and prefix.with_suffix(".txt").is_file() and not any(log.parent.glob(following["id"] + "-*.png"))):
+                        steps.append(["shutdown", scenario["id"], i])
+                        cases.append(dict(Contract=contract_hash, Lesson="shutdown", Scenario=scenario["id"], Step=i,
+                                          Cause="close-timeout", Evidence=evidence, Result="failed"))
     outcome = "passed" if success else "failed" if "failure" in (windows_status, linux_status) else "incomplete"
+    if outcome == "failed" and cases:
+        # A later failure does not prove an earlier transition remained broken.
+        # Label only the last rejected revision if it ended the run.
+        final = read(win / "result.json", {}).get("error", "")
+        for file in win.glob("implementation*-review-rejected.json"):
+            sha_rejected = read(file, {}).get("headSha")
+            if re.fullmatch("[a-f0-9]{40}", str(sha_rejected)) and "Review rejected " + sha_rejected in final:
+                for case in cases:
+                    if case["Evidence"] == digest(file.read_bytes()):
+                        case["Result"] = "failed"
     if success:
         rows.append(["delivery", "passed", digest((linux / "linux-proof.json").read_bytes())])
     elif bound and windows and linux_status == "failure":
@@ -133,8 +188,34 @@ def summarize(win, linux, run, attempt, sha, windows_status, linux_status):
                 windows=windows_status, linux=linux_status, bound=bound, retries=retries, dispatches=len(sessions),
                 inputTokens=sum(number(s.get("InputTokens")) for s in sessions),
                 outputTokens=sum(number(s.get("OutputTokens")) for s in sessions),
-                used=sorted(used), failures=steps, signals=rows,
+                used=sorted(used), failures=steps, signals=rows, cases=cases, applied=sorted(applied),
                 recurring=sorted({s[0] for s in steps} & {k for k, _ in used}))
+
+
+def metric_row(row):
+    if not isinstance(row, dict) or row.get("outcome") not in ("passed", "failed", "incomplete"):
+        return None
+    if not all(isinstance(row.get(k), str) and re.fullmatch(pattern, row[k]) for k, pattern in
+               [("run", "[0-9]{1,24}"), ("attempt", "[0-9]{1,5}"), ("factory", "[0-9a-f]{40}"), ("contract", "[0-9a-f]{64}")]):
+        return None
+    safe = {k: row[k] for k in ("run", "attempt", "factory", "contract", "outcome")}
+    safe.update({k: number(row.get(k)) for k in ("inputTokens", "outputTokens", "dispatches", "retries")})
+    return safe
+
+
+def copy_metrics(source, dest):
+    rows = {}
+    for path in (source / SCOPE / "metrics").glob("*.json"):
+        row = metric_row(read(path))
+        if row:
+            rows[(row["run"], row["attempt"])] = row
+    for example in read(SEED, []):
+        row = metric_row(example)
+        if row:
+            rows[(row["run"], row["attempt"])] = row
+    for (run, attempt), row in rows.items():
+        save(dest / SCOPE / "metrics" / (run + "-" + attempt + ".json"), row)
+    return list(rows.values())
 
 
 def finish(win, linux, dest):
@@ -142,6 +223,23 @@ def finish(win, linux, dest):
                         os.environ["GITHUB_SHA"], os.environ["WINDOWS_RESULT"], os.environ["LINUX_RESULT"])
     write_rows(dest, load_rows(win / "corpus"))
     write_rows(dest, [receipt(*row) for row in current["signals"]])
+    write_cases(dest, load_cases(win / "corpus"))
+    write_cases(dest, current["cases"])
+    previous = copy_metrics(win / "corpus", dest)
+    row = metric_row(current)
+    if row:
+        save(dest / SCOPE / "metrics" / (row["run"] + "-" + row["attempt"] + ".json"), row)
+        baseline = max((r for r in previous if r["contract"] == row["contract"] and r["outcome"] == "passed"
+                        and int(r["run"]) < int(row["run"])), key=lambda r: int(r["run"]), default=None)
+        if baseline and row["outcome"] == "passed":
+            current["previousSuccess"] = baseline["run"]
+            current["observedChange"] = {k: row[k] - baseline[k] for k in ("inputTokens", "outputTokens", "retries")}
+    catalog = read(SEED.with_name("rust-desktop-lessons.json"))
+    for name, entry in catalog.items():
+        if name not in LESSONS:
+            raise ValueError("unknown capability")
+        save(dest / SCOPE / "skills" / (name + ".json"), dict(skill=entry["Skill"], script=entry["Script"]))
+        save(dest / SCOPE / "rules" / (name + ".json"), dict(rule=entry["Rule"], escalation=entry["Escalation"]))
     save(dest / "retrospective.json", current)
     print(json.dumps(current, indent=2))
 

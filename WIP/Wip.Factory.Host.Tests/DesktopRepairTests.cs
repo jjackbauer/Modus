@@ -40,6 +40,18 @@ public sealed class DesktopRepairTests
     }
 
     [Fact]
+    public void Replay_GivenPreviouslyRejectedTransition_ProjectsActionsOnlyForIdenticalContract()
+    {
+        var script = new Wip.Factory.Blackboard.CaseReplay(Contract.Digest[7..], "dispatch",
+            "AC-2", 9, "observation-mismatch", new string('c', 64), "recovered");
+        var actions = FactoryRetrospective.Replay(script, Contract);
+        Assert.Equal("key:ctrl+n -> type -> key:tab -> type -> key:tab -> type -> key:tab -> type -> key:enter", actions);
+        Assert.Null(FactoryRetrospective.Replay(script with { Step = 8 }, Contract));
+        Assert.Null(FactoryRetrospective.Replay(script with { Contract = new string('d', 64) }, Contract));
+        Assert.Null(FactoryRetrospective.Replay(script with { Cause = "close-timeout" }, Contract));
+    }
+
+    [Fact]
     public void DriverFailure_GivenTimeout_RequiresMatchedPrefixAndCloseBoundary()
     {
         var directory = Directory.CreateTempSubdirectory("factory-gui-");

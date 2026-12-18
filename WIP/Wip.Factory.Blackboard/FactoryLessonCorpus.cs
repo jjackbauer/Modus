@@ -18,34 +18,17 @@ public sealed class FactoryLessonCorpus(string root)
     public sealed record Lesson(string Skill, string Rule, string Script, string Escalation);
     public sealed record Selection(string Id, string Version, int Failures, int Successes, Lesson Content);
     public const string Scope = "rust-desktop-v1";
-    private static readonly Dictionary<string, Lesson> Library = new(StringComparer.Ordinal)
+    private static readonly Dictionary<string, Lesson> Library = LoadLibrary();
+
+    private static Dictionary<string, Lesson> LoadLibrary()
     {
-        ["shutdown"] = new(
-            "Follow OS close from the focused widget to the last window and loop termination. In a passing single-window FLTK run, Event::Close called app::quit() and only KeyDown entered keyboard dispatch. Verify applicability and restart.",
-            "Return unhandled events before accessing state. Never hold a RefCell guard across focus, show, hide or redraw.",
-            "trace-close",
-            "Replace reentrant callback mutation with a single event owner and queued commands. Verify normal shutdown, not process kill."),
-        ["validation"] = new(
-            "Follow rejected input through validation, message placement, redraw, cancellation and reopen.",
-            "Reserve a visible high-contrast error region. Clear stale text and leave persisted records unchanged.",
-            "trace-validation",
-            "Audit clipping and overlapping details. Verify that the error is visible while the invalid editor still owns focus."),
-        ["dispatch"] = new(
-            "Trace one keyboard action through actual widget focus, dispatch, mutation and visible selection after redraw.",
-            "Exercise keyboard and pointer paths against the same reducer. A visible field value does not prove persistence.",
-            "trace-input",
-            "Inspect the previous transition and the next filter together. Test a failed save and a successful save from an empty view."),
-        ["build"] = new(
-            "Resolve the first compiler diagnostic against the locked package and compiled entry point.",
-            "Keep a runnable vertical slice, then run real tests after the smallest coherent edit.",
-            "trace-entry",
-            "Check for a stale target or duplicated type before repeating a patch. Use a fresh source range."),
-        ["delivery"] = new(
-            "Preserve an independently verified path from a clean launch through mutation, close, fresh launch and invalid input.",
-            "Exercise the same production state transitions on both platforms. A local build or one successful platform is insufficient.",
-            "trace-store",
-            "Isolate persistence from rendering. Verify the same commit, data directory and locked dependencies after a clean restart.")
-    };
+        // Only the reviewed, assembly-pinned bundle can supply behavior. CI copies of
+        // the catalog are for inspection. Data from previous trials never replaces it.
+        using var stream = typeof(FactoryLessonCorpus).Assembly.GetManifestResourceStream("factory.rust-desktop.lessons")
+            ?? throw new InvalidDataException("Missing factory lesson pack");
+        return JsonSerializer.Deserialize<Dictionary<string, Lesson>>(stream)
+            ?? throw new InvalidDataException("Invalid factory lesson pack");
+    }
 
     public static string Digest(string value) =>
         Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(value)));
@@ -58,14 +41,27 @@ public sealed class FactoryLessonCorpus(string root)
         && row.Outcome is "failed" or "passed" && row.Evidence is { Length: 64 }
         && Regex.IsMatch(row.Evidence, @"\A[a-f0-9]{64}\z");
 
+    public IEnumerable<CaseReplay> Cases(string contract) =>
+        CaseReplay.Load(Path.Combine(root, Scope, "scripts"), contract);
+
     private string Entries => Path.Combine(root, Scope, "experience");
 
     public void Publish(Receipt row)
     {
         if (!Valid(row)) throw new ArgumentException("Unknown lesson or evidence", nameof(row));
-        Directory.CreateDirectory(Entries);
-        string target = Path.Combine(Entries, Key(row) + ".json");
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(row);
+        PublishBytes(Entries, Key(row), JsonSerializer.SerializeToUtf8Bytes(row));
+    }
+
+    public void PublishCase(CaseReplay script)
+    {
+        if (!script.Valid) throw new ArgumentException("Invalid replay", nameof(script));
+        PublishBytes(Path.Combine(root, Scope, "scripts"), script.Id, JsonSerializer.SerializeToUtf8Bytes(script));
+    }
+
+    private static void PublishBytes(string directory, string id, byte[] bytes)
+    {
+        Directory.CreateDirectory(directory);
+        string target = Path.Combine(directory, id + ".json");
         string temp = target + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
@@ -98,14 +94,15 @@ public sealed class FactoryLessonCorpus(string root)
     }
 
     public async ValueTask<IReadOnlyList<Selection>> ResolveAsync(ContextQuery query,
-        AgentExecutionIdentity reader, CancellationToken cancellationToken = default)
+        AgentExecutionIdentity reader, CancellationToken cancellationToken = default, IReadOnlySet<string>? activeCases = null)
     {
         var board = new FactoryBlackboard();
         var choices = new Dictionary<string, Selection>(StringComparer.Ordinal);
         var producer = new AgentExecutionIdentity(new AgentDefinitionId("factory.retrospective"),
             new AgentProfileVersion(1), new("shared-corpus-v1"), "retrospective", true);
         var groups = Read().GroupBy(row => row.Lesson)
-            .OrderByDescending(g => g.Count(row => row.Outcome == "failed") > 0)
+            .OrderByDescending(g => activeCases?.Contains(g.Key) == true)
+            .ThenByDescending(g => g.Any(row => row.Outcome == "failed"))
             .ThenByDescending(g => g.Count(row => row.Outcome == "failed"))
             .ThenBy(g => g.Key, StringComparer.Ordinal);
         foreach (var group in groups)

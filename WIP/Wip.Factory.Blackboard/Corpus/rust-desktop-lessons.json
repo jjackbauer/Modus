@@ -1,0 +1,32 @@
+{
+  "shutdown": {
+    "Skill": "Follow OS close from the focused widget to the last window and loop termination. In a passing single-window FLTK run, Event::Close called app::quit() and only KeyDown entered keyboard dispatch. Verify applicability and restart.",
+    "Rule": "Return unhandled events before accessing state. Never hold a RefCell guard across focus, show, hide or redraw.",
+    "Script": "trace-close",
+    "Escalation": "Replace reentrant callback mutation with a single event owner and queued commands. Verify normal shutdown, not process kill."
+  },
+  "validation": {
+    "Skill": "Follow rejected input through validation, message placement, redraw, cancellation and reopen.",
+    "Rule": "Reserve a visible high-contrast error region. Clear stale text and leave persisted records unchanged.",
+    "Script": "trace-validation",
+    "Escalation": "Audit clipping and overlapping details. Verify that the error is visible while the invalid editor still owns focus."
+  },
+  "dispatch": {
+    "Skill": "Trace one keyboard action through actual widget focus, dispatch, mutation and visible selection after redraw.",
+    "Rule": "Exercise keyboard and pointer paths against the same reducer. A visible field value does not prove persistence.",
+    "Script": "trace-input",
+    "Escalation": "Inspect the previous transition and the next filter together. Test a failed save and a successful save from an empty view."
+  },
+  "build": {
+    "Skill": "Resolve the first compiler diagnostic against the locked package and compiled entry point.",
+    "Rule": "Keep a runnable vertical slice, then run real tests after the smallest coherent edit.",
+    "Script": "trace-entry",
+    "Escalation": "Check for a stale target or duplicated type before repeating a patch. Use a fresh source range."
+  },
+  "delivery": {
+    "Skill": "Preserve an independently verified path from a clean launch through mutation, close, fresh launch and invalid input.",
+    "Rule": "Exercise the same production state transitions on both platforms. A local build or one successful platform is insufficient.",
+    "Script": "trace-store",
+    "Escalation": "Isolate persistence from rendering. Verify the same commit, data directory and locked dependencies after a clean restart."
+  }
+}

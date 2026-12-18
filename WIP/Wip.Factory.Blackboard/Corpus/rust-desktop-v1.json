@@ -72,6 +72,54 @@
         "5e4f2612dddfb7cf3efdbc950ee997ddf931afd7879c8cf9f5c2e51d73d32b48"
       ]
     ],
+    "cases": [
+      {
+        "Contract": "f71d6f6475d85bf1627a4edf157649cf7365ed4f099f76a237fb8b031a576904",
+        "Lesson": "dispatch",
+        "Scenario": "AC-2",
+        "Step": 9,
+        "Cause": "observation-mismatch",
+        "Evidence": "d01a4f99949d527f736d0e932a273251a2ddbe34faa761dc38a1858c7fa2bfc2",
+        "Result": "recovered"
+      },
+      {
+        "Contract": "f71d6f6475d85bf1627a4edf157649cf7365ed4f099f76a237fb8b031a576904",
+        "Lesson": "dispatch",
+        "Scenario": "AC-2",
+        "Step": 9,
+        "Cause": "observation-mismatch",
+        "Evidence": "2cc89d3e8c6e1796591803ad140f8449a9aab797734c983137e5a80f73ce35e4",
+        "Result": "recovered"
+      },
+      {
+        "Contract": "f71d6f6475d85bf1627a4edf157649cf7365ed4f099f76a237fb8b031a576904",
+        "Lesson": "dispatch",
+        "Scenario": "AC-3",
+        "Step": 25,
+        "Cause": "observation-mismatch",
+        "Evidence": "e55dd5e7b9a8822199787c52dbe8ad838ddaa7b9d8c2ebb5c8744bf909e2872b",
+        "Result": "recovered"
+      },
+      {
+        "Contract": "f71d6f6475d85bf1627a4edf157649cf7365ed4f099f76a237fb8b031a576904",
+        "Lesson": "dispatch",
+        "Scenario": "AC-3",
+        "Step": 25,
+        "Cause": "observation-mismatch",
+        "Evidence": "64aff1e3157c47451a8c082fc9280aef7166595e0099878ec03c3da980b3c133",
+        "Result": "recovered"
+      },
+      {
+        "Contract": "f71d6f6475d85bf1627a4edf157649cf7365ed4f099f76a237fb8b031a576904",
+        "Lesson": "validation",
+        "Scenario": "AC-5",
+        "Step": 2,
+        "Cause": "observation-mismatch",
+        "Evidence": "0372e895b4209eaf25b15b849c0706a3fc7d8cc90d7671674fb0c52058e87908",
+        "Result": "recovered"
+      }
+    ],
+    "applied": [],
     "recurring": []
   },
   {
@@ -88,7 +136,13 @@
     "inputTokens": 2201088,
     "outputTokens": 38348,
     "used": [],
-    "failures": [],
+    "failures": [
+      [
+        "shutdown",
+        "AC-3",
+        49
+      ]
+    ],
     "signals": [
       [
         "shutdown",
@@ -96,6 +150,18 @@
         "37a1d7c9e94a408a672021898b7d17e1b8782f1faa9940955be225bc987ea2e1"
       ]
     ],
+    "cases": [
+      {
+        "Contract": "ab3580df8b6cba1c1cd8a4f21732d1fcd0371e2e67584b4ceded0f6fe8d55c13",
+        "Lesson": "shutdown",
+        "Scenario": "AC-3",
+        "Step": 49,
+        "Cause": "close-timeout",
+        "Evidence": "37a1d7c9e94a408a672021898b7d17e1b8782f1faa9940955be225bc987ea2e1",
+        "Result": "failed"
+      }
+    ],
+    "applied": [],
     "recurring": []
   }
 ]

@@ -38,6 +38,17 @@ public sealed class FactoryLessonCorpusTests
             string result = FactoryLessonCorpus.Inspect(lessons[0], "fn secret() {}\ns.borrow_mut();");
             Assert.Contains("borrow_mut(@2", result);
             Assert.DoesNotContain("secret", result);
+            var script = new CaseReplay(new string('a', 64), "shutdown", "AC-3", 49,
+                "close-timeout", new string('b', 64), "failed");
+            var scripts = Directory.CreateDirectory(Path.Combine(root.FullName, FactoryLessonCorpus.Scope, "scripts"));
+            var path = Path.Combine(scripts.FullName, script.Id + ".json");
+            store.PublishCase(script);
+            store.PublishCase(script);
+            Assert.Throws<ArgumentException>(() => store.PublishCase(script with { Scenario = "../unknown" }));
+            Assert.Equal(script, Assert.Single(reopened.Cases(script.Contract)));
+            Assert.Empty(reopened.Cases(new string('b', 64)));
+            File.WriteAllText(path, System.Text.Json.JsonSerializer.Serialize(script with { Step = 48 }));
+            Assert.Empty(reopened.Cases(script.Contract));
         }
         finally { root.Delete(true); }
     }

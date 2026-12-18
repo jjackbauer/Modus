@@ -166,6 +166,7 @@ jobs:
           WINDOWS_RESULT: ${{ needs.operator-ui.result }}
           LINUX_RESULT: ${{ needs.linux-native.result }}
         run: |
+          python3 -I docs/goal-wip-factory-operator-alpha/test_factory_retrospective.py
           python3 -I docs/goal-wip-factory-operator-alpha/factory-retrospective.py finish \
             artifacts/observations/operator-ui-probe-evidence \
             artifacts/observations/native-linux-delivery-evidence artifacts/shared-corpus

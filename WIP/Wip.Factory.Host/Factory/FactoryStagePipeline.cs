@@ -42,6 +42,7 @@ public sealed record ImplementationRequest(
     int RecoveryOrdinal = 0)
 {
     internal DesktopRepair? NativeRepair { get; init; }
+    internal AcceptanceContract? FrozenDesktop { get; init; }
 }
 
 /// <summary>The verified outcome of an implementation attempt. Only the factory sets these fields.</summary>
@@ -378,6 +379,8 @@ public sealed class FactoryStageDispatchHandler : IStageDispatchHandler
             ReworkContext: trigger.Data.TryGetValue("reworkContext", out var rework) ? rework : null,
             RecoveryOrdinal: RecoveryOrdinal(trigger.Data))
         {
+            FrozenDesktop = trigger.Data.TryGetValue("acceptanceContract", out var frozenJson)
+                ? AcceptanceContract.Parse(frozenJson).Contract : null,
             NativeRepair = trigger.Data.TryGetValue("desktopRepair", out var context)
                 ? JsonSerializer.Deserialize<DesktopRepair>(context) : null
         };
