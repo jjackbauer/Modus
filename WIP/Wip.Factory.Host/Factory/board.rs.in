@@ -174,12 +174,14 @@ fn button(x:i32,y:i32,w:i32,h:i32,name:&'static str,style:i32,tx:&Sender<Action>
     let hover=Rc::new(Cell::new(false));
     let hot=hover.clone();
     b.handle(move |b,e|{
-        if e==Event::Enter || e==Event::Leave {hot.set(e==Event::Enter);b.redraw();return true;}
+        // A button hidden by its callback can miss Leave on Windows.
+        if matches!(e, Event::Hide | Event::Show | Event::Deactivate) {hot.set(false);}
+        if e==Event::Enter || e==Event::Leave {hot.set(e==Event::Enter && b.active());b.redraw();return true;}
         false
     });
     b.draw(move |b|{
         let s=state.borrow();
-        let hot=hover.get() || b.value();
+        let hot=b.active() && (hover.get() || b.value());
         let border=if b.has_focus() {FOCUS} else {0xC9D2E3};
         if style>=10 {
             let i=(style-10) as usize;

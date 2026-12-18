@@ -19,7 +19,8 @@ def rgb(hex_color):
 
 
 def count(im, box, color):
-    return sum(n for n, c in im.crop(box).getcolors(1000000)
+    patch = im.crop(box)
+    return sum(n for n, c in patch.getcolors(patch.width * patch.height)
                if max(abs(a-b) for a, b in zip(c, color)) <= 3)
 
 

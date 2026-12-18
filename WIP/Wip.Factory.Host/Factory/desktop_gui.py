@@ -166,7 +166,7 @@ def run(binary, scenarios, evidence, visual=False):
             stderr_path = evidence / ("candidate-stderr-" + str(launch_index) + ".log")
             stdout = stdout_path.open("wb")
             stderr = stderr_path.open("wb")
-            app = subprocess.Popen([str(binary)], cwd=home, env=env, stdin=subprocess.DEVNULL,
+            app = subprocess.Popen([str(binary)], cwd=env["HOME"], env=env, stdin=subprocess.DEVNULL,
                                    stdout=stdout, stderr=stderr)
             app._factory_index = launch_index
             app._factory_stderr = str(stderr_path)
