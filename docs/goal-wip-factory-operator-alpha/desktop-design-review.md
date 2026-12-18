@@ -22,7 +22,7 @@ flowchart TD
 
 O designer entrega o sistema de design junto com as duas telas. O host valida seis cores semânticas, escalas crescentes de tipografia e espaçamento, regras para cinco componentes e seis estados de interação. O contraste mínimo é de 4,5 para texto e erro sobre a superfície e texto sobre o destaque, e de 3 para foco sobre a superfície.
 
-Os dois arquitetos avaliam o sistema e as telas na mesma versão. O executor deve centralizar os tokens e as regras em definições Rust reutilizáveis. O artefato de CI inclui `design-system.json` com o número da rodada e o digest do projeto. Uma aprovação do protocolo anterior não libera a edição.
+Os dois arquitetos e os dois gerentes avaliam o sistema e as telas na mesma versão. O executor deve centralizar os tokens e as regras em definições Rust reutilizáveis. O artefato de CI inclui `design-system.json` com o número da rodada e o digest do projeto. Uma aprovação do protocolo anterior não libera a edição.
 
 ## Revisão do projeto antes da implementação
 
@@ -35,7 +35,11 @@ flowchart TD
   P --> G{Esquema e geometria válidos?}
   G -->|Sim| T[Arquiteto tático]
   G -->|Sim| S[Arquiteto estratégico]
-  T --> B{Dois aceites da mesma versão?}
+  G -->|Sim| M[Gerente de entrega]
+  G -->|Sim| L1[Gerente de release]
+  M --> B{Quatro pareceres aprovam ambos?}
+  L1 --> B
+  T --> B
   S --> B
   G -->|Não| F[Host reúne correções]
   B -->|Não| F
@@ -50,13 +54,15 @@ flowchart TD
   W --> L[Verificação Linux]
 ```
 
-Os dois pareceres são independentes. O host chama os arquitetos em sequência, sem mostrar a decisão de um ao outro. Cada um recebe os requisitos e a mesma versão do projeto. Ambos atuam sem ferramentas de edição.
+Os quatro pareceres são independentes. O host chama os revisores em sequência, sem revelar decisões anteriores da rodada. Cada revisor decide separadamente sobre o sistema de design e as telas. As oito decisões devem ser favoráveis na mesma versão. Uma rejeição exige nova revisão completa. Nenhum parecer autoriza edição direta, merge ou release.
 
 | Ator | Responsabilidade |
 | --- | --- |
 | Designer UI/UX | Definir regiões da lista e do editor, paleta, tipografia, espaçamento, linhas, estados, teclado e critérios mensuráveis |
 | Arquiteto tático | Verificar geometria, viabilidade no toolkit nativo, foco e transições |
 | Arquiteto estratégico | Avaliar hierarquia, consistência, contraste, acessibilidade e cobertura dos estados |
+| Gerente de entrega | Conferir escopo, cobertura dos fluxos e critérios mensuráveis para implementação |
+| Gerente de release | Conferir critérios verificáveis nas duas plataformas, estados críticos e recuperação de erros |
 | Host | Validar regiões, vincular pareceres ao digest, limitar rodadas e impedir edição sem consenso |
 | Implementação | Seguir o projeto fixado em cada tentativa e conferir os critérios no código |
 

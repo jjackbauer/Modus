@@ -177,9 +177,10 @@ public static class FactoryRolePack
         ExecutionPolicy = new AgentProfileExecutionPolicy(1, 120, 1_048_576, 1)
     };
 
-    // Separate sessions use existing architecture identities with model-only authority.
+    // Separate sessions use existing architecture and management identities with model-only authority.
     public static IReadOnlyList<AgentProfileDraft> DesignReviewers { get; } =
-        new[] { "factory.tactical-architecture-analyst", "factory.strategic-architecture-analyst" }
+        new[] { "factory.tactical-architecture-analyst", "factory.strategic-architecture-analyst",
+            "factory.deliver-manager", "factory.release-manager" }
             .Select(id => Profiles.Single(p => p.DefinitionId.Value == id))
             .Select(p => p with
             {

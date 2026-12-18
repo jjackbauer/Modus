@@ -227,8 +227,14 @@ public sealed class ImplementationStageTests
         Assert.Empty(RealModelImplementationRunner.LayoutHint(group + "detail.end();\n" + bad));
     }
 
-    [Fact]
-    public async Task BuildCandidate_GivenRootCargoManifest_BothArchitectsMustApproveSameRevision()
+    [Theory]
+    [InlineData(2, "revise", "approve")]
+    [InlineData(3, "approve", "revise")]
+    [InlineData(4, "revise", "approve")]
+    [InlineData(4, "approve", "revise")]
+    [InlineData(5, "revise", "approve")]
+    [InlineData(5, "approve", "revise")]
+    public async Task BuildCandidate_GivenRootCargoManifest_AllFourReviewBothDeliverables(int veto, string system, string screens)
     {
         var root = Directory.CreateTempSubdirectory();
         try
@@ -241,26 +247,26 @@ public sealed class ImplementationStageTests
                 calls.Add(job.AgentDefinitionId.Value);
                 if (job.AgentDefinitionId.Value == "factory.ui-ux-designer")
                 {
-                    if (calls.Count == 4) Assert.Contains("increase contrast", job.Task);
+                    if (calls.Count == 6) Assert.Contains("increase contrast", job.Task);
                     return Task.FromResult<string?>(SampleDesign("palette-" + calls.Count));
                 }
-                Assert.Contains(calls.Count < 4 ? "palette-1" : "palette-4", job.Task);
+                Assert.Contains(calls.Count < 6 ? "palette-1" : "palette-6", job.Task);
                 Assert.DoesNotContain("increase contrast", job.Task);
-                return Task.FromResult<string?>(calls.Count == 3
-                    ? """{"decision":"revise","finding":"increase contrast"}"""
-                    : """{"decision":"approve","finding":"checked dimensions and contrast"}""");
+                return Task.FromResult<string?>(calls.Count == veto
+                    ? JsonSerializer.Serialize(new { system, screens, finding = "increase contrast" })
+                    : """{"system":"approve","screens":"approve","finding":"checked dimensions and contrast"}""");
             }
             var approved = await DesktopDesignLoop.RunAsync(root.FullName, item, "requirements", Run, default);
             Assert.NotNull(approved);
-            Assert.Contains("palette-4", approved);
+            Assert.Contains("palette-6", approved);
             Assert.Contains("designSystem", approved);
             Assert.DoesNotContain("palette-1", approved);
             Assert.Equal(new[] { "factory.ui-ux-designer", "factory.tactical-architecture-analyst",
-                "factory.strategic-architecture-analyst" }.Concat(calls.Take(3)).ToArray(), calls.ToArray());
+                "factory.strategic-architecture-analyst", "factory.deliver-manager", "factory.release-manager" }.Concat(calls.Take(5)).ToArray(), calls.ToArray());
             Assert.Equal(approved, await DesktopDesignLoop.RunAsync(root.FullName, item, "requirements", Run, default));
-            Assert.Equal(6, calls.Count);
+            Assert.Equal(10, calls.Count);
             var receipt = Directory.GetFiles(root.FullName, "*-2.json").Single();
-            File.WriteAllText(receipt, File.ReadAllText(receipt).Replace("palette-4", "tampered"));
+            File.WriteAllText(receipt, File.ReadAllText(receipt).Replace("palette-6", "tampered"));
             Assert.Null(await DesktopDesignLoop.RunAsync(root.FullName, item, "requirements", Run, default));
         }
         finally { root.Delete(true); }
@@ -288,6 +294,8 @@ public sealed class ImplementationStageTests
 
     [Theory]
     [InlineData("approve")]
+    [InlineData("""{"system":"approve","finding":"missing screen decision"}""")]
+    [InlineData("""{"screens":"approve","finding":"missing system decision"}""")]
     [InlineData("""{"decision":"approve","decision":"revise","finding":"contradiction"}""")]
     [InlineData("""{"decision":"revise","finding":"bad focus order"}""")]
     public async Task BuildCandidate_GivenRootCargoManifest_InvalidOrRejectedReviewCannotUnlockEditor(string response)
@@ -301,12 +309,12 @@ public sealed class ImplementationStageTests
                 count++;
                 return Task.FromResult<string?>(job.AgentDefinitionId.Value == "factory.ui-ux-designer" ? SampleDesign("palette-" + count)
                     : job.AgentDefinitionId.Value.Contains("tactical", StringComparison.Ordinal) ? response
-                    : """{"decision":"approve","finding":"consistent"}""");
+                    : """{"system":"approve","screens":"approve","finding":"consistent"}""");
             }
             Assert.Null(await DesktopDesignLoop.RunAsync(root.FullName, new("work-test"), "request", Run, default));
-            Assert.Equal(12, count);
+            Assert.Equal(20, count);
             Assert.Null(await DesktopDesignLoop.RunAsync(root.FullName, new("work-test"), "request", Run, default));
-            Assert.Equal(12, count);
+            Assert.Equal(20, count);
         }
         finally { root.Delete(true); }
     }

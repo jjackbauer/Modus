@@ -649,8 +649,9 @@ function verifyDispatch(manifest) {
         const bytes=readFileSync(file);
         const {Number:round,Design,Digest,Votes}=JSON.parse(bytes);
         if('sha256:'+digest(Buffer.from(Design))!==Digest)throw new Error('Design digest mismatch');
-        const approved=Votes.length===2 && ['factory.tactical-architecture-analyst','factory.strategic-architecture-analyst']
-          .every((role,i)=>Votes[i].Role===role && Votes[i].Digest===Digest && Votes[i].Decision==='approve');
+        const approved=Votes.length===4 && new Set(Votes.map(v=>v.Session)).size===4 &&
+          ['factory.tactical-architecture-analyst','factory.strategic-architecture-analyst','factory.deliver-manager','factory.release-manager']
+          .every((role,i)=>Votes[i].Role===role && Votes[i].Digest===Digest && Votes[i].SystemDecision==='approve' && Votes[i].ScreenDecision==='approve');
         if(approved){
           const {designSystem}=JSON.parse(Design);
           if(!designSystem || typeof designSystem!=='object')throw new Error('Approved design system missing');
