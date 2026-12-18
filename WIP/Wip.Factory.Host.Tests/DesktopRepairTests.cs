@@ -196,6 +196,28 @@ public sealed class DesktopRepairTests
     }
 
     [Fact]
+    public async Task InspectAsync_GivenThinMain_InspectsRedactedModulesBeyondSearchCutoff()
+    {
+        var root = Directory.CreateTempSubdirectory("factory-desktop-inspect-");
+        try
+        {
+            var src = root.CreateSubdirectory("src");
+            File.WriteAllText(Path.Combine(src.FullName, "main.rs"), "mod ui;\nmod input_contract;\nfn main() {}");
+            File.WriteAllText(Path.Combine(src.FullName, "ui.rs"), "fn refresh() { list.show(); } // private-value");
+            File.WriteAllText(Path.Combine(src.FullName, "input_contract.rs"), "fn owns_space() {}");
+            File.WriteAllText(Path.Combine(src.FullName, "unrelated.rs"), "fn unrelated_content() {}");
+            var item = Mismatch('b');
+            var repair = Assert.IsType<DesktopRepair>(DesktopRepair.Identify(Contract, item.ReviewedSha, [Mismatch('a'), item]));
+            var evidence = await repair.InspectAsync(root.FullName, "", new SecretRedactor(["private-value"]), default);
+            Assert.Contains("list.show()", evidence);
+            Assert.Contains("owns_space()", evidence);
+            Assert.DoesNotContain("unrelated_content", evidence);
+            Assert.DoesNotContain("private-value", evidence);
+        }
+        finally { root.Delete(true); }
+    }
+
+    [Fact]
     public async Task InspectAsync_GivenDistantWindowClone_ShowsBothRegistrationsBeyondSearchLimit()
     {
         var root = Directory.CreateTempSubdirectory("factory-desktop-inspect-");
@@ -308,6 +330,11 @@ public sealed class DesktopRepairTests
             var summary = Observe();
             Assert.Contains("step 20 seen, step 21 seen", summary);
             Assert.Contains("stale editor", summary);
+            var delta = Path.ChangeExtension(path, ".space");
+            File.WriteAllText(delta, "0");
+            Assert.Contains("immediately after Space", Observe());
+            File.WriteAllText(delta, "private");
+            Assert.DoesNotContain("immediately after Space", Observe());
             Assert.DoesNotContain("private-screen-marker", summary);
             File.AppendAllText(path, "tampered");
             Assert.Empty(Observe());

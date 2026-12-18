@@ -88,17 +88,23 @@ def record_before_submit(frame, typed, prefix):
         return
 
 
-def record_transition(before, prefix):
+def change_count(before, after):
+    if before.size != after.size or not before.width or not before.height:
+        return None
+    hist = ImageChops.difference(before.convert("L"), after.convert("L")).histogram()
+    return sum(hist[32:]) * 10000 // (before.width * before.height)
+
+
+def record_transition(before, prefix, space_change=None):
     """Advisory change count only, never an acceptance check or a stored pre-submit image."""
-    if before is None:
-        return
     try:
-        with Image.open(prefix.with_suffix(".png")) as after:
-            if before.size != after.size or not before.width or not before.height:
-                return
-            hist = ImageChops.difference(before.convert("L"), after.convert("L")).histogram()
-            changed = sum(hist[32:]) * 10000 // (before.width * before.height)
-            prefix.with_suffix(".delta").write_text(str(changed), encoding="ascii")
+        if space_change is not None:
+            prefix.with_suffix(".space").write_text(str(space_change), encoding="ascii")
+        if before is not None:
+            with Image.open(prefix.with_suffix(".png")) as after:
+                changed = change_count(before, after)
+                if changed is not None:
+                    prefix.with_suffix(".delta").write_text(str(changed), encoding="ascii")
     except (OSError, ValueError):
         return
 
@@ -168,11 +174,12 @@ def run(binary, scenarios, evidence):
         try:
             for scenario in scenarios:
                 checks, frames = [], []
-                before, typed = None, []
+                before, typed, space_change = None, [], None
                 steps = scenario["steps"]
                 for index, step in enumerate(steps):
                     op, _, value = step.partition(":")
-                    focused(app)
+                    bounds = focused(app)
+                    space_frame = None
                     if op in ("see", "absent"):
                         checks.append((op, value))
                         if index + 1 < len(steps) and steps[index + 1].startswith(("see:", "absent:")):
@@ -182,11 +189,11 @@ def run(binary, scenarios, evidence):
                             frames.append(observe(app, checks, prefix))
                         except RuntimeError as error:
                             if str(error) == "desktop-observation-mismatch":
-                                record_transition(before, prefix)
+                                record_transition(before, prefix, space_change)
                                 record_before_submit(before, typed, prefix)
                             raise
-                        record_transition(before, prefix)
-                        before, typed = None, []
+                        record_transition(before, prefix, space_change)
+                        before, typed, space_change = None, [], None
                         checks.clear()
                     elif op == "restart":
                         close(app)
@@ -201,10 +208,24 @@ def run(binary, scenarios, evidence):
                             before = ImageGrab.grab(bbox=bounds)
                             if focused(app) != bounds:
                                 before = None
+                        if value == "space":
+                            try:
+                                space_frame = ImageGrab.grab(bbox=bounds)
+                            except OSError:
+                                pass
+                            if focused(app) != bounds:
+                                space_frame = None
                         keys.hotkey(*value.split("+"))
                     else:
                         raise ValueError("unsupported-desktop-step")
                     time.sleep(.12)
+                    if space_frame is not None and focused(app) == bounds:
+                        try:
+                            after = ImageGrab.grab(bbox=bounds)
+                            if focused(app) == bounds:
+                                space_change = change_count(space_frame, after)
+                        except (OSError, ValueError):
+                            pass
                 if not frames or checks:
                     raise RuntimeError("missing-screen-observation")
                 print(scenario["id"], digest, app.pid, *frames, flush=True)
