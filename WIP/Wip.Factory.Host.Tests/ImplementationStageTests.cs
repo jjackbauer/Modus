@@ -341,7 +341,13 @@ public sealed class ImplementationStageTests
         var valid = SampleDesign("blue");
         Assert.True(DesktopDesignLoop.Valid(valid));
         Assert.False(DesktopDesignLoop.Valid(valid.Replace("920", "921")));
-        Assert.False(DesktopDesignLoop.Valid(valid.Replace("80,920,560", "79,920,560")));
+        var overlapping = valid.Replace("80,920,560", "79,920,560").Replace("540,920,100", "539,920,100");
+        Assert.False(DesktopDesignLoop.Valid(overlapping));
+        var feedback = DesktopDesignLoop.Defect(overlapping);
+        Assert.Contains("list[1] rows", feedback);
+        Assert.Contains("list[0] header", feedback);
+        Assert.Contains("editor[1] save", feedback);
+        Assert.Contains("editor[0] fields", feedback);
         Assert.False(DesktopDesignLoop.Valid("{}"));
     }
 

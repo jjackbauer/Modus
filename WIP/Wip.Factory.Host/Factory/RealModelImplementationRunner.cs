@@ -901,7 +901,7 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
                 "states (empty, populated, selected, filtered, validation and editing), keyboard (focus and all shortcuts), " +
                 "checks (measurable implementation acceptance criteria). Also include exactly two array fields: list and editor. " +
                 "Each is a separate screen containing 2-24 non-overlapping top-level regions, each encoded as " +
-                "[\"name and contents\",x,y,width,height] with integer client pixels. No enclosing parent rectangles. " +
+                "[\"name and contents\",x,y,width,height] with integer client pixels. Show only simultaneous top-level regions. Use one list body for populated and empty states. Describe nested controls and alternatives in states, never as extra rectangles. Use one feedback/status strip. " +
                 "Check x+width<=920 and y+height<=640. Include shared controls on each relevant screen. " +
                 "Use generous readable rows, restrained separators, visible focus, a clear primary action, dedicated labels and deliberate hierarchy. " +
                 "Avoid dense raw text dumps, fake bracket checkboxes and heavy default borders. Prefer feasible native flat widgets. " +
@@ -1230,23 +1230,26 @@ internal static class DesktopDesignLoop
             Ratio("error", "surface") >= 4.5 && Ratio("focus", "surface") >= 3;
     }
 
-    internal static bool Valid(string design)
+    internal static bool Valid(string design) => Defect(design) is null;
+
+    internal static string? Defect(string design)
     {
-        if (string.IsNullOrWhiteSpace(design) || design.Length > 12000) return false;
+        if (string.IsNullOrWhiteSpace(design) || design.Length > 12000) return "Use 1 to 12000 characters.";
         try
         {
             using var doc = JsonDocument.Parse(design);
             var root = doc.RootElement;
             if (root.ValueKind != JsonValueKind.Object || root.EnumerateObject().Count() != 7 ||
-                !root.TryGetProperty("designSystem", out var system) || !ValidSystem(system)) return false;
+                !root.TryGetProperty("designSystem", out var system) || !ValidSystem(system)) return "Check seven exact root fields and designSystem. Check color contrast, integer scales, component and state keys.";
             foreach (var field in new[] { "row", "states", "keyboard", "checks" })
                 if (!root.TryGetProperty(field, out var value) || value.ValueKind != JsonValueKind.String ||
-                    string.IsNullOrWhiteSpace(value.GetString())) return false;
+                    string.IsNullOrWhiteSpace(value.GetString())) return $"Missing nonempty string {field}.";
+            var defects = new List<string>();
             foreach (var view in new[] { "list", "editor" })
             {
                 if (!root.TryGetProperty(view, out var regions) || regions.ValueKind != JsonValueKind.Array ||
-                    regions.GetArrayLength() is < 2 or > 24) return false;
-                var occupied = new List<(int X, int Y, int W, int H)>();
+                    regions.GetArrayLength() is < 2 or > 24) return $"{view} needs 2 to 24 regions.";
+                var occupied = new List<(string Name, int X, int Y, int W, int H)>();
                 foreach (var r in regions.EnumerateArray())
                 {
                     if (r.ValueKind != JsonValueKind.Array || r.GetArrayLength() != 5 ||
@@ -1254,15 +1257,23 @@ internal static class DesktopDesignLoop
                         r.EnumerateArray().Skip(1).Any(v => v.ValueKind != JsonValueKind.Number) ||
                         !r[1].TryGetInt32(out var x) || !r[2].TryGetInt32(out var y) ||
                         !r[3].TryGetInt32(out var w) || !r[4].TryGetInt32(out var h) ||
-                        x < 0 || y < 0 || w <= 0 || h <= 0 || x > 920 - w || y > 640 - h ||
-                        occupied.Any(b => x < b.X + b.W && b.X < x + w && y < b.Y + b.H && b.Y < y + h))
-                        return false;
-                    occupied.Add((x, y, w, h));
+                        x < 0 || y < 0 || w <= 0 || h <= 0 || x > 920 - w || y > 640 - h)
+                        return $"{view}[{occupied.Count}] must be [name,x,y,width,height] inside 920x640.";
+                    var name = r[0].GetString()!;
+                    name = name[..Math.Min(48, name.Length)];
+                    for (int j = 0; j < occupied.Count && defects.Count < 8; j++)
+                    {
+                        var b = occupied[j];
+                        if (x < b.X + b.W && b.X < x + w && y < b.Y + b.H && b.Y < y + h)
+                            defects.Add($"{view}[{occupied.Count}] {name} ({x},{y},{w},{h}) overlaps " +
+                                $"{view}[{j}] {b.Name} ({b.X},{b.Y},{b.W},{b.H}).");
+                    }
+                    occupied.Add((name, x, y, w, h));
                 }
             }
-            return true;
+            return defects.Count == 0 ? null : string.Join(" ", defects);
         }
-        catch (JsonException) { return false; }
+        catch (JsonException) { return "Output one valid JSON object."; }
     }
 
     private static Vote ReadVote(FactoryWorkDispatch job, string digest, string response)
@@ -1343,9 +1354,11 @@ internal static class DesktopDesignLoop
             }
             if (round is null || round.Key != key || round.Number != i || round.Design is null ||
                 round.Digest != ReviewEvidence.Digest(round.Design) || round.Votes is null) return null;
-            if (!Valid(round.Design))
+            if (Defect(round.Design) is { } defect)
             {
-                feedback = "\nInvalid draft. Check the required designSystem, exact keys, increasing scales, contrast ratios and non-overlapping in-bounds regions. Recalculate and return the entire exact schema. Previous draft: " + round.Design;
+                feedback = "\nHost validation: " + defect +
+                    " Use zero-based region indices. Merge nested or mutually exclusive content into one region. " +
+                    "Keep unrelated regions unchanged. Return the entire corrected draft. Previous draft: " + round.Design;
                 continue;
             }
             if (reviewers.Count != 4 || round.Votes.Length != reviewers.Count ||
