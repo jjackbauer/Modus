@@ -250,6 +250,9 @@ public sealed class ImplementationStageTests
                     if (calls.Count == 6) Assert.Contains("increase contrast", job.Task);
                     return Task.FromResult<string?>(SampleDesign("palette-" + calls.Count));
                 }
+                Assert.Contains("measuredContrast", job.Task);
+                Assert.Contains("text/surface", job.Task);
+                Assert.Contains("onAccent/accent", job.Task);
                 Assert.Contains(calls.Count < 6 ? "palette-1" : "palette-6", job.Task);
                 Assert.DoesNotContain("increase contrast", job.Task);
                 return Task.FromResult<string?>(calls.Count == veto
