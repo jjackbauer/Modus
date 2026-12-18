@@ -133,7 +133,7 @@ jobs:
       - name: Install native X11 desktop and capture prerequisites
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb xauth openbox xdotool tesseract-ocr python3-tk scrot libx11-dev libxrandr-dev libxi-dev libxcursor-dev libxinerama-dev libudev-dev libgtk-3-dev libwayland-dev libxkbcommon-dev libgl1-mesa-dri
+          sudo apt-get install -y xvfb xauth openbox xdotool x11-utils tesseract-ocr python3-tk scrot libx11-dev libxrandr-dev libxi-dev libxcursor-dev libxinerama-dev libudev-dev libgtk-3-dev libwayland-dev libxkbcommon-dev libgl1-mesa-dri
           python -I -m pip install --disable-pip-version-check PyAutoGUI==0.9.54 Pillow==11.3.0
       - name: Check same-frame OCR behavior
         run: python -I docs/goal-wip-factory-operator-alpha/test_desktop_observation.py

@@ -1030,7 +1030,7 @@ public sealed partial class RealModelImplementationRunner : IImplementationStage
             symbols.TryAdd(value, symbols.Count + 1);
             return op + "(v" + symbols[value] + ")";
         }
-        return "Frozen interactions in order. vN denotes a value, never literal UI copy. "
+        return "Frozen interactions in order. vN denotes a value, never literal UI copy. Typed symbols stand for field-appropriate data, including valid ISO dates and high or low priorities. "
             + "see and absent only assert visibility. They never assert focus or selection. "
             + "heading-visible checks a static title, never a row. Empty views have no selection. "
             + "On restart load records, default to All with first visible row selected. "

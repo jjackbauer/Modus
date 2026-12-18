@@ -36,6 +36,15 @@ class ObservationTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "navigation-rail"):
                 gate["check"](Image.new("RGB", size, "white"),colors,"empty")
 
+    def test_reparented_x11_window_uses_absolute_client_origin(self):
+        geo = (b"  Absolute upper-left X:  340\n  Absolute upper-left Y:  180\n"
+               b"  Relative upper-left X:  1\n  Relative upper-left Y:  20\n  Width: 920\n  Height: 640\n")
+        window = self.observe.__globals__["window"]
+        with patch.object(sys,"platform","linux"), patch("subprocess.check_output",side_effect=[b"42",b"23",geo,b"42",b"18"]) as call:
+            self.assertEqual(window(23),(340,180,1260,820))
+            self.assertEqual(call.call_args.args[0],["xwininfo","-id","42"])
+            self.assertIsNone(window(23))
+
     def test_completion_needs_both_arms_of_a_visible_tick(self):
         gate = runpy.run_path(str(Path(__file__).resolve().parents[2] / "WIP/Wip.Factory.Host/Factory/design_review.py"))
         surface = (255,255,255)

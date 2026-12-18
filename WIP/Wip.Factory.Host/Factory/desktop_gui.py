@@ -1,5 +1,5 @@
 """Factory desktop contract interpreter. Requires an isolated interactive desktop,
-Python with Pillow and PyAutoGUI, Tesseract, and on Linux X11 with xdotool.
+Python with Pillow and PyAutoGUI, Tesseract, and on Linux X11 with xdotool and xwininfo.
 The contract cannot select a command, path, or window. Check the launch PID before input.
 """
 import ctypes
@@ -31,10 +31,12 @@ def window(pid):
     wid = subprocess.check_output(["xdotool", "getactivewindow"], timeout=3).strip().decode()
     if int(subprocess.check_output(["xdotool", "getwindowpid", wid], timeout=3)) != pid:
         return None
-    data = subprocess.check_output(["xdotool", "getwindowgeometry", "--shell", wid], timeout=3)
-    geo = dict(line.split("=") for line in data.decode().splitlines())
-    x, y = int(geo["X"]), int(geo["Y"])
-    return x, y, x + int(geo["WIDTH"]), y + int(geo["HEIGHT"])
+    # Reparenting WMs (Openbox) can make getwindowgeometry count the title
+    # bar twice. Use absolute client coordinates, independent of decorations.
+    data = subprocess.check_output(["xwininfo", "-id", wid], timeout=3, env=dict(os.environ, LC_ALL="C"))
+    geo = {k.strip(): v.strip() for k, _, v in (line.partition(":") for line in data.decode(errors="replace").splitlines())}
+    x, y = int(geo["Absolute upper-left X"]), int(geo["Absolute upper-left Y"])
+    return x, y, x + int(geo["Width"]), y + int(geo["Height"])
 
 
 def _close_streams(app):
