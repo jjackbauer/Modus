@@ -56,7 +56,11 @@ fn stroke(x:i32,y:i32,a:i32,b:i32,c:u32){
     ink(c);draw::draw_line(x,y,a,b);draw::draw_line(x,y+1,a,b+1);
 }
 fn tick(x:i32,y:i32,c:u32){
-    stroke(x,y+5,x+5,y+10,c);stroke(x+5,y+10,x+15,y,c);
+    // A solid core keeps the check legible on both GDI+ and X11.
+    for i in 0i32..16 {
+        let dy=10-(i-5).abs();
+        rect(x+i,y+dy-1,1,4,c);
+    }
 }
 fn font(sz:i32,bold:bool){draw::set_font(if bold {Font::HelveticaBold} else {Font::Helvetica},sz);}
 fn text(t:&str,x:i32,y:i32,w:i32,h:i32,sz:i32,c:u32,bold:bool,center:bool){

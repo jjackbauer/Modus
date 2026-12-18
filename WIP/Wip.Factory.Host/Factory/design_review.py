@@ -34,6 +34,13 @@ def client(im):
     return im.crop((x,y,x+920,y+640)).convert("RGB"), (x,y)
 
 
+def check_mark(panel, surface):
+    # Both arms must meet below their ends. A white stripe or solid square is not a tick.
+    for x,y in ((255,251),(259,255),(268,246)):
+        require(count(panel,(x-1,y-1,x+2,y+2),surface)>=5,"check-mark")
+    require(count(panel,(254,244,270,259),surface)>12,"check-mark")
+
+
 def check(im, colors, state, priority="high"):
     panel, offset = client(im)
     accent, fg, surface, error = [rgb(colors[k]) for k in ("accent","text","surface","error")]
@@ -75,7 +82,8 @@ def check(im, colors, state, priority="high"):
         border=count(panel,square,(121,137,166))
         require(tick>250 or border>85,"missing-checkbox")
         if state=="checked":
-            require(tick>250 and count(panel,(254,244,270,259),surface)>12,"check-mark")
+            require(tick>250,"checked-fill")
+            check_mark(panel,surface)
         if state=="unchecked":
             require(tick<20 and border>85,"checkbox-clear")
         if state!="row":

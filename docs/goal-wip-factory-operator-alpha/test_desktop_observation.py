@@ -36,6 +36,21 @@ class ObservationTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "navigation-rail"):
                 gate["check"](Image.new("RGB", size, "white"),colors,"empty")
 
+    def test_completion_needs_both_arms_of_a_visible_tick(self):
+        gate = runpy.run_path(str(Path(__file__).resolve().parents[2] / "WIP/Wip.Factory.Host/Factory/design_review.py"))
+        surface = (255,255,255)
+        panel = Image.new("RGB",(920,640),"navy")
+        for box in (None,(254,251,270,254)):
+            if box:
+                panel.paste(surface,box)
+            with self.assertRaisesRegex(RuntimeError, "check-mark"):
+                gate["check_mark"](panel,surface)
+        panel.paste("navy",(251,240,273,262))
+        for i in range(16):
+            y=255-abs(i-5)
+            panel.paste(surface,(254+i,y-1,255+i,y+3))
+        gate["check_mark"](panel,surface)
+
     def test_scaled_read_preserves_original_frame(self):
         result = self.check([b"ledger office 2032-05-23 iow", b"ledger office 2032-05-23 low"])
         self.assertEqual(result, hashlib.sha256(self.prefix.with_suffix(".png").read_bytes()).hexdigest())
