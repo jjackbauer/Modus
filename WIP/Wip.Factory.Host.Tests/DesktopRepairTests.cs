@@ -40,6 +40,17 @@ public sealed class DesktopRepairTests
     }
 
     [Fact]
+    public void LayoutHint_GivenUndersizedButton_DiagnosesOverlapWithoutCopyingLabel()
+    {
+        const string row = "let toggle = Button::new(LIST_X + 40, y + 16, 24, 24, Some(\"Not done\"));";
+        string hint = RealModelImplementationRunner.NarrowButtonHint(row);
+        Assert.Contains("8 label characters in a 24px button", hint);
+        Assert.DoesNotContain("Not done", hint);
+        Assert.Empty(RealModelImplementationRunner.NarrowButtonHint(row.Replace("24, 24", "112, 24")));
+        Assert.Empty(RealModelImplementationRunner.NarrowButtonHint("// " + row));
+    }
+
+    [Fact]
     public void DriverFailure_GivenStackOverflow_RequiresExactBoundStartupEvidence()
     {
         var dir = Directory.CreateTempSubdirectory("factory-gui-");
@@ -433,6 +444,11 @@ public sealed class DesktopRepairTests
             File.WriteAllText(flags, "1111");
             Assert.Contains("before Enter (input order, 1=recognized): 1111", Observe());
             Assert.Contains("save rejection from an invisible row", Observe());
+            Assert.Contains("title was recognized BEFORE Enter", Observe());
+            File.WriteAllText(flags, "1011");
+            Assert.Contains("first column", Observe());
+            Assert.DoesNotContain("check initial focus", Observe());
+            Assert.DoesNotContain("private-screen-marker", Observe());
             File.WriteAllText(flags, "0000");
             Assert.Contains("open command reaches a handler", Observe());
             File.WriteAllText(flags, "0bad");

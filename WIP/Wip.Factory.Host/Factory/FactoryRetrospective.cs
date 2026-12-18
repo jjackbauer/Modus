@@ -45,6 +45,8 @@ internal sealed class FactoryRetrospective(FactoryControlRoot control)
         {
             var steps = contract.Desktop.First(s => s.Id == repair.Scenario).Steps;
             if (signal == "dispatch" && steps[repair.Step] == "see:Required") signal = "validation";
+            else if (signal == "dispatch" && repair.Transition.Contains("title was recognized BEFORE Enter", StringComparison.Ordinal))
+                signal = "layout";
             try
             {
                 _corpus.PublishCase(new CaseReplay(contract.Digest[7..], signal, repair.Scenario, repair.Step,
@@ -117,6 +119,14 @@ internal sealed class FactoryRetrospective(FactoryControlRoot control)
                 if (locations.Length > 0) guidance.Append(" Inspect src/main.rs lines: ").Append(locations);
                 string moduleLocations = moduleSource is null ? "" : FactoryLessonCorpus.Inspect(entry, moduleSource);
                 if (moduleLocations.Length > 0) guidance.Append(" Inspect src/ui.rs lines: ").Append(moduleLocations);
+                if (entry.Id == "layout")
+                {
+                    foreach (var (name, text) in new[] { ("src/main.rs", source), ("src/ui.rs", moduleSource ?? "") })
+                    {
+                        string hint = RealModelImplementationRunner.NarrowButtonHint(text);
+                        if (hint.Length > 0) guidance.Append(' ').Append(name).Append(hint);
+                    }
+                }
                 var scripts = new List<string>();
                 foreach (var group in cases.Where(c => c.Lesson == entry.Id)
                     .GroupBy(c => (c.Scenario, c.Step, c.Cause))

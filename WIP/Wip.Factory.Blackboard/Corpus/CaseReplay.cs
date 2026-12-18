@@ -15,7 +15,7 @@ public sealed record CaseReplay(string Contract, string Lesson, string Scenario,
     [System.Text.Json.Serialization.JsonIgnore]
     public bool Valid =>
         Regex.IsMatch(Contract ?? "", @"\A[0-9a-f]{64}\z") &&
-        Lesson is "dispatch" or "shutdown" or "validation" &&
+        Lesson is "dispatch" or "shutdown" or "validation" or "layout" &&
         Result is "recovered" or "failed" or "unresolved" && Step is >= 0 and <= 127 &&
         Cause is "observation-mismatch" or "close-timeout" &&
         (Lesson == "shutdown") == (Cause == "close-timeout") &&

@@ -132,6 +132,7 @@ public sealed class FactoryLessonCorpus(string root)
     {
         string[] needles = selection.Content.Script switch
         {
+            "trace-layout" => ["Button::new(", "CheckButton::new(", "set_label(", "set_align("],
             "trace-startup" => [".handle(", "sync_mode(", "as_widget_ptr(", "redraw(", "show(", "hide("],
             "trace-close" => ["borrow_mut(", ".borrow(", "take_focus(", ".hide(", "Close", "quit("],
             "trace-validation" => ["validate", "error", "redraw(", "set_label("],

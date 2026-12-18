@@ -34,5 +34,11 @@
     "Rule": "No rendering, focus change or visibility update for unhandled events. Never reinterpret native pointers as Rust widget wrappers. Dispatch once, then render only when state changes.",
     "Script": "trace-startup",
     "Escalation": "Reconstruct the callback cycle. Drain queued actions after the callback returns and render outside the handler. Test that passive events emit no actions and request no refresh. Never mask recursion by increasing stack size."
+  },
+  "layout": {
+    "Skill": "When the title is present before submission and later columns survive, compare model contents with first-column visibility before revisiting keyboard dispatch.",
+    "Rule": "Use a native checkbox without a text caption in compact cells. Select via the row. Reserve a gap before the title and fit the longest dynamic label inside its bounds.",
+    "Script": "trace-layout",
+    "Escalation": "Compare identical frames against changed source. A prior match with negligible change after Enter can be an editor echo. Inspect both widget geometry and editor dismissal."
   }
 }

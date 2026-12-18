@@ -205,5 +205,203 @@
     "cases": [],
     "applied": [],
     "recurring": []
+  },
+  {
+    "run": "50346931611",
+    "attempt": "1",
+    "factory": "9b71da59553d0e326d188c9d5540293e63847bdd",
+    "contract": "ab3580df8b6cba1c1cd8a4f21732d1fcd0371e2e67584b4ceded0f6fe8d55c13",
+    "outcome": "failed",
+    "windows": "failure",
+    "linux": "skipped",
+    "bound": true,
+    "retries": 11,
+    "dispatches": 43,
+    "inputTokens": 21441053,
+    "outputTokens": 205872,
+    "used": [
+      "delivery",
+      "dispatch",
+      "shutdown",
+      "validation"
+    ],
+    "failures": [
+      [
+        "layout",
+        "AC-2",
+        12
+      ],
+      [
+        "layout",
+        "AC-2",
+        12
+      ],
+      [
+        "dispatch",
+        "AC-2",
+        21
+      ],
+      [
+        "dispatch",
+        "AC-2",
+        21
+      ],
+      [
+        "layout",
+        "AC-2",
+        12
+      ],
+      [
+        "layout",
+        "AC-2",
+        12
+      ],
+      [
+        "layout",
+        "AC-2",
+        12
+      ],
+      [
+        "layout",
+        "AC-2",
+        12
+      ]
+    ],
+    "signals": [
+      [
+        "layout",
+        "failed",
+        "f75d70d579c45d622e8182f06e53ab08a3ae82354812c0c241df41f164b07a22"
+      ],
+      [
+        "layout",
+        "failed",
+        "9c8339e7919de8fd7b1af0b76c2b4600e606f7e9b02e70961ce5d4bf2f93d242"
+      ],
+      [
+        "layout",
+        "failed",
+        "751c462064bdf052ea559a4822007b043ca065c073fa6edab5903147be16182e"
+      ],
+      [
+        "layout",
+        "failed",
+        "f9ffdeffce270c6a00e6eb8de93530a970764b5683092f8621ab0e7dabd5a067"
+      ],
+      [
+        "layout",
+        "failed",
+        "c9f7701952857b262476d6b3b634ac1a04ae7cb8a11b6e8cc01c8e852619914e"
+      ],
+      [
+        "layout",
+        "failed",
+        "60766adfbcf75b41a328337186c090351e96d9beb5310d09bc4db19c48aecaad"
+      ]
+    ],
+    "cases": [
+      {
+        "Contract": "ab3580df8b6cba1c1cd8a4f21732d1fcd0371e2e67584b4ceded0f6fe8d55c13",
+        "Lesson": "layout",
+        "Scenario": "AC-2",
+        "Step": 12,
+        "Cause": "observation-mismatch",
+        "Evidence": "f75d70d579c45d622e8182f06e53ab08a3ae82354812c0c241df41f164b07a22",
+        "Result": "failed"
+      },
+      {
+        "Contract": "ab3580df8b6cba1c1cd8a4f21732d1fcd0371e2e67584b4ceded0f6fe8d55c13",
+        "Lesson": "layout",
+        "Scenario": "AC-2",
+        "Step": 12,
+        "Cause": "observation-mismatch",
+        "Evidence": "9c8339e7919de8fd7b1af0b76c2b4600e606f7e9b02e70961ce5d4bf2f93d242",
+        "Result": "failed"
+      },
+      {
+        "Contract": "ab3580df8b6cba1c1cd8a4f21732d1fcd0371e2e67584b4ceded0f6fe8d55c13",
+        "Lesson": "layout",
+        "Scenario": "AC-2",
+        "Step": 12,
+        "Cause": "observation-mismatch",
+        "Evidence": "751c462064bdf052ea559a4822007b043ca065c073fa6edab5903147be16182e",
+        "Result": "failed"
+      },
+      {
+        "Contract": "ab3580df8b6cba1c1cd8a4f21732d1fcd0371e2e67584b4ceded0f6fe8d55c13",
+        "Lesson": "layout",
+        "Scenario": "AC-2",
+        "Step": 12,
+        "Cause": "observation-mismatch",
+        "Evidence": "f9ffdeffce270c6a00e6eb8de93530a970764b5683092f8621ab0e7dabd5a067",
+        "Result": "failed"
+      },
+      {
+        "Contract": "ab3580df8b6cba1c1cd8a4f21732d1fcd0371e2e67584b4ceded0f6fe8d55c13",
+        "Lesson": "layout",
+        "Scenario": "AC-2",
+        "Step": 12,
+        "Cause": "observation-mismatch",
+        "Evidence": "c9f7701952857b262476d6b3b634ac1a04ae7cb8a11b6e8cc01c8e852619914e",
+        "Result": "failed"
+      },
+      {
+        "Contract": "ab3580df8b6cba1c1cd8a4f21732d1fcd0371e2e67584b4ceded0f6fe8d55c13",
+        "Lesson": "layout",
+        "Scenario": "AC-2",
+        "Step": 12,
+        "Cause": "observation-mismatch",
+        "Evidence": "60766adfbcf75b41a328337186c090351e96d9beb5310d09bc4db19c48aecaad",
+        "Result": "failed"
+      }
+    ],
+    "applied": [
+      "1988c91f69a199d92efe360dd9637c6e6f58a016595bb58631fd4e331c2ffe83",
+      "1e8940c11ee617d8de7b8a6fb87278bd07bb25ac4d9464804ed4676d20a11eb4",
+      "5beb764974762aa326d83731589c0d5b9b7a8cb1288f3bb428dd32c4f8492d13",
+      "92a07bb0e1cf79e3b972532226717c6c1e849049a4fc38ebd3e6fb277aad1e03"
+    ],
+    "recurring": [
+      "dispatch"
+    ],
+    "evidenceNote": "Manual classification from six identical AC-2 step 12 captures, compared with the two earlier editor frames. Review digests identify the source observations.",
+    "reclassifications": [
+      {
+        "review": "f75d70d579c45d622e8182f06e53ab08a3ae82354812c0c241df41f164b07a22",
+        "file": "31ef82e999c547829530a507fad9f2351ade83a698fe4070c8b574a490f0419d",
+        "previous": "dispatch",
+        "current": "layout"
+      },
+      {
+        "review": "9c8339e7919de8fd7b1af0b76c2b4600e606f7e9b02e70961ce5d4bf2f93d242",
+        "file": "7dc2db8fa5c0e8f6d2d5f4d7a9bf02096a11a270dcaca97d0aaeeb221f160712",
+        "previous": "dispatch",
+        "current": "layout"
+      },
+      {
+        "review": "751c462064bdf052ea559a4822007b043ca065c073fa6edab5903147be16182e",
+        "file": "563cba864edf7c9abebc1fc2b666cd8347b094745459528c73bb49b424a5a58b",
+        "previous": "dispatch",
+        "current": "layout"
+      },
+      {
+        "review": "f9ffdeffce270c6a00e6eb8de93530a970764b5683092f8621ab0e7dabd5a067",
+        "file": "4e3c004cf20861b7590bdd5dde88f9f63b9da4644cbdd86100c979ca9e5a1f37",
+        "previous": "dispatch",
+        "current": "layout"
+      },
+      {
+        "review": "c9f7701952857b262476d6b3b634ac1a04ae7cb8a11b6e8cc01c8e852619914e",
+        "file": "8acbc95db69bfb0979adafd3805d59e9452b0cc6da45be7a27cd55ec24e1da41",
+        "previous": "dispatch",
+        "current": "layout"
+      },
+      {
+        "review": "60766adfbcf75b41a328337186c090351e96d9beb5310d09bc4db19c48aecaad",
+        "file": "19f75d02afdcdb51677f3b01b24967cb158fdcd84a6239d8e68540c062ecb82a",
+        "previous": "dispatch",
+        "current": "layout"
+      }
+    ]
   }
 ]

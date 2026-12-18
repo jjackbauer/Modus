@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 SCOPE = "rust-desktop-v1"
-LESSONS = ("startup", "shutdown", "dispatch", "validation", "build", "delivery")
+LESSONS = ("layout", "startup", "shutdown", "dispatch", "validation", "build", "delivery")
 HEX = re.compile("[0-9a-f]{64}")
 SEED = Path(__file__).resolve().parents[2] / "WIP/Wip.Factory.Blackboard/Corpus/rust-desktop-v1.json"
 
@@ -62,7 +62,7 @@ def case_key(case):
     fields = ["Contract", "Lesson", "Scenario", "Step", "Cause", "Evidence", "Result"]
     if set(fields) != set(case) or not HEX.fullmatch(str(case["Contract"])) or not HEX.fullmatch(str(case["Evidence"])):
         return None
-    if (case["Lesson"] not in ("dispatch", "shutdown", "validation")
+    if (case["Lesson"] not in ("dispatch", "shutdown", "validation", "layout")
             or not re.fullmatch(r"AC-[1-9][0-9]?", str(case["Scenario"]))
             or type(case["Step"]) != int or not 0 <= case["Step"] <= 127
             or case["Cause"] not in ("close-timeout", "observation-mismatch")
@@ -87,10 +87,14 @@ def load_cases(root):
 
 
 def restore(prior, root):
-    write_rows(root, load_rows(prior))
+    examples = read(SEED, [])
+    # Preserve raw evidence in its original run. The reviewed correction supersedes
+    # only these exact observations in the next materialized view.
+    replaced = {item[k] for e in examples for item in e.get("reclassifications", []) for k in ("file", "review")}
+    write_rows(root, (r for r in load_rows(prior) if r["Evidence"] not in replaced))
     copy_metrics(prior, root)
-    write_cases(root, load_cases(prior))
-    for example in read(SEED, []):
+    write_cases(root, (c for c in load_cases(prior) if c["Evidence"] not in replaced))
+    for example in examples:
         write_cases(root, example.get("cases", []))
         for row in example["signals"]:
             write_rows(root, [receipt(*row)])
@@ -135,6 +139,9 @@ def summarize(win, linux, run, attempt, sha, windows_status, linux_status):
             for check in reject.get("evidence", []):
                 if check.get("kind") != 2 or check.get("outcome") != "failed" or check.get("subjectDigest") != "sha256:" + str(contract_hash):
                     continue
+                if (not re.fullmatch("[a-f0-9]{40}", str(reject.get("headSha"))) or reject["headSha"] != check.get("reviewedSha")
+                        or not re.fullmatch("sha256:[0-9a-f]{64}", str(reject.get("evidenceDigest")))):
+                    continue
                 detail = check.get("detail", "")
                 if check.get("artifactDigest") != "sha256:" + digest(check["subjectDigest"] + "|" + detail + "|"):
                     continue
@@ -151,9 +158,12 @@ def summarize(win, linux, run, attempt, sha, windows_status, linux_status):
                 if int(index) >= len(sequence):
                     continue
                 label = "shutdown" if kind == "close-timeout" else "validation" if sequence[int(index)] == "see:Required" else "dispatch"
+                if label == "dispatch" and "title was recognized BEFORE Enter" in str((reject.get("desktopRepair") or {}).get("transition", "")):
+                    label = "layout"
                 steps.append([label, scenario, int(index)])
+                identity = digest("review|" + reject["headSha"] + "|" + reject["evidenceDigest"])
                 cases.append(dict(Contract=contract_hash, Lesson=label, Scenario=scenario, Step=int(index),
-                                  Cause=kind, Evidence=digest(file.read_bytes()), Result="recovered" if success else "unresolved"))
+                                  Cause=kind, Evidence=identity, Result="recovered" if success else "unresolved"))
                 # The live review hook owns these rows. Only backfill pre-hook runs.
                 if not (win / "corpus" / SCOPE / "experience").is_dir():
                     rows.append([label, "failed", digest(file.read_bytes())])
@@ -183,7 +193,7 @@ def summarize(win, linux, run, attempt, sha, windows_status, linux_status):
             sha_rejected = read(file, {}).get("headSha")
             if re.fullmatch("[a-f0-9]{40}", str(sha_rejected)) and "Review rejected " + sha_rejected in final:
                 for case in cases:
-                    if case["Evidence"] == digest(file.read_bytes()):
+                    if case["Evidence"] == digest("review|" + sha_rejected + "|" + read(file)["evidenceDigest"]):
                         case["Result"] = "failed"
     if success:
         rows.append(["delivery", "passed", digest((linux / "linux-proof.json").read_bytes())])
@@ -230,7 +240,8 @@ def finish(win, linux, dest):
                         os.environ["GITHUB_SHA"], os.environ["WINDOWS_RESULT"], os.environ["LINUX_RESULT"])
     write_rows(dest, load_rows(win / "corpus"))
     write_rows(dest, [receipt(*row) for row in current["signals"]])
-    write_cases(dest, load_cases(win / "corpus"))
+    fresh = {c["Evidence"] for c in current["cases"]}
+    write_cases(dest, (c for c in load_cases(win / "corpus") if c["Evidence"] not in fresh))
     write_cases(dest, current["cases"])
     previous = copy_metrics(win / "corpus", dest)
     row = metric_row(current)
