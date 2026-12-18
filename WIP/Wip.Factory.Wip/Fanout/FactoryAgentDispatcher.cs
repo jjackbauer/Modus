@@ -23,6 +23,7 @@ public sealed record FactoryWorkDispatch(
     IReadOnlyList<ToolDefinition>? Tools = null)
 {
     public bool ReserveVerificationTurn { get; init; }
+    public bool AllowToolReselection { get; init; }
 }
 
 /// <summary>What one dispatch produced. Tokens are separated so cost is derivable (F-E.7).</summary>
@@ -194,6 +195,7 @@ public sealed class FactoryAgentDispatcher
                 Timeout = TimeSpan.FromSeconds(executionPolicy.TimeoutSeconds),
                 MaxConsecutiveToolFailures = executionPolicy.MaxConsecutiveToolFailures,
                 ReserveVerificationTurn = dispatch.ReserveVerificationTurn,
+                AllowToolReselection = dispatch.AllowToolReselection,
                 EnforceToolAllowlist = true
             });
 
@@ -261,6 +263,9 @@ public sealed class FactoryAgentDispatcher
             var errorCounts = SummarizeToolErrors(calls.Select(p => (p.First.Name, p.Second)).ToArray());
             var errorSummary = errorCounts.Length == 0 ? "" : "; toolErrorCounts=" + string.Join(",", errorCounts);
             var summary = $"Execution port returned; model identity is requested; steps={result.Steps.Count}{patchSummary}{compilerSummary}{pendingSummary}{errorSummary}; toolErrors={calls.Count(p => p.Second.IsError)}";
+            var rejected = result.Steps.Count(step => step.ToolResults.Count == 0 &&
+                step.AssistantMessage.ToolCalls.Any(call => !names.Contains(call.Name)));
+            if (rejected > 0) summary += $"; unofferedBatchesRejected={rejected}";
             foreach (var pair in calls.Where(static p => p.Second.IsError).Take(3))
             {
                 // Preserve the failing operation without copying paths, hunks, or provider arguments.

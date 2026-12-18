@@ -24,6 +24,10 @@ public sealed record AgentLoopOptions
     /// <summary>Reserve a tool-free decision on readiness for independent verification
     /// in a metered, allowlisted, non-streaming execution.</summary>
     public bool ReserveVerificationTurn { get; init; }
+
+    /// <summary>Allow one fresh generation after rejecting a whole unoffered batch in
+    /// a metered non-streaming edit session. Never authorize or replay a rejected call.</summary>
+    public bool AllowToolReselection { get; init; }
 }
 
 public sealed record AgentExecutionRequest

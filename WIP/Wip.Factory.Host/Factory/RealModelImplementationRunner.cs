@@ -201,7 +201,8 @@ public sealed class RealModelImplementationRunner : IImplementationStageRunner
             BuildPrompt(request),
             Tools: rustDesktop ? NativeRepairTools() : ToolDefinitions(false))
         {
-            ReserveVerificationTurn = rustDesktop
+            ReserveVerificationTurn = rustDesktop,
+            AllowToolReselection = rustDesktop
         };
         IReadOnlyList<AgentSessionTrace> history = [];
         bool compilerRepair = false;

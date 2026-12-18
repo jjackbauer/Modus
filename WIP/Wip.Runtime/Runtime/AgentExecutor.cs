@@ -48,6 +48,7 @@ public sealed class AgentExecutor : IAgentExecutor, IStreamingAgentExecutor
         var totalOutputTokens = 0;
         var consecutiveFailures = 0;
         var ledger = options.LedgerWindowTokens is > 0;
+        bool reselectionUsed = false, awaitingSelection = false;
         ToolDefinition[]? previousTools = null;
         int? hits = 0, misses = 0;
         long lastContext = 0;
@@ -189,6 +190,15 @@ public sealed class AgentExecutor : IAgentExecutor, IStreamingAgentExecutor
                 }
 
                 var toolCalls = response.Message.ToolCalls;
+                // A declaration alone cannot turn a rejected tool batch into success.
+                if (awaitingSelection && (verificationTurn || toolCalls.Count == 0 ||
+                    toolCalls.Any(call => !Array.Exists(turnTools, t => t.Name == call.Name))))
+                {
+                    steps.Add(new AgentStep(stepIndex, response.Message, Array.Empty<ToolResult>()));
+                    return Result(AgentExecutionStatus.Failed, null, steps, totalInputTokens, totalOutputTokens,
+                        "tool-not-offered");
+                }
+                awaitingSelection = false;
                 if (verificationTurn && (toolCalls.Count != 0 ||
                     !string.Equals(response.Message.Content.Trim(), "READY_FOR_VERIFICATION", StringComparison.Ordinal)))
                 {
@@ -206,6 +216,20 @@ public sealed class AgentExecutor : IAgentExecutor, IStreamingAgentExecutor
                 if (allowedTools is not null && toolCalls.Any(call => !allowedTools.Contains(call.Name)))
                 {
                     steps.Add(new AgentStep(stepIndex, response.Message, Array.Empty<ToolResult>()));
+                    // Reject atomically, including mixed batches. Only a fresh, fully valid tool
+                    // turn can resume. The rejected names, arguments and call IDs stay off the wire.
+                    if (options.AllowToolReselection && !reselectionUsed && options.MaxTotalTokens is > 0
+                        && turnTools.Any(t => t.IsEdit)
+                        && stepIndex + (options.ReserveVerificationTurn ? 2 : 1) < options.MaxSteps
+                        && ++consecutiveFailures < options.MaxConsecutiveToolFailures)
+                    {
+                        reselectionUsed = awaitingSelection = true;
+                        previousTools = null;
+                        messages.Add(ChatMessage.User("The entire batch was rejected because a function was unavailable. "
+                            + "Nothing in that batch ran. Choose a fresh action using only a function offered on this turn. "
+                            + "Do not repeat earlier successful actions. Do not use aliases, shell commands or external tools."));
+                        continue;
+                    }
                     return Result(AgentExecutionStatus.Failed, null, steps, totalInputTokens, totalOutputTokens,
                         "tool-not-offered");
                 }

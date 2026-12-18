@@ -1396,6 +1396,53 @@ public sealed class DispatcherTests : IDisposable
         Assert.Empty(Assert.Single(result.Steps).ToolResults);
     }
 
+    [Theory]
+    [InlineData("correct", true)]
+    [InlineData("repeat", false)]
+    [InlineData("declare", false)]
+    [InlineData("default", false)]
+    [InlineData("limit", false)]
+    [InlineData("closed", false)]
+    [InlineData("mixed", false)]
+    public async Task Executor_GivenLargeToolHistory_RejectsUnofferedBatchBeforeBoundedReselection(
+        string mode, bool succeeds)
+    {
+        var edit = new ToolDefinition("factory.tool.apply-patch", "edit", JsonSerializer.SerializeToElement(new { })) { IsEdit = true };
+        var change = new ToolCall("fresh", edit.Name, JsonSerializer.SerializeToElement(new { }));
+        ToolCall[] sequence = mode == "declare" ? [UnofferedCall()] :
+            [UnofferedCall(), mode == "repeat" ? UnofferedCall() : change];
+        var replay = new RepairReplayModel(sequence);
+        var request = new AgentExecutionRequest(Session, "repair", "deepseek-flash",
+            tools: mode == "closed" ? [] : [edit], options: new AgentLoopOptions
+            {
+                EnforceToolAllowlist = true, ReserveVerificationTurn = true, MaxSteps = 5,
+                AllowToolReselection = mode != "default", LedgerWindowTokens = 100000,
+                MaxTotalTokens = 120000, MaxConsecutiveToolFailures = mode == "limit" ? 1 : 3
+            });
+        var invoker = new CountingToolInvoker();
+        IChatModel model = mode == "mixed" ? new ToolTurnModel([change, UnofferedCall()]) : replay;
+        var result = await new AgentExecutor(model, invoker).ExecuteAsync(request,
+            new CapabilityContext(Session, WorktreePath: string.Empty), CancellationToken.None);
+        Assert.Empty(result.Steps[0].ToolResults);
+        Assert.Equal(succeeds, result.Succeeded);
+        if (succeeds)
+        {
+            Assert.Equal(edit.Name, Assert.Single(invoker.Names));
+            Assert.Equal(3, replay.Requests.Count);
+            var correction = replay.Requests[1];
+            Assert.Equal(edit.Name, Assert.Single(correction.Tools).Name);
+            Assert.Contains("apply_patch", correction.Messages.Last().Content, StringComparison.Ordinal);
+            Assert.DoesNotContain(correction.Messages, m => m.ToolCalls.Count != 0 ||
+                m.Content.Contains("tool.other", StringComparison.Ordinal));
+        }
+        else
+        {
+            Assert.Empty(invoker.Names);
+            Assert.Equal("tool-not-offered", result.Error);
+            Assert.Equal(mode is "repeat" or "declare" or "mixed" ? 2 : 1, result.Steps.Count);
+        }
+    }
+
     private sealed class CountingToolInvoker(string? error = null) : IToolInvoker
     {
         public List<string> Names { get; } = [];
