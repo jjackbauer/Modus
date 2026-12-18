@@ -270,6 +270,17 @@ impl Board {
             });
             let s=state.clone();let send=tx.clone();
             row.set_callback(move |_|{let _=send.send(Action::Select(s.borrow().offset()+i));});
+            // A focused Fl_Button consumes Space as a click before its window sees
+            // KeyDown. Keep pointer selection distinct from keyboard completion.
+            let s=state.clone();let send=tx.clone();
+            row.handle(move |_,e|{
+                if e!=Event::KeyDown || app::is_event_ctrl() {return false;}
+                let k=app::event_key();
+                let index=s.borrow().offset()+i;
+                if k==Key::from_char(' ') {let _=send.send(Action::Toggle(index));return true;}
+                if k==Key::Delete {let _=send.send(Action::Delete);return true;}
+                false
+            });
             rows.push(row);
             let mut c=CheckButton::new(248,y+19,28,28,None);
             c.draw(move |c|{

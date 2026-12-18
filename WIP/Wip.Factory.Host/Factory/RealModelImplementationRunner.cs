@@ -395,6 +395,8 @@ public sealed partial class RealModelImplementationRunner : IImplementationStage
             return ImplementationOutcome.Failed("implementation-agent-failed:" + (dispatch.FailureReason ?? dispatch.FailureCategory)) with { Retryable = dispatch.Retryable };
         }
 
+        if (board is not null && !DesktopDesign.Matches(worktree, board.SourceHash))
+            return ImplementationOutcome.Failed("design-module-conflict");
         // Attribution: the worktree, not the model's prose, decides whether anything changed.
         var status = await GitAsync(worktree, cancellationToken, "status", "--porcelain").ConfigureAwait(false);
         var changed = status
