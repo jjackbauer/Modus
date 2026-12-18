@@ -339,6 +339,7 @@ public sealed class DesktopRepairTests
             var flags = Path.ChangeExtension(path, ".before");
             File.WriteAllText(flags, "1111");
             Assert.Contains("before Enter (input order, 1=recognized): 1111", Observe());
+            Assert.Contains("save rejection from an invisible row", Observe());
             File.WriteAllText(flags, "0000");
             Assert.Contains("open command reaches a handler", Observe());
             File.WriteAllText(flags, "0bad");

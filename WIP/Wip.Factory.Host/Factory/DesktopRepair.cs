@@ -199,7 +199,10 @@ internal sealed record DesktopRepair(
                     result += bits.All(c => c == '0') && typed.Length > 1
                         ? " No typed value recognized before submit. First determine whether the open command reaches a handler with the initial widget focused. Test shortcut propagation and whether refresh hides or resets the editor. Do not assume validation or persistence is at fault."
                         : bits.All(c => c == '1')
-                        ? " Check field assignment, validation, submit dispatch and refresh before altering typing."
+                        ? (typed.Length > 1 && !ocr.Contains(typed[0], StringComparison.OrdinalIgnoreCase)
+                            ? " First discriminate save rejection from an invisible row. Inspect validation, then trace the committed ID into the visible model and actual parented native widgets. " +
+                              "A successful store test or redraw call cannot establish visibility. Check whether empty state and status ever change. Do not add a competing Enter handler."
+                            : " Check field assignment, validation, submit dispatch and refresh before altering typing.")
                         : " Trace unrecognized fields from focus acquisition through each Tab and native text handler.";
                 }
             }

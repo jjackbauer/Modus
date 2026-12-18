@@ -355,6 +355,17 @@ public sealed class ImplementationStageTests
     }
 
     [Fact]
+    public void BuildCandidate_GivenRootCargoManifest_DetectsDisconnectedRefreshRows()
+    {
+        const string header = "fn main() { window.end(); }\n";
+        const string rows = "fn refresh_list() {\n    let mut row = Frame::new(20, 100, 500, 30, None);\n    row.show();\n}";
+        Assert.Contains("unparented", RealModelImplementationRunner.FormHint(header + rows));
+        Assert.Empty(RealModelImplementationRunner.FormHint(header + rows.Replace("row.show();", "window.add(&row); row.show();")));
+        Assert.Empty(RealModelImplementationRunner.FormHint(header + rows.Replace("let mut", "list.begin(); let mut").Replace("row.show();", "list.end(); row.show();")));
+        Assert.Empty(RealModelImplementationRunner.FormHint(header + "fn refresh_list() { row.set_label(title); }"));
+    }
+
+    [Fact]
     public void BuildCandidate_GivenRootCargoManifest_DiagnosesUnclosedGroupsAndChoiceDuringTextEntry()
     {
         const string bad = "let mut a = Group::new(0,0,920,70,None);\nlet mut b = Group::new(0,100,920,400,None);\nlet mut editor_priority = Choice::new(10,130,80,30,None);";
