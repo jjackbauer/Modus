@@ -881,8 +881,20 @@ public sealed partial class RealModelImplementationRunner : IImplementationStage
         return GitAsync(worktree, cancellationToken, "ls-tree", "-rz", "--name-only", revision);
     }
 
-    internal static Task<string> StageRustAsync(string worktree, CancellationToken cancellationToken)
-        => GitAsync(worktree, cancellationToken, "add", "-A", "--", ".", ":(exclude,glob)**/target/**");
+    internal static async Task<string> StageRustAsync(string worktree, CancellationToken cancellationToken)
+    {
+        // A pre-created empty commit bypasses repository initialization. Staging exclusions
+        // alone leave Cargo output visible to the later clean-worktree assertion.
+        var ignore = WorkspacePaths.Resolve(worktree, ".gitignore");
+        if (!File.Exists(ignore) &&
+            (await TryGitAsync(worktree, cancellationToken, "ls-tree", "--name-only", "-z", "HEAD").ConfigureAwait(false))?.Length
+                == 0)
+        {
+            await using var stream = new FileStream(ignore, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            await stream.WriteAsync("/target/\n"u8.ToArray(), cancellationToken).ConfigureAwait(false);
+        }
+        return await GitAsync(worktree, cancellationToken, "add", "-A", "--", ".", ":(exclude,glob)**/target/**").ConfigureAwait(false);
+    }
 
     internal static string CargoFailure(string phase, BoundedExecutionResult result)
     {

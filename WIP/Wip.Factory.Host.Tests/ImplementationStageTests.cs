@@ -838,8 +838,10 @@ public sealed class ImplementationStageTests
         }
     }
 
-    [Fact]
-    public async Task BuildCandidate_GivenRootCargoManifest_StagesRetryWithIgnoredBuildOutput()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task BuildCandidate_GivenRootCargoManifest_StagesRetryWithIgnoredBuildOutput(bool existing)
     {
         var directory = Directory.CreateTempSubdirectory("factory-stage-");
         try
@@ -848,11 +850,17 @@ public sealed class ImplementationStageTests
             using var git = Process.Start(info)!;
             await git.WaitForExitAsync();
             Assert.Equal(0, git.ExitCode);
+            info.Arguments = "-c user.name=Factory -c user.email=factory@example.test commit -qm empty --allow-empty";
+            using var init = Process.Start(info)!;
+            await init.WaitForExitAsync();
+            Assert.Equal(0, init.ExitCode);
             Directory.CreateDirectory(Path.Combine(directory.FullName, "target"));
             await File.WriteAllTextAsync(Path.Combine(directory.FullName, "target", "output"), "not source");
-            await File.WriteAllTextAsync(Path.Combine(directory.FullName, ".gitignore"), "/target/\n");
+            var ignore = Path.Combine(directory.FullName, ".gitignore");
+            if (existing) await File.WriteAllTextAsync(ignore, "# existing\n/target/\n");
             await File.WriteAllTextAsync(Path.Combine(directory.FullName, "Cargo.toml"), "[workspace]\n");
             await RealModelImplementationRunner.StageRustAsync(directory.FullName, default);
+            Assert.Equal(existing ? "# existing\n/target/\n" : "/target/\n", await File.ReadAllTextAsync(ignore));
             info.Arguments = "diff --cached --name-only";
             info.RedirectStandardOutput = true;
             using var diff = Process.Start(info)!;
