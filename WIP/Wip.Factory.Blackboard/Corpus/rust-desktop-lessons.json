@@ -7,7 +7,7 @@
   },
   "validation": {
     "Skill": "Follow rejected input through validation, message placement, redraw, cancellation and reopen.",
-    "Rule": "Reserve a high-contrast inline error region. Identify the field beside its label, preserve focus, clear stale errors on correction and leave persisted records unchanged. Empty views must suggest actions that apply to the actual filter state.",
+    "Rule": "Reserve a high-contrast inline error region. Only show errors after rejected submission. Identify the field beside its label, preserve focus, clear stale errors on correction and leave persisted records unchanged. Empty views must suggest actions that apply to the actual filter state.",
     "Script": "trace-validation",
     "Escalation": "Audit clipping and overlapping details. Verify that the error is visible while the invalid editor still owns focus."
   },

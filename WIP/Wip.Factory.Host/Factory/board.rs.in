@@ -161,10 +161,13 @@ fn draw_screen(s:&Screen,focus:i32){
         }
         rect(228+PAD,214,660-2*PAD,1,RULE);
     }
-    let status=if !s.message.is_empty(){s.message.clone()}else if s.rows.len()>PAGE {
+    // Never truncate a redundant list summary into the action area. The board
+    // owns counts and pagination. Only short event notices replace them.
+    font(14,false);
+    let status=if !s.message.is_empty() && draw::measure(&s.message,false).0<=410 {s.message.clone()}else if s.rows.len()>PAGE {
         format!("{}–{} of {}    /    PgUp   PgDn",s.offset()+1,(s.offset()+PAGE).min(s.rows.len()),s.rows.len())
     }else{format!("{} shown",s.rows.len())};
-    label(&status,228,590,378,14,MUTED,false);
+    label(&status,228,590,420,14,MUTED,false);
 }
 fn draw_row(s:&Screen,i:usize){
     let idx=s.offset()+i;
@@ -254,7 +257,7 @@ fn values(f:&[Input;4])->[String;4]{std::array::from_fn(|i|f[i].value())}
 pub struct Board {
     win:Window, state:State, rx:Receiver<Action>, filter:Input,
     list:Vec<Button>, edit:Vec<Button>, fields:[Input;4], rows:Vec<Button>, checks:Vec<CheckButton>,
-    filter_mode:Rc<Cell<bool>>
+    filter_mode:Rc<Cell<bool>>, awaiting_validation:bool
 }
 impl Board {
     pub fn new()->Self{
@@ -369,16 +372,21 @@ impl Board {
             }
             false
         });
-        let mut board=Self{win,state,rx,filter,list,edit,fields,rows,checks,filter_mode};
+        let mut board=Self{win,state,rx,filter,list,edit,fields,rows,checks,filter_mode,awaiting_validation:false};
         board.render();
         board.win.show();
         board.win.redraw();
         board
     }
-    pub fn next(&self)->Option<Action>{self.rx.try_recv().ok()}
+    pub fn next(&mut self)->Option<Action>{
+        let action=self.rx.try_recv().ok()?;
+        self.awaiting_validation=matches!(&action,Action::Save(_));
+        Some(action)
+    }
     pub fn show_list(&mut self,rows:Vec<Row>,selected:Option<usize>,view:usize,counts:[usize;3],filter:&str,message:&str){
         let selected=selected.filter(|&i|i<rows.len());
         *self.state.borrow_mut()=Screen{rows,selected,view,counts,filtered:!filter.trim().is_empty(),message:message.into(),..Screen::default()};
+        self.awaiting_validation=false;
         self.filter.set_value(filter);
         self.render();
         if let Some(i)=selected {let _=self.rows[i%PAGE].take_focus();}
@@ -389,7 +397,10 @@ impl Board {
         {
             let mut s=self.state.borrow_mut();
             s.editing=true;s.existing=existing;
-            s.message=if !message.is_empty() && fields[0].trim().is_empty() {TITLE_REQUIRED.into()} else {message.into()};
+            s.message=if !self.awaiting_validation {String::new()}
+                else if fields[0].trim().is_empty() && !message.is_empty() {TITLE_REQUIRED.into()}
+                else {message.into()};
+            self.awaiting_validation=false;
         }
         for (w,text) in self.fields.iter_mut().zip(fields.iter()){w.set_value(text);}
         self.render();

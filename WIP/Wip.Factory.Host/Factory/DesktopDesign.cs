@@ -102,7 +102,7 @@ internal sealed record DesktopDesign(string Item, string Contract, string Head, 
                         input="Editor only: four single-line inputs with dedicated labels above. Full-width Title then Project. Below them ISO date and Priority side by side. Editable priority accepts high or low case-insensitively. List Project filter has separate Apply. Both views use accent input focus borders.",
                         navigation="Dark #19223C rail. Inactive #D4DDF2 labels, white on accent for the active tab. Keep the full bold label in 102px independent of its 28px count. Show local status. Hidden controls cannot receive focus.",
                         item=$"White card radius {radius}px. Native 28x28 checkbox with Toggle completion tooltip, no visible caption. Row selects on click. Checkbox and Space toggle once. All interactive items use common focus rules. List chip only: high #9D3424 on #FDE8E5, low #126451 on #DDF5EE.",
-                        feedback="One status region on each screen. Editor Form (228,126,660,462) contains all four fields, inline strip (260,450,596,42), Cancel and Save task at y528 h42. No layout shift. No dialog, timer or extra action."
+                        feedback="One status region on each screen. List footer shows a compact count or short event notice. Editor opens without errors. Editor Form (228,126,660,462) contains all four fields, inline strip (260,450,596,42), Cancel and Save task at y528 h42. No layout shift. No dialog, timer or extra action."
                     },
                     states = new {
                         normal="Dark text on white, pale canvas. An unfocused control has no focus outline.",
@@ -142,7 +142,10 @@ internal sealed record DesktopDesign(string Item, string Contract, string Head, 
         Restart defaults to All with first visible row selected. Persist records only. Make data path use APPDATA
         on Windows, XDG_DATA_HOME or HOME on Linux via std::env::var_os (never use shell folders APIs).
         Reject invalid dates or unknown priority with inline feedback. Store high/low lowercase. Keep other fields intact.
-        Keep the returned List status accurate to the current view. Save edits in place preserving completion. Show editor with Required for empty title. Never echo removed titles or filtered values in status.
+        Use an empty message string for normal List rendering. The board already draws counts and guidance.
+        Never duplicate them. Short event notices or storage errors only, maximum 32 characters. No task titles in status.
+        Open New and Edit with an empty message string. Only a rejected Save can return a nonempty editor message.
+        Show Required on a rejected empty title. Save edits in place preserving completion.
         Render after every action. No store, business logic or tests are supplied. Use a headless reducer and test it.
         The UI module is content-pinned. Do not recreate, modify, copy or rename it. Never start the GUI in unit tests.
         """;

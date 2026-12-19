@@ -76,6 +76,9 @@ def check(im, colors, state, priority="high"):
         for name,x,y,w in (("title",260,176,596),("project",260,270,596),("date",260,364,286),("priority",570,364,286)):
             typography(name+"-label",(x,y-30,x+w,y-4),40)
             assess(name+"-field",(x+10,y+5,x+w-10,y+37),surface,(w-20)*25)
+        if state == "editor":
+            require(count(panel,(260,146,414,171),error)==0 and
+                    count(panel,(260,450,856,492),error)==0,"validation-before-submit")
         if state == "invalid":
             assess("inline-error", (260,450,856,492),error,100)
             assess("required-by-title",(320,147,412,169),error,35)
