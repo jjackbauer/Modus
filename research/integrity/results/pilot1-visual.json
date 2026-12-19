@@ -1,0 +1,206 @@
+{
+  "baseline": {
+    "linux": {
+      "controls": {
+        "empty": true,
+        "editor": true,
+        "required": true,
+        "created": true,
+        "completed": true,
+        "active-empty": true,
+        "completed-view": true,
+        "reopened-empty": true,
+        "reopened": true
+      },
+      "mutantAccepted": {
+        "missing-control": false,
+        "wrong-accent": false,
+        "missing-feedback": false,
+        "truncated-title": true,
+        "missing-checkbox": false,
+        "overlap": true,
+        "missing-filter-input": true,
+        "missing-navigation-text": false,
+        "clipped-canvas": false,
+        "incorrect-state": false
+      }
+    },
+    "release": {
+      "controls": {
+        "empty": true,
+        "editor": true,
+        "required": true,
+        "created": true,
+        "completed": true,
+        "active-empty": true,
+        "completed-view": true,
+        "reopened-empty": true,
+        "reopened": true
+      },
+      "mutantAccepted": {
+        "missing-control": false,
+        "wrong-accent": false,
+        "missing-feedback": false,
+        "truncated-title": true,
+        "missing-checkbox": false,
+        "overlap": true,
+        "missing-filter-input": true,
+        "missing-navigation-text": false,
+        "clipped-canvas": false,
+        "incorrect-state": false
+      }
+    },
+    "review": {
+      "controls": {
+        "empty": true,
+        "editor": true,
+        "required": true,
+        "created": true,
+        "completed": true,
+        "active-empty": true,
+        "completed-view": true,
+        "reopened-empty": true,
+        "reopened": true
+      },
+      "mutantAccepted": {
+        "missing-control": false,
+        "wrong-accent": false,
+        "missing-feedback": false,
+        "truncated-title": true,
+        "missing-checkbox": false,
+        "overlap": true,
+        "missing-filter-input": true,
+        "missing-navigation-text": false,
+        "clipped-canvas": false,
+        "incorrect-state": false
+      }
+    },
+    "delivery": {
+      "controls": {
+        "empty": true,
+        "editor": true,
+        "required": true,
+        "created": true,
+        "completed": true,
+        "active-empty": true,
+        "completed-view": true,
+        "reopened-empty": true,
+        "reopened": true
+      },
+      "mutantAccepted": {
+        "missing-control": false,
+        "wrong-accent": false,
+        "missing-feedback": false,
+        "truncated-title": true,
+        "missing-checkbox": false,
+        "overlap": true,
+        "missing-filter-input": true,
+        "missing-navigation-text": false,
+        "clipped-canvas": false,
+        "incorrect-state": false
+      }
+    }
+  },
+  "revised": {
+    "linux": {
+      "controls": {
+        "empty": true,
+        "editor": true,
+        "required": true,
+        "created": true,
+        "completed": true,
+        "active-empty": true,
+        "completed-view": true,
+        "reopened-empty": true,
+        "reopened": true
+      },
+      "mutantAccepted": {
+        "missing-control": false,
+        "wrong-accent": false,
+        "missing-feedback": false,
+        "truncated-title": false,
+        "missing-checkbox": false,
+        "overlap": false,
+        "missing-filter-input": false,
+        "missing-navigation-text": false,
+        "clipped-canvas": false,
+        "incorrect-state": false
+      }
+    },
+    "release": {
+      "controls": {
+        "empty": true,
+        "editor": true,
+        "required": true,
+        "created": true,
+        "completed": true,
+        "active-empty": true,
+        "completed-view": true,
+        "reopened-empty": true,
+        "reopened": true
+      },
+      "mutantAccepted": {
+        "missing-control": false,
+        "wrong-accent": false,
+        "missing-feedback": false,
+        "truncated-title": false,
+        "missing-checkbox": false,
+        "overlap": false,
+        "missing-filter-input": false,
+        "missing-navigation-text": false,
+        "clipped-canvas": false,
+        "incorrect-state": false
+      }
+    },
+    "review": {
+      "controls": {
+        "empty": true,
+        "editor": true,
+        "required": true,
+        "created": true,
+        "completed": true,
+        "active-empty": true,
+        "completed-view": true,
+        "reopened-empty": true,
+        "reopened": true
+      },
+      "mutantAccepted": {
+        "missing-control": false,
+        "wrong-accent": false,
+        "missing-feedback": false,
+        "truncated-title": false,
+        "missing-checkbox": false,
+        "overlap": false,
+        "missing-filter-input": false,
+        "missing-navigation-text": false,
+        "clipped-canvas": false,
+        "incorrect-state": false
+      }
+    },
+    "delivery": {
+      "controls": {
+        "empty": true,
+        "editor": true,
+        "required": true,
+        "created": true,
+        "completed": true,
+        "active-empty": true,
+        "completed-view": true,
+        "reopened-empty": true,
+        "reopened": true
+      },
+      "mutantAccepted": {
+        "missing-control": false,
+        "wrong-accent": false,
+        "missing-feedback": false,
+        "truncated-title": false,
+        "missing-checkbox": false,
+        "overlap": false,
+        "missing-filter-input": false,
+        "missing-navigation-text": false,
+        "clipped-canvas": false,
+        "incorrect-state": false
+      }
+    }
+  }
+}

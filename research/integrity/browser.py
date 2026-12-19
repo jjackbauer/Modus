@@ -1,13 +1,13 @@
 from playwright.sync_api import sync_playwright
 from pathlib import Path
-if __name__!='__main__': raise __import__('unittest').SkipTest('manual browser integration')
+
 with sync_playwright() as p:
- browser=p.chromium.launch()
+ browser=p.chromium.launch(channel='chrome')
  page=browser.new_page(viewport={'width':390,'height':850})
  page.on('pageerror',lambda e:print(e))
  page.goto(Path('Modus-integrity.html').resolve().as_uri())
  print(page.locator('#cards').inner_text(),page.locator('#statistics').inner_text())
- print(page.evaluate("document.documentElement.scrollWidth"))
+ assert page.evaluate("document.documentElement.scrollWidth") <= 390
  page.select_option('#filter','passed')
  assert page.locator('#bars button').count()==4
  page.locator('#bars button').first.click()

@@ -27,7 +27,6 @@ jobs:
           node docs/goal-wip-factory-operator-alpha/rust-todo-operator-decision.test.cjs
       - name: Exercise dashboard and evidence export
         run: |
-          python3 research/integrity/dashboard.py Modus-integrity.html
+          python3 research/integrity/dashboard.py Modus-integrity.html research/integrity/pilots/*.json
           python3 -m pip install playwright==1.51.0
-          python3 -m playwright install chromium
           python3 research/integrity/browser.py
