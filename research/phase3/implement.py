@@ -81,6 +81,12 @@ def implement(work,request,out,call,event):
     require(digest(files)==request['base'],'source mismatch')
     context=dict(item=item,architecture=plan['architecture'],approvedDesign=design,
                  matrix=plan['inventory']['roleMatrix'],files=files)
+    if 'gateDependencies' in request:
+        from gate_dependencies import project
+        gate=project(work,item,request['gateDependencies'],plan['inventory'],request['docs']['GOAL.md'])
+        context['gateDependencies']=gate
+        event('gate-dependencies',work=item['id'],projection=digest(gate),
+              owners=[d['owner'] for d in gate['dependencies']])
     if request.get('amendment'):
         update=request['amendment']
         require(update['contract']==request['digest'] and update['state']=='amendments-approved'
@@ -137,6 +143,8 @@ def implement(work,request,out,call,event):
     out['artifacts']['proposal']=result
     event('source-proposed',base=request['base'],files=digest(files|changes),work=item['id'])
     review_context=review_input(item,files,changes,design,context.get('bindingSupersedingRules'))
+    if 'gateDependencies' in context:
+        review_context['gateDependencies']=context['gateDependencies']
     review=call('delivery-review',"""Review proposed changes against the current milestone and frozen authority. Inspect changedPaths first. Use changedLines as 1-based navigation hints only (count zero marks a deletion boundary). Check unchanged sibling call sites for missed propagation. Before claiming a missing target or an ordering error, search for disconfirming evidence including external process tests, generated targets, enclosing control flow and lock scopes. Cite the actual consumer that requires the allegedly missing target. A different implementation strategy alone is not a defect. Begin evidence with one object per changed path: {path:exact changed path,line:integer start from changedLines or 1 for wholeFile,trace:short explanation of the edit through callers,negative:concrete negative control}. Put broader evidence after these objects. For a launcher change, check path validation before writes, process ownership, cancellation and teardown. Tie each blocker to a specific path, command or call and the observed source behavior. Check that any reported missing symbol or target really is absent across the files. Keep the review focused on this milestone and all safety concerns. Trace the actual cold command from a clean checkout through preparation, working directories, imports, path and version parsing, child socket ownership, test targets, exit status and cleanup. Cite the first concrete failing command and its cause when present. Inspect the whole candidate for unsafe lifecycle, hardcoded data, integration gaps, runnable builds, storage and false passes. Keep all safety and current milestone blockers even outside changed paths. Distinguish later milestones in unverified unless they impair current requirements or safety. Never treat a component check as end-to-end proof. Mark observations requiring a build as unverified, not material findings by themselves. Return {approve:boolean,blockers:[{path,defect,requirement}],unverified:[],evidence:[]}. Cite concrete observed defects only. Always provide all four keys and a non-empty evidence list even when rejecting. Keep evidence compact: use short plain strings for additional observations, group related defects by root cause, use names instead of quoted source snippets and avoid embedded quotation marks. Aim for 2500 tokens while preserving all current blockers. You cannot approve delivery.""",review_context,8200)
     out['artifacts']['review']=review
     out['state']=validate_review(review,event)
