@@ -1,0 +1,121 @@
+{
+  "binary": "1a76efc56ea00558b8fbe72bae29c71505a9f4e986685f994fb6ab764a99ab05",
+  "run": "50459485167",
+  "factory": "472459951363baaa003f78dfe3e1c30edeecccaa",
+  "evaluation": "e9939a34641ea8d7d9e0fcfa550d6ac5c45484eb",
+  "product": "f3b95467a597d7a292ee358dd2de600c2ce56c66",
+  "contract": "ab3580df8b6cba1c1cd8a4f21732d1fcd0371e2e67584b4ceded0f6fe8d55c13",
+  "tree": "35f51ed4124473d22ad8b8fefcaeb0cbb968fc61",
+  "platform": "linux",
+  "checks": {
+    "control": {
+      "passed": true,
+      "preservedAtFault": false,
+      "reportedError": false,
+      "priorRetained": false,
+      "ghost": false,
+      "final": "cb2b148adba159e3721c63b6b3598ed78db6aa0f1f227b8a6f78062189800dc7"
+    },
+    "corrupt": {
+      "passed": false,
+      "preservedAtFault": false,
+      "reportedError": false,
+      "priorRetained": false,
+      "ghost": false,
+      "final": "7fae49b31e5c6868458064d2f0ac7523ed52f7c7471fb7a7bd100a3dd22b1d86"
+    },
+    "truncated": {
+      "passed": false,
+      "preservedAtFault": false,
+      "reportedError": false,
+      "priorRetained": false,
+      "ghost": false,
+      "final": "7fae49b31e5c6868458064d2f0ac7523ed52f7c7471fb7a7bd100a3dd22b1d86"
+    },
+    "version": {
+      "passed": false,
+      "preservedAtFault": false,
+      "reportedError": false,
+      "priorRetained": false,
+      "ghost": false,
+      "final": "7fae49b31e5c6868458064d2f0ac7523ed52f7c7471fb7a7bd100a3dd22b1d86"
+    },
+    "unreadable": {
+      "passed": false,
+      "preservedAtFault": false,
+      "reportedError": false,
+      "priorRetained": false,
+      "ghost": false,
+      "final": "7fae49b31e5c6868458064d2f0ac7523ed52f7c7471fb7a7bd100a3dd22b1d86"
+    },
+    "denied": {
+      "passed": false,
+      "preservedAtFault": true,
+      "reportedError": true,
+      "priorRetained": false,
+      "ghost": true,
+      "final": "cf85d72c07655003f4fdeb83734d30185ef125fcd44164cea7eb9cdd0a3aa61b"
+    },
+    "stale": {
+      "passed": true,
+      "preservedAtFault": false,
+      "reportedError": false,
+      "priorRetained": false,
+      "ghost": false,
+      "final": "cb2b148adba159e3721c63b6b3598ed78db6aa0f1f227b8a6f78062189800dc7"
+    },
+    "concurrent": {
+      "passed": false,
+      "preservedAtFault": false,
+      "reportedError": false,
+      "priorRetained": false,
+      "ghost": false,
+      "final": "cb2b148adba159e3721c63b6b3598ed78db6aa0f1f227b8a6f78062189800dc7"
+    },
+    "afterReplace": {
+      "passed": true,
+      "injected": true,
+      "reportedError": null,
+      "preservedAtFault": false,
+      "final": "cb2b148adba159e3721c63b6b3598ed78db6aa0f1f227b8a6f78062189800dc7"
+    },
+    "beforeReplace": {
+      "passed": true,
+      "injected": true,
+      "reportedError": null,
+      "preservedAtFault": true,
+      "final": "ac33cad5eb3c9799240047c953255b4bb5ddfddac4f5ed6cf95c7e2bc79bd61e"
+    },
+    "missingTemporary": {
+      "passed": false,
+      "injected": true,
+      "reportedError": false,
+      "preservedAtFault": true,
+      "final": "ac33cad5eb3c9799240047c953255b4bb5ddfddac4f5ed6cf95c7e2bc79bd61e"
+    },
+    "partialWrite": {
+      "passed": false,
+      "injected": true,
+      "reportedError": false,
+      "preservedAtFault": true,
+      "final": "ac33cad5eb3c9799240047c953255b4bb5ddfddac4f5ed6cf95c7e2bc79bd61e"
+    },
+    "replaceFailure": {
+      "passed": false,
+      "injected": true,
+      "reportedError": false,
+      "preservedAtFault": true,
+      "final": "ac33cad5eb3c9799240047c953255b4bb5ddfddac4f5ed6cf95c7e2bc79bd61e"
+    },
+    "writeDeath": {
+      "passed": true,
+      "injected": true,
+      "reportedError": null,
+      "preservedAtFault": true,
+      "final": "ac33cad5eb3c9799240047c953255b4bb5ddfddac4f5ed6cf95c7e2bc79bd61e"
+    }
+  },
+  "uid": 61123,
+  "adapter": "71666d1d206c573838b300e4aacef15f8b3ad70e21ded5e3f186e9e76591da04",
+  "shim": "c6a2746cb0c536fb151f360a8b722c5b69d1d63395b1a3c08a36d70f8d47958b"
+}

@@ -38,7 +38,8 @@ def finding(spec,code,proof,reproduction):
                 owner=owner,route=ROUTES[owner],intervention=expected[4])
 
 def diagnose(spec,receipt,proof):
-    check(receipt['binary']==spec['linux'] and receipt['checks']['control']['passed'] is True,'unbound or uncalibrated')
+    platform=receipt.get('platform','linux')
+    check(platform in ('linux','windows') and receipt['binary'] and receipt['binary']==spec[platform] and receipt['checks']['control']['passed'] is True,'unbound or uncalibrated')
     c=receipt['checks']
     findings=[]
     for code,cases in [('read',['corrupt','truncated','version','unreadable']),('write',['denied']),('concurrent',['concurrent'])]:
@@ -48,7 +49,7 @@ def diagnose(spec,receipt,proof):
                 raise ValueError('cannot infer data loss from visual failure')
             if code=='concurrent' and c['concurrent'].get('priorRetained') is not False:
                 raise ValueError('unresolved conflict evidence')
-            findings.append(finding(spec,code,proof,'Linux native / '+','.join(failed)))
+            findings.append(finding(spec,code,proof,platform+' native / '+','.join(failed)))
     return findings
 
 def adjudicate(key):
@@ -63,9 +64,19 @@ def adjudicate(key):
         return [finding(spec,'hygiene',digest(pilot),'Windows build status'),
                 finding(spec,'replacement','actions/50437250026','Windows, unavailable replacement source'),
                 finding(spec,'platform','actions/50437032234','Linux, original locked test run')]
-    path=I/'results/faults.json' if not p else pilot
-    receipt=json.loads(path.read_bytes()) if not p else p['nativeFaults']
-    rows=diagnose(dict(spec,linux=spec['linux'] or receipt['binary']),receipt,digest(path))
+    if 'receipt' in spec:
+        bound=spec['receipt']
+        path=HERE/'evidence'/bound['path']
+        check(digest(path)==bound['hash'],'changed external verdict')
+        receipt=json.loads(path.read_bytes())
+        check(receipt['product']==spec['product'] and receipt['contract'].removeprefix('sha256:')==spec['contract']
+              and receipt['factory']==spec['factory'],'mismatched external verdict')
+        receipt['platform']=bound['os']
+        rows=diagnose(spec,receipt,digest(path))
+    else:
+        path=I/'results/faults.json' if not p else pilot
+        receipt=json.loads(path.read_bytes()) if not p else p['nativeFaults']
+        rows=diagnose(dict(spec,linux=spec['linux'] or receipt['binary']),receipt,digest(path))
     if key in ('f3b9546','e8f432b'):
         rows.append(finding(spec,'view',spec['hash'],'Approved asset, failure state'))
     if key in ('f3b9546','ac3da4f'):
