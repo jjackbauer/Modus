@@ -38,7 +38,7 @@ def edit_guidance(role, exact):
             "@@FILE relative/path\n@@SEARCH\noriginal lines\n@@REPLACE\nreplacement lines\n@@SEARCH\nother original lines\n@@REPLACE\nother replacement lines\n@@END\n"
             "Use the actual owned path and source lines. Group every edit for a path in ONE "
             "file record. For EVERY additional replacement restart with @@SEARCH. Never emit two consecutive @@REPLACE blocks. Close the file "
-            "once, after its last replacement. Omit identical search/replacement pairs. No fences, diff prefixes, or trailing explanation.")
+            "once, after its last replacement. For insertions anchor BEFORE a unique declaration in that exact file. Never anchor on a repeated return or closing brace alone. Omit identical search/replacement pairs. No fences, diff prefixes, or trailing explanation.")
 
 def produce(request):
     work,cases=parse(request)

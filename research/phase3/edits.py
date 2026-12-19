@@ -9,12 +9,21 @@ def expand(base,raw):
         require(path in base and body.startswith('@@SEARCH\n'),'edit needs an existing file and a search block')
         original=base[path]
         spans=[]
-        for part in body.split('@@SEARCH\n')[1:]:
+        for index,part in enumerate(body.split('@@SEARCH\n')[1:],1):
             require(part.count('@@REPLACE\n')==1,'missing replacement')
             old,new=part.split('@@REPLACE\n')
             require(old!=new,'identical search and replacement '+path)
-            require(old.strip() and old.endswith('\n') and original.count(old)==1,
-                    'ambiguous or stale edit '+path)
+            matches=original.count(old)
+            if not old.strip() or not old.endswith('\n') or matches!=1:
+                hint='use complete nonempty lines'
+                if old.strip() and old.endswith('\n'):
+                    if matches:
+                        hint='include a unique adjacent declaration'
+                    elif any(old in base.get(p,'') for p in raw['files'] if p!=path):
+                        hint='check file ownership: found in another submitted path'
+                    else:
+                        hint='copy exact original lines before any edits'
+                raise ValueError(f'ambiguous or stale edit {path} block {index} matches {matches}: {hint}')
             start=original.index(old)
             spans.append((start,start+len(old),new))
             require(len(spans)<=48,'too many replacements')
