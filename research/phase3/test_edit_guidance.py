@@ -75,7 +75,12 @@ class ExactMarkers(unittest.TestCase):
         self.assertEqual(len(ctx['files']),4)
         for role in ('delivery-review','test-engineering','change-trace'):
             self.assertIs(scoped_input(role,ctx),ctx)
-        for path in ('crates/a/tests/t.rs','Cargo.toml','src/'):
+        test_ctx=dict(ctx,scope={'owned':['crates/a/tests/t.rs','src/a.rs']})
+        with_tests=scoped_input('implementation',test_ctx)
+        self.assertEqual(set(with_tests['omittedReadOnlyFiles']),{'Cargo.lock'})
+        self.assertEqual(with_tests['files'],{k:v for k,v in files.items() if k!='Cargo.lock'})
+        self.assertIs(scoped_input('delivery-review',test_ctx),test_ctx)
+        for path in ('Cargo.lock','Cargo.toml','src/'):
             changed=dict(ctx,scope={'owned':[path]})
             self.assertIs(scoped_input('implementation',changed),changed)
 

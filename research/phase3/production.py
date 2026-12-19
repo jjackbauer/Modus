@@ -48,12 +48,15 @@ def scoped_input(role,context):
     owned=context.get('scope',{}).get('owned',[])
     if not owned or sum(len(v.encode()) for v in files.values())<750000:
         return context
-    if any(path.endswith(('Cargo.toml','Cargo.lock','/')) or '/tests/' in path for path in owned):
+    if any(path.endswith(('Cargo.toml','Cargo.lock','/')) for path in owned):
         return context
+    # Named tests keep the entire test corpus. Only the managed lockfile
+    # is read-only and redundant for a scoped source + regression edit.
+    editing_tests=any('/tests/' in path for path in owned)
     omitted={path:dict(sha256=digest(value),bytes=len(value.encode()))
              for path,value in files.items()
              if path not in owned and (path=='Cargo.lock' or
-                (path.startswith('crates/') and '/tests/' in path and path.endswith('.rs')))}
+                (not editing_tests and path.startswith('crates/') and '/tests/' in path and path.endswith('.rs')))}
     if not omitted:
         return context
     return dict(context,files={k:v for k,v in files.items() if k not in omitted},
