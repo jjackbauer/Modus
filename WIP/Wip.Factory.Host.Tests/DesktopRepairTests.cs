@@ -492,4 +492,29 @@ public sealed class DesktopRepairTests
         }
         finally { directory.Delete(recursive: true); }
     }
+
+    [Theory]
+    [InlineData(null, false, true)]
+    [InlineData("repeat-template", false, true)]
+    [InlineData("repeat-clean", false, false)]
+    [InlineData("log-analysis", false, false)]
+    [InlineData("maintenance", true, false)]
+    [InlineData("migration", true, false)]
+    [InlineData("historical-repair", true, true)]
+    [InlineData("historical-repair", false, false)]
+    [InlineData("unknown", false, false)]
+    public void DesktopProfiles_DoNotFallThroughToProductSpecificAssets(string? profile, bool imported, bool allowed)
+    {
+        Assert.Equal(allowed, RealModelImplementationRunner.AllowsCompiledDesktop(profile, imported));
+    }
+
+    [Fact]
+    public void RecoveryAdvice_GivenPersistentRed_PrioritizesSubsystemOverPatchConflicts()
+    {
+        const string red = "patch-context-not-found; check=101; injected-secret";
+        var advice = RealModelImplementationRunner.RecoveryAdvice([red, red, red]);
+        Assert.Contains("Three sessions", advice);
+        Assert.DoesNotContain("injected-secret", advice);
+        Assert.DoesNotContain("Three sessions", RealModelImplementationRunner.RecoveryAdvice([red, "check=0", red]));
+    }
 }

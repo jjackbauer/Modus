@@ -178,6 +178,7 @@ function verifyDispatch(manifest) {
     assert.equal(git('rev-parse','HEAD^{tree}').toString().trim(),repair.tree);
     process.env.MODUS_DESIGN_KEY=repair.design.slice(7,71);
     process.env.MODUS_REPAIR_BASE=repair.baseline;
+    process.env.MODUS_ASSET_PROFILE='historical-repair';
     process.env.MODUS_REPAIR_BRIEF=repair.brief;
     process.env.MODUS_REPAIR_FORMAT=repair.format;
     process.env.MODUS_REPAIR_CONTRACT='sha256:'+repair.contract;
@@ -326,7 +327,8 @@ function verifyDispatch(manifest) {
       assert.equal(sha(contract),'sha256:'+repair.contract);
     }else assert.equal(git('ls-tree','-r',baseline).length,0);
     const row=page.getByRole('row').filter({hasText:submission.workItemId});
-    const deadline=Date.now()+85*60*1000;
+    // Leave room for the release deadline and upload inside a 55 minute repair job.
+    const deadline=Date.now()+(repair?31:85)*60*1000;
     const remediation=new RemediationController();
     const recordDecision=(decision,reference)=>{
       appendFileSync(path.join(dir,'remediation.jsonl'),JSON.stringify({...decision,reference})+'\n');

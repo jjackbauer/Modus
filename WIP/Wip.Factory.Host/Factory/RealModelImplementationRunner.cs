@@ -131,6 +131,9 @@ public sealed partial class RealModelImplementationRunner : IImplementationStage
 
         var (requirement, _) = RequirementDocument.Parse(request.RequirementText);
         var rustDesktop = requirement?.SupportedClassId == SupportedAppClass.RustDesktop;
+        if (rustDesktop && !AllowsCompiledDesktop(Environment.GetEnvironmentVariable("MODUS_ASSET_PROFILE"),
+            Environment.GetEnvironmentVariable("MODUS_REPAIR_BASE") is not null))
+            return ImplementationOutcome.Failed("asset-profile-requires-independent-desktop-adapter");
         if (rustDesktop)
         {
             var locked = WorkspacePaths.Resolve(worktree, DesktopDesign.Module);
@@ -1216,13 +1219,25 @@ public sealed partial class RealModelImplementationRunner : IImplementationStage
 
         return prompt;
     }
+    // Legacy jobs keep their named template. An experimental clean or unrelated profile
+    // cannot silently receive a product-specific prompt, renderer, or pre-approved design.
+    internal static bool AllowsCompiledDesktop(string? profile, bool imported) =>
+        profile is null || (imported ? profile == "historical-repair" : profile == "repeat-template");
+
     // Emit only allowlisted categories. Never append free-form trace data to the next prompt.
     internal static string RecoveryAdvice(string[] observations)
     {
         var latest = observations[^1];
         var recurring = observations.Length > 1 && observations.TakeLast(2).All(s => s.Contains("check=101", StringComparison.Ordinal));
+        var repeatedRed = observations.Length >= 3 && observations.TakeLast(3).All(
+            trace => trace.Contains("check=101", StringComparison.Ordinal) &&
+                     !trace.Contains("check=0", StringComparison.Ordinal));
         var intervention = latest.Contains("failedTests=", StringComparison.Ordinal)
             ? "The host rejected tests after dispatch. Reproduce the failing production transition under isolated paths and compare restart state."
+            : repeatedRed
+            ? "Three sessions show failing checks without a recorded green check. Stop broad rewrites. Reproduce one current failure. "
+                + "Identify the smallest conflicting interface and trace declaration, caller and tests together. Verify that slice before touching another subsystem. "
+                + "If an edit missed context, reread the exact changed span before applying it."
             : latest.Contains("patch-context-not-found", StringComparison.Ordinal)
             ? "Patch context missed. Refresh the smallest exact span and reconcile the interface before another edit."
             : latest.Contains("E0432", StringComparison.Ordinal)
