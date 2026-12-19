@@ -130,3 +130,16 @@ class Recovery(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     apply(req,out,'1','fixture',folder)
                 self.assertFalse(folder.exists())
+
+    def test_identical_block_gets_one_bounded_retry_without_partial_edits(self):
+        noop=GOOD.replace('@@REPLACE\nd\n','@@REPLACE\nc\n')
+        out=self.run_fixture(noop,GOOD,VETO)
+        self.assertEqual(out['state'],'review-veto')
+        self.assertEqual([e['session'] for e in out['events'] if e['kind']=='generated'],[2,3])
+        rows=[json.loads(r)['data'] for r in out['ledger'].splitlines()]
+        self.assertEqual(rows[2]['error'],'record-format')
+        self.assertEqual(rows[3]['retryOf'],1)
+        self.assertEqual(out['artifacts']['proposal']['files'],{'src/a':'b\nd\n'})
+        failed=self.run_fixture(noop,noop)
+        self.assertEqual(failed['state'],'hold')
+        self.assertFalse(failed['artifacts'])

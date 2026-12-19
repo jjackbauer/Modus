@@ -40,4 +40,9 @@ def decode(role,content,*,exact_edits=False):
             require(body.startswith('@@SEARCH\n') and
                     markers==['@@SEARCH\n','@@REPLACE\n']*(len(markers)//2),
                     'expected alternating search and replacement markers')
+            # Reject the entire record while the broker can still request
+            # one correction. Never drop blocks or consult the baseline here.
+            for block in body.split('@@SEARCH\n')[1:]:
+                old,sep,new=block.partition('@@REPLACE\n')
+                require(sep and old!=new,'expected a non-identical replacement')
     return {'files':result}
