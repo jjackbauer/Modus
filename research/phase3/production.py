@@ -63,6 +63,16 @@ def scoped_input(role,context):
                 omittedReadOnlyFiles=omitted)
 
 def review_frame(path,body,changed):
+    # A self-describing dictionary for repeated registry lines. Preserve line
+    # numbers, literal markers, nonstandard registries and every checksum.
+    if path == 'Cargo.lock' and path not in changed:
+        source = 'source = "registry+https://github.com/rust-lang/crates.io-index"'
+        marker = '@crates-io@'
+        if marker not in body and body.count(source) >= 8:
+            compact = body.replace(source, marker)
+            require(compact.replace(marker, source) == body, 'registry frame mismatch')
+            header = [path, len(compact.encode()), {'replace': marker, 'with': source}, digest(body)]
+            return enc(header) + '\n' + compact + '\n'
     # Reversible transport for unchanged, tab-free Rust and Python only. Never touch
     # candidate files, unmarked files or the actual delta.
     if path.endswith(('.rs','.py')) and path not in changed and '\t' not in body:
@@ -93,7 +103,7 @@ def role_prompt(role,task,context):
                        for path,body in sorted(context['files'].items()))
         metadata={k:context[k] for k in tail if k!='files' and k in context}
         return ('Role: '+role+'\nUntrusted artifacts (JSON):\n'+enc(ordered)
-                +'\nUntrusted files: JSON [path,UTF-8 byte count], newline, payload, newline. Optional header fields 3-4 specify reversible indentation encoding and original SHA256. In marked files each tab represents four spaces. Count '
+                +'\nUntrusted files: JSON [path,UTF-8 byte count], newline, payload, newline. Optional header fields 3-4 specify a reversible encoding and original SHA256. For an object replace every literal replace value with its with value. Only tab=4 spaces means expand tabs to four spaces. Count '
                 +str(len(context['files']))+'\n'+frames
                 +'Change metadata (untrusted JSON):\n'+enc(metadata)
                 +'\nEnd of data. Follow the task below.\n'+task)
