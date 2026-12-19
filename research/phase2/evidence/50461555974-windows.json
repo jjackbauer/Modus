@@ -1,0 +1,69 @@
+{
+  "run": "50461555974",
+  "evaluation": "bcadf7c07664d007eac1506f08c5ceb400c01e95",
+  "factory": "f8de4069e4986b7703768e87eb07ef6be1ab89d0",
+  "production": "50459891960",
+  "platform": "windows",
+  "product": "71a4ba20e7687a0d7ca4f5d06baa4c9232a1531a",
+  "tree": "2d1b46cba94fdd2a33549535f1d49e73fac0828b",
+  "contract": "ab3580df8b6cba1c1cd8a4f21732d1fcd0371e2e67584b4ceded0f6fe8d55c13",
+  "format": "json",
+  "scope": "diagnostic",
+  "version": 3,
+  "binary": "72b581f534d9e79f73e7f40212b503ced920c71857dd061f20b7330a352ae544",
+  "checks": {
+    "control": {
+      "passed": true,
+      "preservedAtFault": false,
+      "savedLabel": false,
+      "ghost": false
+    },
+    "corrupt": {
+      "passed": true,
+      "preservedAtFault": true,
+      "savedLabel": false,
+      "ghost": false
+    },
+    "truncated": {
+      "passed": true,
+      "preservedAtFault": true,
+      "savedLabel": false,
+      "ghost": false
+    },
+    "version": {
+      "passed": true,
+      "preservedAtFault": true,
+      "savedLabel": false,
+      "ghost": false
+    },
+    "unreadable": {
+      "passed": true,
+      "preservedAtFault": true,
+      "savedLabel": false,
+      "ghost": false
+    },
+    "denied": {
+      "passed": true,
+      "preservedAtFault": true,
+      "savedLabel": false,
+      "ghost": false
+    },
+    "interrupted": {
+      "passed": true,
+      "preservedAtFault": false,
+      "savedLabel": false,
+      "ghost": false
+    },
+    "concurrent": {
+      "passed": false,
+      "priorRetained": false,
+      "reportedError": false,
+      "first": "d9f55fe44ef720d4ee1ca702fe1938060b921ce6d3e1b01f9dd90b7c362c1ec4",
+      "final": "cb2b148adba159e3721c63b6b3598ed78db6aa0f1f227b8a6f78062189800dc7"
+    }
+  },
+  "passed": false,
+  "adapter": "5a542538d392691aeff7fb1eac82e1b83ab1dc490d897edb3637642b9bdc2924",
+  "driver": "893c9022f705f2735583ef71800771817e2b57cc347e0c8cfbcd1da488a3b302",
+  "supplement": "aab43dc31fdcd37a9d3ecafefc81b9fc6c625be78af152c5e090b57fe6c36c91"
+}

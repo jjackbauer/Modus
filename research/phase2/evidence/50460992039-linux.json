@@ -1,0 +1,127 @@
+{
+  "run": "50460992039",
+  "evaluation": "fb3902e3325a698ec22378609afca4e77005b7dc",
+  "factory": "f8de4069e4986b7703768e87eb07ef6be1ab89d0",
+  "production": "50459891960",
+  "platform": "linux",
+  "product": "71a4ba20e7687a0d7ca4f5d06baa4c9232a1531a",
+  "tree": "2d1b46cba94fdd2a33549535f1d49e73fac0828b",
+  "contract": "ab3580df8b6cba1c1cd8a4f21732d1fcd0371e2e67584b4ceded0f6fe8d55c13",
+  "format": "json",
+  "scope": "diagnostic",
+  "version": 2,
+  "binary": "67f410602e18d019c85edc5b2db38f9f5a7dc685f9b025a10a409635a2e2c631",
+  "checks": {
+    "control": {
+      "passed": true,
+      "preservedAtFault": false,
+      "reportedError": false,
+      "priorRetained": false,
+      "ghost": false,
+      "final": "cb2b148adba159e3721c63b6b3598ed78db6aa0f1f227b8a6f78062189800dc7"
+    },
+    "corrupt": {
+      "passed": true,
+      "preservedAtFault": true,
+      "reportedError": true,
+      "priorRetained": false,
+      "ghost": false,
+      "final": "748f07759c45a1e91f18f2763de725d8834ab9f37f81d69907fcf6bd9885fdb7"
+    },
+    "truncated": {
+      "passed": true,
+      "preservedAtFault": true,
+      "reportedError": true,
+      "priorRetained": false,
+      "ghost": false,
+      "final": "74cb6d8103d562f9b29b4c261c70959383503388c839e95d4fd3fa1a2a1a1f47"
+    },
+    "version": {
+      "passed": true,
+      "preservedAtFault": true,
+      "reportedError": true,
+      "priorRetained": false,
+      "ghost": false,
+      "final": "96deb4d8f57c030b1454fe2e87c938f8ec9e2ec547fbc9f3df4fcb9652d89486"
+    },
+    "unreadable": {
+      "passed": true,
+      "preservedAtFault": true,
+      "reportedError": true,
+      "priorRetained": false,
+      "ghost": false,
+      "final": "ac33cad5eb3c9799240047c953255b4bb5ddfddac4f5ed6cf95c7e2bc79bd61e"
+    },
+    "denied": {
+      "passed": true,
+      "preservedAtFault": true,
+      "reportedError": true,
+      "priorRetained": false,
+      "ghost": false,
+      "final": "cb2b148adba159e3721c63b6b3598ed78db6aa0f1f227b8a6f78062189800dc7"
+    },
+    "stale": {
+      "passed": true,
+      "preservedAtFault": false,
+      "reportedError": false,
+      "priorRetained": false,
+      "ghost": false,
+      "final": "cb2b148adba159e3721c63b6b3598ed78db6aa0f1f227b8a6f78062189800dc7"
+    },
+    "concurrent": {
+      "passed": false,
+      "preservedAtFault": false,
+      "reportedError": false,
+      "priorRetained": false,
+      "ghost": false,
+      "final": "cb2b148adba159e3721c63b6b3598ed78db6aa0f1f227b8a6f78062189800dc7"
+    },
+    "afterReplace": {
+      "passed": true,
+      "injected": true,
+      "reportedError": null,
+      "preservedAtFault": false,
+      "final": "cb2b148adba159e3721c63b6b3598ed78db6aa0f1f227b8a6f78062189800dc7"
+    },
+    "beforeReplace": {
+      "passed": true,
+      "injected": true,
+      "reportedError": null,
+      "preservedAtFault": true,
+      "final": "ac33cad5eb3c9799240047c953255b4bb5ddfddac4f5ed6cf95c7e2bc79bd61e"
+    },
+    "missingTemporary": {
+      "passed": true,
+      "injected": true,
+      "reportedError": true,
+      "preservedAtFault": true,
+      "final": "ac33cad5eb3c9799240047c953255b4bb5ddfddac4f5ed6cf95c7e2bc79bd61e"
+    },
+    "partialWrite": {
+      "passed": true,
+      "injected": true,
+      "reportedError": true,
+      "preservedAtFault": true,
+      "final": "ac33cad5eb3c9799240047c953255b4bb5ddfddac4f5ed6cf95c7e2bc79bd61e"
+    },
+    "replaceFailure": {
+      "passed": true,
+      "injected": true,
+      "reportedError": true,
+      "preservedAtFault": true,
+      "final": "ac33cad5eb3c9799240047c953255b4bb5ddfddac4f5ed6cf95c7e2bc79bd61e"
+    },
+    "writeDeath": {
+      "passed": true,
+      "injected": true,
+      "reportedError": null,
+      "preservedAtFault": true,
+      "final": "ac33cad5eb3c9799240047c953255b4bb5ddfddac4f5ed6cf95c7e2bc79bd61e"
+    }
+  },
+  "uid": 61123,
+  "adapter": "71666d1d206c573838b300e4aacef15f8b3ad70e21ded5e3f186e9e76591da04",
+  "shim": "c6a2746cb0c536fb151f360a8b722c5b69d1d63395b1a3c08a36d70f8d47958b",
+  "isolation": "0cda99d37800ee853b1babcfd24e984a34046a49b4c5f430504f16c40a495479",
+  "passed": false
+}

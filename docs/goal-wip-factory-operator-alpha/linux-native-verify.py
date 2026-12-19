@@ -138,7 +138,7 @@ def main():
     run(["git", "clone", "--no-local", "--single-branch", "--branch", "main", str(bundle), str(disposable)])
     require(run(["git","rev-parse","HEAD"],disposable).strip()==commit,"mutation tree mismatch")
     mutation_file = out / "rollback-mutations.json"
-    run([sys.executable,"-I",str(evaluation/"rust_mutation.py"),str(disposable),str(mutation_file)],
+    run([sys.executable,"-I",str(evaluation/"rust_mutation.py"),str(disposable),str(mutation_file),*(["--publication"] if os.environ.get("MODUS_PUBLICATION")=="1" else [])],
         log=out/"rollback-mutations.log",timeout=660)
     mutations=json.loads(mutation_file.read_bytes())
     require(mutations.get("outcome") in ("killed","unmapped"), "rollback mutation survived or invalid")

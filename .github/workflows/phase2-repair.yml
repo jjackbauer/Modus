@@ -170,6 +170,7 @@ jobs:
           if-no-files-found: error
   linux-native:
     env:
+      MODUS_PUBLICATION: "1"
       MODUS_STORAGE: ${{ needs.operator-ui.outputs.storage }}
     needs: operator-ui
     runs-on: ubuntu-latest
@@ -212,8 +213,22 @@ jobs:
             artifacts/linux-delivery/rollback-mutations.json
             artifacts/linux-delivery/native-executable/
           if-no-files-found: warn
-  visual-release:
+  correlate:
     needs: [operator-ui, windows-integrity, linux-native, independent]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          path: qualification
+      - env:
+          STORAGE: ${{ needs.operator-ui.outputs.storage }}
+        run: python3 research/phase2/qualify.py
+  visual-release:
+    needs: correlate
     runs-on: ubuntu-latest
     timeout-minutes: 16
     steps:

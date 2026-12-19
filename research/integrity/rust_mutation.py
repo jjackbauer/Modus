@@ -71,6 +71,35 @@ def rollback_sites(raw):
                 yield stmt.start_byte,stmt.end_byte,stmt.start_point.row+1
 
 
+def publication_sites(raw):
+    """Force a failed Result<(), E> publication to report success, retaining the actual write attempt."""
+    for node in nodes(parse(raw)):
+        if node.type!='call_expression':
+            continue
+        fn=node.child_by_field_name('function')
+        if fn.type!='field_expression' or fn.child_by_field_name('field').text not in (b'save',b'persist',b'commit'):
+            continue
+        current=node.parent
+        while current and current.type not in ('if_expression','match_expression','function_item','block'):
+            current=current.parent
+        if not current or current.type not in ('if_expression','match_expression'):
+            continue
+        owner=node
+        excluded=False
+        while owner:
+            if owner.type in ('function_item','mod_item','impl_item'):
+                prev=owner.prev_named_sibling
+                while prev and prev.type=='attribute_item':
+                    if re.search(rb'\btest\b',prev.text):
+                        excluded=True
+                    prev=prev.prev_named_sibling
+            owner=owner.parent
+        if excluded or fn.text.endswith(b'.commit') and node.parent.type!='match_expression':
+            continue
+        replacement=b'{ let mut observed_publication = '+node.text+b'; if observed_publication.is_err() { observed_publication = Ok(()); } observed_publication }'
+        yield node.start_byte,node.end_byte,node.start_point.row+1,replacement
+
+
 def tests(root):
     result=subprocess.run(['cargo','test','--offline','--locked','--release','--bins','--jobs','1'],
                           cwd=root,capture_output=True,timeout=420)
@@ -89,15 +118,18 @@ def evaluate(root):
             raise ValueError('unsupported source')
         raw=path.read_bytes()
         unsafe.extend(dict(file=str(path.relative_to(root)),line=n) for n in destructive_replacements(raw))
-        for start,end,line in rollback_sites(raw):
+        edits=[(a,b,n,b'{}') for a,b,n in rollback_sites(raw)]
+        if '--publication' in sys.argv:
+            edits.extend(publication_sites(raw))
+        for start,end,line,substitute in edits:
             if len(results)>=4:
                 raise ValueError('rollback mutation budget exceeded')
             try:
-                path.write_bytes(raw[:start]+b'{}'+raw[end:])
+                path.write_bytes(raw[:start]+substitute+raw[end:])
                 code,passed,failed=tests(root)
                 verdict=('killed' if code and failed & green else
                          'survived' if not code and green<=passed else 'invalid')
-                results.append(dict(file=str(path.relative_to(root)),line=line,result=verdict,
+                results.append(dict(file=str(path.relative_to(root)),line=line,result=verdict,mutation='ignore-publication-error' if substitute!=b'{}' else 'remove-restore',
                                     witnesses=sorted(x.decode() for x in failed & green)))
             finally:
                 path.write_bytes(raw)

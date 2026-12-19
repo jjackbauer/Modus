@@ -119,4 +119,6 @@ if __name__=='__main__':
     spec=recover(key,*map(Path,sys.argv[2:5]))
     spec.update(findings=rows,brief=directive(spec,rows),diagnosisSeconds=delay,
                 source='independent feedback' if 'evaluation' in spec else 'historical adjudication',assets=repair_assets())
+    if 'evaluation' in spec and any(r['code']=='concurrent' for r in rows):
+        spec['brief']+='\nPrioritize the unresolved conflict. Test two independent readers across an external commit and a stale save. Assert a visible conflict or successful merge and verify durable records after restart. Address races between validation and publication.'
     Path(sys.argv[5]).write_text(json.dumps(spec,indent=2),encoding='utf8')
