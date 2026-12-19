@@ -13,7 +13,7 @@ def run(*cmd,timeout=180,quiet=False):
     result=subprocess.run(cmd,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,timeout=timeout)
     if not quiet: print(cmd[0],cmd[1],round(time.monotonic()-started,2),result.returncode,flush=True)
     if result.returncode:
-        raise RuntimeError(result.stdout[-3500:])
+        raise RuntimeError(result.stdout[-24000:])
     return result.stdout.strip()
 
 def edit(root,name,old,new):

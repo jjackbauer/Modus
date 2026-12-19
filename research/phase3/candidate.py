@@ -35,12 +35,13 @@ def check(root,out):
         return run('docker','run','--rm','--network='+network,'--cap-drop=ALL','--security-opt=no-new-privileges',
                  '--user=15001:15001','--pids-limit=512','--memory=4g','--cpus=2','--read-only',
                  '--tmpfs=/tmp:rw,exec,size=500m','-v',str(root)+':/input:ro','-v',name+':/work',
-                 '-e','HOME=/work','-e','CARGO_HOME=/work/.cargo','-e','RUSTUP_HOME=/work/.rustup',
+                 '-e','CARGO_RESOLVER_INCOMPATIBLE_RUST_VERSIONS=fallback','-e','HOME=/work','-e','CARGO_HOME=/work/.cargo','-e','RUSTUP_HOME=/work/.rustup',
                  '-e','RUSTUP_TOOLCHAIN='+toolchain+'-x86_64-unknown-linux-gnu','-w','/work',image,
                  'sh','-euc',script,timeout=700)
     try:
-        run('docker','run','--rm','--network=none','-v',name+':/work',image,'chown','15001:15001','/work')
-        print(stage('bridge','''cp -r /usr/local/rustup /work/.rustup
+        run('docker','run','--rm','--network=none','-v',name+':/work',image,'sh','-ec','touch /work/.initialized && chown 15001:15001 /work && stat -c %u /work')
+        print(stage('bridge','''id; ls -ld /work; test -w /work
+cp -r /usr/local/rustup /work/.rustup
 rustup target add wasm32-unknown-unknown
 cp -r /input /work/src
 cd /work/src
