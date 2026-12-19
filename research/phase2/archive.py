@@ -1,0 +1,53 @@
+"""Repackage approved disclosure fields and unmodified experimental inputs. Excludes executables and model traces."""
+from pathlib import Path
+import hashlib,json,sys,zipfile
+from recover import check, digest, HERE
+from report import build
+
+def export(base,old,target):
+    known={}
+    def put(file,key):
+        check(file.is_file() and not file.is_symlink() and '..' not in key and not key.startswith('/'),'unsafe member')
+        check(key not in known,'duplicate')
+        data=file.read_bytes()
+        known[key]=hashlib.sha256(data).hexdigest()
+        z.writestr(key,data)
+    with zipfile.ZipFile(target,'w',zipfile.ZIP_DEFLATED) as z:
+        z.writestr('README.txt','Research evidence only. No release is implied. Never run untrusted Cargo builds on a personal machine.\n'
+            'Use offline git clone --branch main PATH/delivered.bundle DEST in an isolated workspace. For 1785762 use the original Git archive with its PAX revision.\n'
+            'See the enclosed assessment and fixtures.json for exact bindings. SHA256SUMS covers research records and source objects.\n')
+        for f in HERE.iterdir():
+            if f.suffix in ('.md','.jsonl','.json','.txt') and f.name not in ('goal.md','dispatch.json','sealed.json'):
+                put(f,'study/'+f.name)
+        for f in sorted((HERE/'evidence').iterdir()):put(f,'study/evidence/'+f.name)
+        for key,spec in json.loads((HERE/'fixtures.json').read_bytes()).items():
+            if key not in ('1785762','e8f432b','ac3da4f','f3b9546'):continue
+            path=old/key[:2]
+            for name,pin in [('contract.json','contract'),(spec['design'],'approval'),(spec['input'],'hash')]:
+                check(digest(path/name)==spec[pin],'historic identity')
+                put(path/name,'inputs/'+key+'/'+name)
+        for row in build()['current']:
+            if not row['sessions']:continue
+            run=row['run']
+            op=base/run/'operator'
+            check(digest(op/'trial.json')==row['trialHash'],'wrong trial')
+            if row['product']:
+                check(digest(op/'delivered.bundle')==row['bundle'],'source mismatch')
+            for name in ('delivered.bundle','delivery.json','contract.json','design-*-1.json','remediation.json','remediation.jsonl','states.jsonl'):
+                for f in op.glob(name):put(f,'production/'+run+'/'+f.name)
+            trial=json.loads((op/'trial.json').read_bytes())
+            for i,t in enumerate(trial['trees']):
+                for key,ending in [('sourceHash','-'+t['head']+'.tar'),('pendingHash','-uncommitted.patch'),('stagedHash','-staged.patch')]:
+                    f=op/('tree-'+str(i)+ending)
+                    if not t.get(key) or not f.exists() or not f.stat().st_size:continue
+                    check(digest(f)==t[key].removeprefix('sha256:'),'source receipt mismatch')
+                    put(f,'production/'+run+'/'+f.name)
+            for name in ('native/linux-proof.json','native/rollback-mutations.json','native/faults.json','windows/windows-faults.json'):
+                f=op.parent/name
+                if f.exists():put(f,'production/'+run+'/'+name)
+        z.writestr('SHA256SUMS',''.join(v+'  '+k+'\n' for k,v in sorted(known.items())))
+    with zipfile.ZipFile(target) as reader:
+        check(reader.testzip()==None and all(hashlib.sha256(reader.read(k)).hexdigest()==v for k,v in known.items()),'archive error')
+    print(len(known),digest(target))
+
+if __name__=='__main__':export(*map(Path,sys.argv[1:]))

@@ -1,0 +1,171 @@
+{
+  "run": 50462334358,
+  "revision": "e649ccebc1f4b2b3262be5ed8769f671be85b9a8",
+  "evidence": {
+    "id": 17299173297,
+    "name": "visual-calibration",
+    "digest": "sha256:ce8147a3938ad8f9effefa4ce765c64854334612f2da642f56584dcccb590af3"
+  },
+  "source": "50459884022",
+  "original": "25f5bfaf321f57bfaaa0dd9ad668c2e8c596a22b43333903b6224266edf261e1",
+  "images": {
+    "empty": "sha256:fd055a378da695665313faf12924c24b01b6628edcf9c2b8300550882a7c50ae",
+    "editor": "sha256:02122586b38a3b526b35d1d87770c8b725fb21bfc87b756fdeaa623beea24f38",
+    "required": "sha256:0bc29ccb842b070a1994d477e509e4e794eb01e261841ac5d80a48e9926bc1f3",
+    "created": "sha256:0ab236011fcd02ac305c6051d15ec6a91a490035058c8bff8f6148862e9d5f68",
+    "completed": "sha256:38a58d831a62b7a50107bb72e10622830365ada34e54bd535cc74e135667779d",
+    "active-empty": "sha256:b096f02a33cb4fa41a09b8a50fc3432d23ed1b000b4096c9b82a007a50995fc8",
+    "completed-view": "sha256:ea7712817ca56a9ba7995ee23aedfc55cad0d0ea686b3cdb6c986a7d27a27f33",
+    "reopened-empty": "sha256:79dfa150136f9d4d0a4a358fba98cc0dba9a9c9434fe59360ff268266f13756f",
+    "reopened": "sha256:d4a69284f77d04567cb5d0d0c9fb985bec7f5ba194d4a6f5142edce86632f9f1"
+  },
+  "outcomes": [
+    {
+      "ordinal": 1,
+      "clarified": false,
+      "reason": "verified",
+      "passed": true,
+      "findings": []
+    },
+    {
+      "ordinal": 2,
+      "clarified": true,
+      "reason": "verified",
+      "passed": true,
+      "findings": []
+    },
+    {
+      "ordinal": 3,
+      "clarified": true,
+      "reason": "verified",
+      "passed": true,
+      "findings": []
+    },
+    {
+      "ordinal": 4,
+      "clarified": false,
+      "reason": "visual-rework",
+      "passed": false,
+      "findings": [
+        {
+          "state": "required",
+          "choice": "rework",
+          "finding": "The Required badge sits beside the Title label without preserving its horizontal position from the prior screen, shifting the label and badge while the input remains in place."
+        }
+      ]
+    }
+  ],
+  "account": {
+    "sessions": [
+      {
+        "id": "session-delivery-qa-ba4fd30c2207459c893a6cf1a4f682ac",
+        "role": "factory.delivery-qa",
+        "model": "deepseek-flash",
+        "input": 5100,
+        "hit": 128,
+        "miss": 4972,
+        "output": 310,
+        "estimate": 0.000932184,
+        "outcome": "Completed",
+        "steps": 1,
+        "tools": 0,
+        "checks": [],
+        "errors": [],
+        "recorded": "2026-12-19T07:56:17.6398539+00:00",
+        "requests": 1,
+        "invocations": 0,
+        "toolMs": 0,
+        "loopMs": 2533.1196,
+        "dispatchOrdinal": 1,
+        "kind": "session"
+      },
+      {
+        "id": "session-delivery-qa-3582afd5034e4a24a1b0ebd06c3bacb1",
+        "role": "factory.delivery-qa",
+        "model": "deepseek-flash",
+        "input": 5160,
+        "hit": 128,
+        "miss": 5032,
+        "output": 365,
+        "estimate": 0.000974184,
+        "outcome": "Completed",
+        "steps": 1,
+        "tools": 0,
+        "checks": [],
+        "errors": [],
+        "recorded": "2026-12-19T07:56:20.2681922+00:00",
+        "requests": 1,
+        "invocations": 0,
+        "toolMs": 0,
+        "loopMs": 2555.5508,
+        "dispatchOrdinal": 2,
+        "kind": "session"
+      },
+      {
+        "id": "session-delivery-qa-9efe59af39ac42b1a1a60c250ec3f4e4",
+        "role": "factory.delivery-qa",
+        "model": "deepseek-flash",
+        "input": 5160,
+        "hit": 4992,
+        "miss": 168,
+        "output": 343,
+        "estimate": 0.000245976,
+        "outcome": "Completed",
+        "steps": 1,
+        "tools": 0,
+        "checks": [],
+        "errors": [],
+        "recorded": "2026-12-19T07:56:22.6591481+00:00",
+        "requests": 1,
+        "invocations": 0,
+        "toolMs": 0,
+        "loopMs": 2380.8907,
+        "dispatchOrdinal": 3,
+        "kind": "session"
+      },
+      {
+        "id": "session-delivery-qa-c909fea0d5134049b530c2de8764c263",
+        "role": "factory.delivery-qa",
+        "model": "deepseek-flash",
+        "input": 5100,
+        "hit": 4864,
+        "miss": 236,
+        "output": 359,
+        "estimate": 0.000265392,
+        "outcome": "Completed",
+        "steps": 1,
+        "tools": 0,
+        "checks": [],
+        "errors": [],
+        "recorded": "2026-12-19T07:56:25.6230695+00:00",
+        "requests": 1,
+        "invocations": 0,
+        "toolMs": 0,
+        "loopMs": 2955.3113,
+        "dispatchOrdinal": 4,
+        "kind": "session"
+      }
+    ],
+    "uniqueSessionIds": 4,
+    "repeatedIds": 0,
+    "implementationDispatches": 0,
+    "implementationAttempts": 0,
+    "failedImplementations": 0,
+    "designRejections": 0,
+    "designRounds": 0,
+    "unpriced": 0,
+    "measuredEstimate": 0.002417736,
+    "estimateBasis": {
+      "hit": 0.003,
+      "miss": 0.15,
+      "output": 0.6
+    },
+    "providerUSD": null,
+    "humanInterventions": null,
+    "independent": null,
+    "ciSeconds": null,
+    "waitingSeconds": null,
+    "activeSeconds": null
+  },
+  "diagnosticOnly": true
+}

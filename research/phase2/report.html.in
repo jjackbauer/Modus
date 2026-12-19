@@ -14,6 +14,7 @@
 <h2>Cost by role</h2><section id=roles></section>
 <h2>Independent decisions</h2><p>Each row is one evaluation. A failed positive control invalidates that platform. The remaining measurements still stand. A native pass leaves the other release criteria open.</p>
 <section id=decisions></section>
+<h2>Review consistency</h2><p id=replay></p><section id=panel></section>
 <h2>Context and latency</h2><p>Instrumented sessions only. Cache reuse includes repeated input. Request time includes generation, transport and provider queues.</p>
 <section id=context></section>
 <h2>Independent native checks</h2><p>These observations span cohorts. Each column identifies the source revision and platform. A dash means no comparable observation. The Linux rebuild uses the archived source. Controlled termination does not simulate physical power loss.</p>
@@ -41,6 +42,8 @@ table('decisions',['Product','Evaluation','Verified','Failed','Unknown','Route',
  let s=d.state;return [s.product.slice(0,7),Object.values(s.evidence)[0]?.evaluation.slice(0,7),s.V.length,s.D.length,s.U.length,d.route,s.D.join(', ')]}));
 table('context',['Run','Role','Treatment','Responses','First input','Last input','Cache hits','Request seconds'],raw.current.flatMap(r=>(r.context||[]).map(c=>{
  let a=c.observations;return [r.run,r.sessions.find(s=>s.id===c.session)?.role?.replace('factory.',''),c.treatment,a.length,num(a[0].Input),num(a.at(-1).Input),num(sum(a,'CacheHit')),(sum(a,'Milliseconds')/1000).toFixed(1)]})));
+el('replay').textContent='Four blinded calls on the same nine screenshots. This diagnostic adds '+usd(raw.calibration.account.measuredEstimate)+' outside the production total. It cannot change the original verdict.';
+table('panel',['Order','Review instructions','Decision','Disputed states'],raw.calibration.outcomes.map(r=>[r.ordinal,r.clarified?'Clarified':'Original',r.reason,r.findings.map(x=>x.state).join(', ')]));
 let probes=raw.native;
 table('checks',['Probe',...probes.map(p=>p.product.slice(0,7)+' · '+p.platform+' · '+p.run.slice(-5))],[...new Set(probes.flatMap(p=>Object.keys(p.checks)))].map(k=>[k,...probes.map(p=>{let v=p.checks.control?.passed===true?p.checks[k]?.passed:null,c=element('span',v==null?'—':v?'Pass':'Fail');c.className=v==null?'':v?'good':'bad';return c})]));
 el('save').onclick=()=>{let a=element('a','');a.download='Modus-Phase-II.json';a.href=URL.createObjectURL(new Blob([JSON.stringify(raw)],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)};

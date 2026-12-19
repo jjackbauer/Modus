@@ -83,7 +83,7 @@ internal static class VisionReview
     }
 
     internal static async Task<VisionVerdict> JudgeAsync(string root, Uri url, string key, WorkItemId item,
-        string design, string path, JsonElement visual, string[] scenarios, CancellationToken ct, bool clarify = false)
+        string design, string path, JsonElement visual, string[] scenarios, CancellationToken ct, bool clarify = true)
     {
         var digest = TextDigest(design);
         var phase = S(visual,"phase");
