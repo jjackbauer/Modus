@@ -17,5 +17,6 @@
   "windowsBinarySha256": "72b581f534d9e79f73e7f40212b503ced920c71857dd061f20b7330a352ae544",
   "releaseRecordDigest": "sha256:ca1f1534f6b4e2c7d4ab2980df52f5a748fe3b75bb84b9b28609e1a7cfdbfb41",
   "windowsEvidence": "factory-gui-2itplrwy.u1k",
-  "format": "json"
+  "format": "json",
+  "calibrationReplay": "50460992039"
 }

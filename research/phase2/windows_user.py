@@ -1,7 +1,7 @@
 """Use a temporary, non-administrator local account only on disposable hosted VMs."""
 import ctypes as c
 from ctypes import wintypes as w
-import json, os, runpy, secrets, shutil, subprocess, sys, tempfile
+import time, json, os, runpy, secrets, shutil, subprocess, sys, tempfile
 from pathlib import Path
 from recover import HERE, digest, check, load
 
@@ -64,7 +64,20 @@ def replay(binary,expected,fmt):
             acl(tmp,'/inheritance:r','/grant:r','*S-1-5-32-544:(OI)(CI)F','*S-1-5-18:(OI)(CI)F',user+':(OI)(CI)RX')
             def launch(home):
                 acl(home,'/grant:r',user+':(OI)(CI)M')
-                return Child(exe,home,user,password)
+                app=Child(exe,home,user,password)
+                # New account and the first desktop activation need an interactive message loop.
+                wait=c.WinDLL('user32',use_last_error=True).WaitForInputIdle
+                wait.argtypes=[w.HANDLE,w.DWORD]
+                wait.restype=w.DWORD
+                try:
+                    check(wait(app.handle,10000)==0,'desktop input queue unavailable')
+                    time.sleep(.65)
+                    check(app.poll() is None,'early exit')
+                    return app
+                except BaseException:
+                    app.kill()
+                    app.wait()
+                    raise
             probe=runpy.run_path(str(HERE.parent/'integrity/daymark.py'))['probe']
             result=probe(exe,legacy_tsv=fmt=='tsv',launcher=launch,profiles=folder)
             check(digest(exe)==expected==result['binary'],'drift')
