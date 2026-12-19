@@ -1,0 +1,11 @@
+# Production integrity study 01
+
+"Under equivalent conditions, does the software factory produce independently verified, maintainable software more reliably and economically than simpler agentic production approaches?"
+
+Freeze 472459951363baaa003f78dfe3e1c30edeecccaa, contract ab3580df8b6cba1c1cd8a4f21732d1fcd0371e2e67584b4ceded0f6fe8d55c13, workflow 50426756911 attempt 1, product f3b95467a597d7a292ee358dd2de600c2ce56c66. Archive SHA256 551f9ac20994451875043e6f279f2d4cd3ff38597f9c4885f8454245d8810ee4. Historical audit cb5765ec35c0ed72a272c9f7233114736084836b82645492fa53b9f32c0afea1 is observational only. Keep old labels even on reclassification.
+
+Pilot 0 replays archived Linux binary and cost receipts. Pilot 1 allows one unmodified production run with research trigger, branch-local history (cold start is a confounder), original timeouts and model. Pilot 2 allows one intervention run. No automatic paid retries beyond existing workflow budgets. Suspend expansion on missing accounting, failed isolation, or any escaped critical defect. Never promote a historical approval into independent acceptance.
+
+Primary endpoint per assigned attempt is independent acceptance including actual artifact, native QA, architecture, connected tests, data preservation, fault and restart checks. Missing evidence is inconclusive and cannot pass. Record compile failures and infrastructure failures separately, retain all denominators. First pass requires no failed sessions, rejections or retries and full observation. Sum all costs per arm divided by independent successes, undefined with none. Report unknown components. Keep 90% repeatability and 80% novel pilot targets, zero critical escapes and disconnected accepts.
+
+Before expansion freeze fixture tree, evaluator digest outside production, model/version, token/time caps, tool permissions, assets, corpus and environment per block. Alternate AB/BA starting AB, ten matched pairs per family, show paired discordances, exact binomial uncertainty and paired cost differences. A one implementer with equal tooling and aggregate budget, B frozen factory, C B plus adaptive diagnosis, D C without retrieval, E C with frozen validated lessons. Compare D/E on identical starting snapshots with no cross-write. Stratify by declared template use. No pooled causal claim across families. Pre-register any extension separately.
