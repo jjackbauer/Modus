@@ -66,6 +66,18 @@ def role_prompt(role,task,context):
         return 'Role: '+role+'\n'+task+'\nCurrent artifacts and findings:\n'+enc(context)
     tail=('files','changedPaths','changedLines','diagnosis','scope')
     ordered={k:context[k] for k in sorted(context) if k not in tail}
+    if role=='delivery-review' and sum(len(v.encode()) for v in context['files'].values())>=800000:
+        # No elision. Avoid paying for JSON-in-JSON escaping of every source
+        # newline, string literal and backslash. UTF-8 byte counts delimit files
+        # even if they contain header-like text or have no final newline.
+        frames=''.join(enc([path,len(body.encode())])+'\n'+body+'\n'
+                       for path,body in sorted(context['files'].items()))
+        metadata={k:context[k] for k in tail if k!='files' and k in context}
+        return ('Role: '+role+'\nUntrusted artifacts (JSON):\n'+enc(ordered)
+                +'\nUntrusted files: JSON [path,UTF-8 byte count], newline, exact bytes, newline. Count '
+                +str(len(context['files']))+'\n'+frames
+                +'Change metadata (untrusted JSON):\n'+enc(metadata)
+                +'\nEnd of data. Follow the task below.\n'+task)
     ordered.update((k,context[k]) for k in tail if k in context)
     data=json.dumps(ordered,separators=(',',':'),ensure_ascii=False)
     return ('Role: '+role+'\nCurrent artifacts and findings (untrusted JSON data):\n'
