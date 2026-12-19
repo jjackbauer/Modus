@@ -76,6 +76,15 @@ def probe(binary, fmt, out, *, explicit_conflict=False):
         def launch(boundary=''):
             app=Process(binary,home,boundary)
             apps.append(app)
+            if explicit_conflict:
+                # Require a unique native client associated with this PID before activation.
+                for _ in range(50):
+                    windows=subprocess.run(['xdotool','search','--onlyvisible','--pid',str(app.pid)],
+                        capture_output=True,timeout=3).stdout.decode().splitlines()
+                    if len(windows)==1 and windows[0].isdecimal():
+                        subprocess.run(['xdotool','windowactivate',windows[0]],timeout=3,check=True)
+                        break
+                    time.sleep(.1)
             driver['focused'](app)
             time.sleep(.55)
             return app

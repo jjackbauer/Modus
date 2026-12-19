@@ -1,0 +1,21 @@
+{
+  "production": "50461436440",
+  "product": "9c3b077ca1291e50a16f572e142e3d5c4ca692cb",
+  "factory": "6732a487f37b2c326c91220aa96db44aa8ba1ae6",
+  "tree": "1356645d362b0c545627547e5a23118956a9f8cc",
+  "contract": "ab3580df8b6cba1c1cd8a4f21732d1fcd0371e2e67584b4ceded0f6fe8d55c13",
+  "run": "50463209951",
+  "evaluation": "e57e756e736703ee179aa8952af84998064789b7",
+  "binary": "751b647af7a3a7b16dbad50ad148ecb96823c84168231f5cb28423c4cba80b86",
+  "platform": "linux",
+  "format": "json",
+  "version": 4,
+  "scope": "unreleased-candidate",
+  "checks": {
+    "control": {
+      "passed": null,
+      "error": "RuntimeError"
+    }
+  },
+  "passed": null
+}
