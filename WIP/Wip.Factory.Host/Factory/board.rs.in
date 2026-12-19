@@ -21,6 +21,7 @@ const GAP: i32 = __small__;
 const PAD: i32 = __medium__;
 const EDGE: i32 = __large__;
 const PAGE: usize = 5;
+const TITLE_REQUIRED: &str = "Enter a title to save this task.";
 const TOP: i32 = 218;
 const ROW: i32 = 66;
 
@@ -100,7 +101,12 @@ fn draw_screen(s:&Screen,focus:i32){
         card(228,126,660,462);
         for (i,(name,x,y,w)) in [("Title",260,176,596),("Project",260,270,596),
              ("Due date",260,364,286),("Priority",570,364,286)].iter().enumerate(){
-            label(name,*x,*y-30,*w,BODY,INK,true);
+            let required=i==0 && s.message==TITLE_REQUIRED;
+            label(name,*x,*y-30,*w,BODY,if required {ERROR}else{INK},true);
+            if required {
+                round(*x+60,*y-29,92,22,7,0xFFF1F2);
+                text("Required",*x+60,*y-29,92,22,15,ERROR,true,true);
+            }
             field(*x,*y,*w,focus==i as i32);
         }
         label("YYYY-MM-DD",260,411,268,META,MUTED,false);
@@ -310,7 +316,14 @@ impl Board {
             c.set_callback(move |_|{let _=send.send(Action::Toggle(s.borrow().offset()+i));});
             checks.push(c);
         }
-        let fields=[input(260,176,596,0,&focus),input(260,270,596,1,&focus),input(260,364,286,2,&focus),input(570,364,286,3,&focus)];
+        let mut fields=[input(260,176,596,0,&focus),input(260,270,596,1,&focus),input(260,364,286,2,&focus),input(570,364,286,3,&focus)];
+        let draft=state.clone();
+        fields[0].set_trigger(fltk::enums::CallbackTrigger::Changed);
+        fields[0].set_callback(move |field|{
+            if field.value().trim().is_empty() {return;}
+            let mut s=draft.borrow_mut();
+            if s.message==TITLE_REQUIRED {s.message.clear();drop(s);app::redraw();}
+        });
         let mut edit=vec![button(594,528,112,42,"Cancel",0,&tx,Action::Cancel,&state),
             button(718,528,138,42,"Save task",1,&tx,Action::Cancel,&state)];
         let form=fields.clone();let send=tx.clone();
@@ -364,7 +377,11 @@ impl Board {
         self.win.redraw();
     }
     pub fn show_editor(&mut self,existing:bool,fields:[String;4],message:&str){
-        {let mut s=self.state.borrow_mut();s.editing=true;s.existing=existing;s.message=message.into();}
+        {
+            let mut s=self.state.borrow_mut();
+            s.editing=true;s.existing=existing;
+            s.message=if !message.is_empty() && fields[0].trim().is_empty() {TITLE_REQUIRED.into()} else {message.into()};
+        }
         for (w,text) in self.fields.iter_mut().zip(fields.iter()){w.set_value(text);}
         self.render();
         let _=self.fields[0].take_focus();

@@ -39,7 +39,7 @@ internal sealed record DesktopDesign(string Item, string Contract, string Head, 
         with muted #53637C and skip focus. Focus is always visible. Use exactly this focus matrix without extras:
         white inset outline for primary buttons and every nav tab, accent inset outline for secondary buttons,
         rows and checkboxes, accent border for inputs. No opacity, timers, hover selection or additional keys.
-        Invalid field feedback is the inline strip. Input outline remains focus color. No hidden controls in tab order.
+        Invalid field feedback is the inline strip plus a Required cue beside an invalid Title label. Input outline remains focus color. No hidden controls in tab order.
         All list shortcuts operate on the selected visible row. Arrows and PgUp/PgDn change selection.
         Click a row to select. Click checkbox or use Space in list mode to toggle exactly once; Delete removes in one press.
         Ctrl+F or filter click enters text mode; Space/Delete edit the field only, Enter applies or resets and returns to list.
@@ -110,7 +110,7 @@ internal sealed record DesktopDesign(string Item, string Contract, string Head, 
                         focus="Only the focused control has an outline. White outline inset 4px from primary and navigation edges, separated from label by padding, accent inset on white secondary buttons, rows and checkboxes, accent border on inputs. Visible on every focusable control.",
                         selected=$"Selection and illustration tint {tint}. Selected tab accent with white label. Selection alone never shows a focus ring.",
                         disabled="Without selection Edit and Delete stay white with muted #53637C labels. No hover, activation or focus.",
-                        invalid="Empty title shows Required. Bad date or priority shows inline error text. Keep all fields, focus indication, store and selection. Do not write invalid data. Esc still cancels."
+                        invalid="Rejected empty title shows Required beside Title in error color and a corrective sentence in the inline strip. Both clear as soon as a nonblank title is entered. Bad date or priority shows inline error text. Keep all fields, focus indication, store and selection. Do not write invalid data. Esc still cancels."
                     }
                 },
                 row="Five 66px rows per page. Native 28x28 checkbox x248 then 10px gap, title x286 w166, project x464 w126, ISO date x604 w136, normalized lowercase high/low chip x760 w96. Center vertically. Title and project ellipsize independently inside their fixed columns. ISO date and chip fit in full. Body click only selects. Checkbox click and Space toggle completion exactly once. Retain selection if still visible, otherwise select first visible or none.",

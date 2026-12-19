@@ -78,6 +78,7 @@ def check(im, colors, state, priority="high"):
             assess(name+"-field",(x+10,y+5,x+w-10,y+37),surface,(w-20)*25)
         if state == "invalid":
             assess("inline-error", (260,450,856,492),error,100)
+            assess("required-by-title",(320,147,412,169),error,35)
         return offset
     assess("active-navigation", (12,152,184,300), accent, 5200)
     assess("primary-action", (748,32,888,74),accent,4000)
@@ -160,6 +161,13 @@ def review(approved, binary, evidence, scenarios, app, focused, keys):
         click(x,y)
         keys.hotkey("ctrl","a")
         keys.write(value,interval=.04)
+        if y==196:
+            time.sleep(.2)
+            bounds=focused(app)
+            panel,_=client(ImageGrab.grab(bbox=bounds))
+            require(focused(app)==bounds,"unstable-window")
+            for box in ((320,147,412,169),(260,450,856,492)):
+                require(count(panel,box,rgb(colors["error"]))==0,"stale-title-feedback")
     click(786,546)
     shot("created","unchecked")
     click(260,252)
@@ -176,4 +184,4 @@ def review(approved, binary, evidence, scenarios, app, focused, keys):
                 phase=approved["phase"],binary=binary,priority=priority,pointer=True,
                 witness=digest(title.casefold().encode()),
                 checks=["palette","geometry","empty","labels","validation","row-columns","priority-chip",
-                        "checkbox-create-complete-reopen","filtered-visibility","full-selected-label"],captures=captures)
+                        "checkbox-create-complete-reopen","filtered-visibility","full-selected-label","title-validation-recovery"],captures=captures)
