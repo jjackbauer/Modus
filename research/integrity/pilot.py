@@ -35,6 +35,20 @@ def project(directory, times):
     data.update(stage=trial['stage'],product=delivery.get('mergedSha'),seconds=round(elapsed,2),
                 ciSeconds=round(active,2),interJobGapSeconds=round(elapsed-active,2),
                 durationSource='sequential job log spans',spans=times)
+    if (directory/'native.zip').exists():
+        with zipfile.ZipFile(directory/'native.zip') as z:
+            if 'faults.json' in z.namelist():
+                result=json.loads(z.read('faults.json'))
+                data['nativeFaults']=result
+                if 'linux-proof.json' in z.namelist():
+                    proof=json.loads(z.read('linux-proof.json'))
+                    if proof['binarySha256']!=result['binary'] or proof['mergedSha']!=data['product']:
+                        raise ValueError('different build')
+                    data['proofBound']=True
+                else:
+                    data['proofBound']=False
+                if result['passed'] is False:
+                    data['independent']=False
     if (directory/'faults.json').exists():
         result=json.loads((directory/'faults.json').read_bytes())
         with zipfile.ZipFile(directory/'native.zip') as z:

@@ -1,0 +1,52 @@
+name: Rollback mutation calibration
+on:
+  push:
+    branches: [research/production-integrity-4724599]
+    paths: ['research/integrity/rust_mutation.py','.github/workflows/rollback-mutation.yml','research/integrity/rollback.patch']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  mutation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: operator-ui-probe-evidence
+          github-token: ${{ github.token }}
+          run-id: 50433461327
+          path: base
+      - name: Install Linux drivers
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth openbox xdotool x11-utils tesseract-ocr python3-tk scrot libx11-dev libxrandr-dev libxi-dev libxcursor-dev libxinerama-dev libudev-dev libgtk-3-dev libwayland-dev libxkbcommon-dev libgl1-mesa-dri
+          python -I -m pip install PyAutoGUI==0.9.54 Pillow==11.3.0
+      - name: Compare identical mutation policy on both trees
+        run: |
+          python -I -m pip install tree-sitter==0.25.2 tree-sitter-rust==0.24.0
+          echo 'db62d0ee622a34239d79fcd1b75f94fbd1267f5db2d9f83f407435ec2b2399ac  base/delivered.bundle' | sha256sum -c
+          git clone -b main base/delivered.bundle candidate
+          cargo fetch --locked --manifest-path candidate/Cargo.toml
+          python -I research/integrity/rust_mutation.py candidate generated.json || test -f generated.json
+          jq -e '.outcome=="blocked" and any(.sites[];.result=="survived")' generated.json
+          git -C candidate diff --exit-code
+          git -C candidate apply --index ../research/integrity/rollback.patch
+          test "$(git -C candidate write-tree)" = "$(cat research/integrity/control-tree.txt)"
+          python -I research/integrity/rust_mutation.py candidate repaired.json
+          jq -e '.outcome=="killed"' repaired.json
+          git -C candidate diff --exit-code
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rollback-mutations
+          path: |
+            generated.json
+            repaired.json
