@@ -76,6 +76,7 @@ def probe(binary, fmt, out):
             app=Process(binary,home,boundary)
             apps.append(app)
             driver['focused'](app)
+            time.sleep(.55)
             return app
         def read():
             with open(path,'rb',opener=lambda p,f:os.open(p,f|os.O_NOFOLLOW|os.O_NONBLOCK)) as fp:
@@ -91,8 +92,8 @@ def probe(binary, fmt, out):
                     os.fchmod(fp.fileno(),0o644)
             if case=='concurrent':
                 other=launch()
-                create(other,'prior')
-                check(b'prior' in read(),'first writer failed')
+                create(other,'orchard')
+                check(b'orchard' in read() and b'original' in read(),'first writer failed')
                 other.kill()  # leave the original instance open with its earlier snapshot
             create(app,'ghost' if case=='denied' else 'fresh')
             if case in INJECT:
@@ -131,15 +132,18 @@ def probe(binary, fmt, out):
                     records=json.loads(data)
                     ok=original in records and len({r['id'] for r in records})==len(records)
                 after=screen(launch())
+                if case=='control':
+                    print('calibration',dict(valid=ok,count=len(records),initial='original' in after,
+                        saved='fresh' in after,bytesWritten=b'fresh' in data),flush=True)
                 passed=ok and 'original' in after and 'ghost' not in after and b'ghost' not in data
                 if case=='concurrent':
-                    passed &= b'prior' in data and 'prior' in after and (error or b'fresh' in data)
+                    passed &= b'orchard' in data and 'orchard' in after and (error or b'fresh' in data)
                 else:
                     passed &= len(records)==2 and b'fresh' in data and 'fresh' in after
                 if case=='denied':
                     passed &= unchanged and error and 'ghost' not in visible and 'saved locally' not in visible
             return dict(passed=passed,preservedAtFault=unchanged,reportedError=error,
-                        priorRetained=b'prior' in data,ghost=b'ghost' in data,final=hashlib.sha256(data).hexdigest())
+                        priorRetained=b'orchard' in data,ghost=b'ghost' in data,final=hashlib.sha256(data).hexdigest())
         finally:
             for child in apps: child.kill()
     cases=dict(control=good,corrupt=b'!damaged',truncated=good[:-2],version=b'{"version":999,"rows":[]}',
