@@ -62,16 +62,18 @@ def replay(binary,expected,fmt):
             exe=folder/'program.exe'
             shutil.copyfile(binary,exe)
             acl(tmp,'/inheritance:r','/grant:r','*S-1-5-32-544:(OI)(CI)F','*S-1-5-18:(OI)(CI)F',user+':(OI)(CI)RX')
+            focus=runpy.run_path(str(HERE.parents[1]/'WIP/Wip.Factory.Host/Factory/desktop_gui.py'))['focused']
             def launch(home):
                 acl(home,'/grant:r',user+':(OI)(CI)M')
                 app=Child(exe,home,user,password)
-                # New account and the first desktop activation need an interactive message loop.
-                wait=c.WinDLL('user32',use_last_error=True).WaitForInputIdle
-                wait.argtypes=[w.HANDLE,w.DWORD]
-                wait.restype=w.DWORD
+                # Console-subsystem GUI executables can reject WaitForInputIdle.
                 try:
-                    check(wait(app.handle,10000)==0,'desktop input queue unavailable')
+                    app._factory_index=0
+                    app._factory_stderr=os.devnull
+                    app._factory_streams=()
+                    first=focus(app)
                     time.sleep(.65)
+                    check(first==focus(app),'unstable foreground window')
                     check(app.poll() is None,'early exit')
                     return app
                 except BaseException:
