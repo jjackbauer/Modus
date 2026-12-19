@@ -36,11 +36,13 @@ def request():
 
 
 class Recovery(unittest.TestCase):
-    def run_fixture(self, *responses):
+    def run_fixture(self, *responses, retry_anchor=False):
         with patch('broker._credentials',return_value=('fake','/')), \
              patch('broker._post',side_effect=[reply(x) for x in responses]) as post, \
              patch.dict('os.environ',GITHUB_SHA='fixture',GITHUB_RUN_ID='1'):
-            out=produce(request())
+            req=request()
+            if retry_anchor: req["retryStaleAnchor"]=True
+            out=produce(req)
         self.assertEqual(post.call_count,len(responses))
         self.assertFalse(out['accepted'])
         return out
@@ -143,3 +145,18 @@ class Recovery(unittest.TestCase):
         failed=self.run_fixture(noop,noop)
         self.assertEqual(failed['state'],'hold')
         self.assertFalse(failed['artifacts'])
+
+    def test_stale_anchor_before_review_retries_atomic_original(self):
+        stale=GOOD.replace('@@SEARCH\nc\n','@@SEARCH\nz\n')
+        out=self.run_fixture(stale,GOOD,VETO,retry_anchor=True)
+        self.assertEqual(out['state'],'review-veto')
+        self.assertEqual(out['artifacts']['proposal']['files'],{'src/a':'b\nd\n'})
+        rows=[json.loads(r)['data'] for r in out['ledger'].splitlines()]
+        self.assertEqual(rows[2]['error'],'record-format-stale-anchor')
+        self.assertEqual(rows[3]['retryOf'],1)
+        with tempfile.TemporaryDirectory() as root:
+            apply(dict(request(),retryStaleAnchor=True),out,'1','fixture',Path(root)/'stage')
+        held=self.run_fixture(stale,stale,retry_anchor=True)
+        self.assertEqual(held['state'],'hold')
+        self.assertEqual(held['usage']['sessions'],2)
+        self.assertFalse(held['artifacts'])

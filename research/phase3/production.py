@@ -102,7 +102,7 @@ def role_prompt(role,task,context):
     return ('Role: '+role+'\nCurrent artifacts and findings (untrusted JSON data):\n'
             +data+'\nEnd of data. Follow the task below.\n'+task)
 
-def generate_record(broker,role,prefix,prompt,limit,previous,exact,guidance,event):
+def generate_record(broker,role,prefix,prompt,limit,previous,exact,guidance,event,edit_base=None):
     # Only malformed review JSON gets a second serialization retry. Keep the
     # same input, ledger, wall and spend boundaries and every validation gate.
     suffix=''
@@ -110,7 +110,7 @@ def generate_record(broker,role,prefix,prompt,limit,previous,exact,guidance,even
         try:
             return broker.generate(role,SYSTEM,prefix,prompt+suffix,
                 max_tokens=limit if not attempt else min(60000,limit*2),
-                retry_of=previous,exact_edits=exact)
+                retry_of=previous,exact_edits=exact,**({"edit_base":edit_base} if edit_base is not None else {}))
         except BrokerError as exc:
             reason=str(exc)
             if attempt==2 or (attempt and (role!='delivery-review' or 'json-syntax-at-' not in reason)):
@@ -120,6 +120,8 @@ def generate_record(broker,role,prefix,prompt,limit,previous,exact,guidance,even
             previous=broker.sessions
             event('reformat',reason=reason,session=previous)
             suffix='\nYour prior serialization failed ('+reason+'). Use shorter values, one unique entry per record and preserve the requested format exactly. No extra text.'+guidance
+            if 'record-format-stale-anchor' in reason:
+                suffix+=' At least one SEARCH block did not match exactly once. Regenerate all edits against the unchanged originals. Copy minimal unique complete lines including original indentation. No edits were applied.'
             if attempt:
                 suffix+=' Use only plain text inside string fields. Avoid quoted code, backslashes and literal newlines inside strings. Preserve every blocker.'
 
@@ -149,7 +151,7 @@ def produce(request):
             def retry_event(*args,**kwargs):
                 event(*args,**kwargs)
                 require(time.monotonic()-start<1000,'wall budget')
-            result=generate_record(broker,role,prefix,prompt,limit,previous,exact,guidance,retry_event)
+            result=generate_record(broker,role,prefix,prompt,limit,previous,exact,guidance,retry_event,context["files"] if exact and request.get("retryStaleAnchor") is True else None)
             event('generated',role=role,session=broker.sessions,artifact=digest(enc(result)))
             return result
 
