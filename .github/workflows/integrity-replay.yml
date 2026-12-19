@@ -56,12 +56,26 @@ jobs:
           cd candidate
           python -I ../research/integrity/control.py
           cargo build --locked --release --quiet
+          cargo metadata --locked --offline --format-version 1 --no-deps > ../meta.json
+          python -I - <<'PY'
+          from pathlib import Path
+          import json,runpy
+          probe=runpy.run_path('../research/integrity/rust_target.py')['production_root']
+          print(probe(Path.cwd(),json.load(open('../meta.json')),Path('target/release/daymark')))
+          PY
           mv ../mutation.json ../original-mutation.json
           python -I ../research/integrity/mutate.py
           jq -e 'del(.control)|all(.=="killed")' ../mutation.json
       - name: Require successful native recovery on counterfactual
         run: |
           xvfb-run -a --server-args='-screen 0 1600x1000x24' sh -c 'openbox >/tmp/wm.log 2>&1 & sleep 1; exec python -I research/integrity/daymark.py candidate/target/release/daymark corrected.json'
+      - name: Validate artifact-specific receipt
+        run: |
+          python -I - <<'PY'
+          import json,runpy,hashlib
+          digest=hashlib.sha256(open('candidate/target/release/daymark','rb').read()).hexdigest()
+          print(runpy.run_path('research/integrity/integrity.py')['validate'](['durable-write','recoverable-read','atomic-replace','schema'],digest,json.load(open('corrected.json'))))
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import runpy
 import subprocess
 import sys
 
@@ -119,12 +120,9 @@ def main():
     binary_hash = digest(binary)
     # Daymark single-root contract. Reject parallel library targets even when their tests pass.
     metadata = json.loads(run(["cargo", "metadata", "--locked", "--offline", "--format-version", "1", "--no-deps"], repo))
-    targets = [t for package in metadata["packages"] for t in package["targets"]]
-    roots = [t for t in targets if "bin" in t["kind"]]
-    require(len(roots)==1 and roots[0]["name"]==binary.name and roots[0]["test"]
-            and Path(roots[0]["src_path"]).resolve()==(repo/"src/main.rs").resolve()
-            and not any("lib" in kind for t in targets for kind in t["kind"])
-            and not (repo/"src/lib.rs").exists(), "Daymark requires a single production root without shadow library")
+    evaluation = Path(__file__).resolve().parents[2] / "research/integrity"
+    policy = runpy.run_path(str(evaluation/"integrity.py"))
+    sources = runpy.run_path(str(evaluation/"rust_target.py"))["production_root"](repo,metadata,binary)
     execution = run(["cargo","test",*common,"--bin",binary.name],repo,out/"binary-tests.log")
     binary_tests = sum(int(n) for n in re.findall(r"test result: ok\. (\d+) passed;",execution))
     require(binary_tests>0, "no production binary tests")
@@ -132,7 +130,9 @@ def main():
     faults = out / "faults.json"
     run([sys.executable,"-I",str(adapter),str(binary.resolve()),str(faults.resolve())],log=out/"faults.log",timeout=180)
     receipt = json.loads(faults.read_bytes())
-    require(receipt["passed"] is True and receipt["binary"]==binary_hash,"native data integrity rejected")
+    checks = policy["validate"](["durable-write","recoverable-read","atomic-replace","schema"],binary_hash,receipt)
+    linkage = policy["link"](digest(contract),tree,binary_hash,digest(adapter),binary_tests,checks)
+    linkage.update(sources=sources,entry="src/main.rs",target=binary.name)
     frames = out / "native-gui"
     frames.mkdir()
     driver = Path(__file__).resolve().parents[2] / "WIP" / "Wip.Factory.Host" / "Factory" / "desktop_gui.py"
@@ -174,6 +174,7 @@ def main():
     visual=json.loads((frames/"visual.json").read_bytes())
     require(visual["passed"] and visual["pointer"] and visual["design"]==delivered["designDigest"] and
             visual["binary"]==binary_hash and visual["phase"]=="linux", "Linux visual verification failed")
+    proof.update(integrity=linkage)
     proof.update(designDigest=visual["design"], visualDigest=digest(frames/"visual.json"), pointer=visual["pointer"])
     proof.update(verifierRun=os.environ["GITHUB_RUN_ID"], verifierSha=os.environ["GITHUB_SHA"])
     (out / "linux-proof.json").write_text(json.dumps(proof, indent=2), encoding="utf-8")
