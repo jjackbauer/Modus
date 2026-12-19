@@ -2,7 +2,7 @@
 import os, sys, subprocess, ctypes
 from pathlib import Path
 
-uid,root,home,binary=sys.argv[1:]
+uid,root,home,binary,boundary=sys.argv[1:]
 root=Path(root)
 def bind(src,to,ro=True):
     p=root/to
@@ -18,6 +18,10 @@ for name in ['lib','lib64','bin']:
 bind(os.environ['XAUTHORITY'],'cookie')
 bind(binary,'program')
 bind(home,'profile',False)
+extra={}
+if boundary:
+    bind(Path(__file__).with_name('faults.so'),'boundary.so')
+    extra=dict(LD_PRELOAD='/boundary.so',STORAGE_BOUNDARY=boundary)
 os.chroot(root)
 os.chdir('/profile')
 os.setgroups([])
@@ -25,4 +29,4 @@ os.setgid(int(uid))
 os.setuid(int(uid))
 if ctypes.CDLL(None).prctl(38,1,0,0,0)!=0: raise RuntimeError('no_new_privs')
 os.execve('/program',['/program'],dict(DISPLAY=os.environ['DISPLAY'],HOME='/profile',XDG_DATA_HOME='/profile',
-                                   XAUTHORITY='/cookie',LANG='C.UTF-8'))
+                                   XAUTHORITY='/cookie',LANG='C.UTF-8',**extra))

@@ -4,12 +4,15 @@ import hashlib, json, os, runpy, shutil, subprocess, sys, tempfile, time
 from recover import check, digest, load, HERE
 
 UID=61123
+CRASH={'beforeReplace','afterReplace','writeDeath'}
+INJECT=CRASH|{'missingTemporary','replaceFailure','partialWrite'}
 class Process:
-    def __init__(self, binary, home):
+    def __init__(self, binary, home, boundary=''):
         self.root=tempfile.TemporaryDirectory()
         Path(self.root.name).chmod(0o755)
+        self.stderr=tempfile.TemporaryFile()
         self.proc=subprocess.Popen(['unshare','--mount','--net','--ipc','--propagation','private',
-            sys.executable,'-I',str(HERE/'jail.py'),str(UID),self.root.name,str(home),str(binary)],
+            sys.executable,'-I',str(HERE/'jail.py'),str(UID),self.root.name,str(home),str(binary),boundary],stderr=self.stderr,
             stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL)
         self.pid=self.proc.pid
         self._factory_index=self.pid
@@ -30,6 +33,7 @@ class Process:
             os.kill(self.pid,9)
         self.proc.wait(timeout=5)
         self.root.cleanup()
+        self.stderr.close()
 
 def probe(binary, fmt, out):
     driver=runpy.run_path(str(HERE.parents[1]/'WIP/Wip.Factory.Host/Factory/desktop_gui.py'))
@@ -68,8 +72,8 @@ def probe(binary, fmt, out):
                 tmp.write_bytes(b'[{"id":')
                 os.chown(tmp,UID,UID)
         apps=[]
-        def launch():
-            app=Process(binary,home)
+        def launch(boundary=''):
+            app=Process(binary,home,boundary)
             apps.append(app)
             driver['focused'](app)
             return app
@@ -77,7 +81,7 @@ def probe(binary, fmt, out):
             with open(path,'rb',opener=lambda p,f:os.open(p,f|os.O_NOFOLLOW|os.O_NONBLOCK)) as fp:
                 return fp.read(65536)
         try:
-            app=launch()
+            app=launch(case if case in INJECT else '')
             if case=='denied':
                 # Fail after successful load. Directory ownership remains with the evaluator.
                 os.chown(folder,0,0)
@@ -91,6 +95,23 @@ def probe(binary, fmt, out):
                 check(b'prior' in read(),'first writer failed')
                 other.kill()  # leave the original instance open with its earlier snapshot
             create(app,'ghost' if case=='denied' else 'fresh')
+            if case in INJECT:
+                check(b'BOUNDARY\n' in os.pread(app.stderr.fileno(),32768,0),'injection did not fire')
+                if case in CRASH:
+                    check(app.poll()==-9,'controlled termination unobserved')
+                    error=None
+                else:
+                    visible=screen(app)
+                    error=any(k in visible for k in ('error','unable','could not','cannot','failed','read-only')) and 'saved locally' not in visible
+                data=read()
+                app.kill()
+                after=screen(launch())
+                if case=='afterReplace':
+                    durable=(good.strip() in data.splitlines() if tsv else original in json.loads(data)) and b'fresh' in data and 'fresh' in after
+                else:
+                    durable=data==initial and 'fresh' not in after
+                return dict(passed=durable and 'original' in after and error is not False,injected=True,
+                            reportedError=error,preservedAtFault=data==initial,final=hashlib.sha256(data).hexdigest())
             visible=screen(app)
             unchanged=read()==initial
             error=any(k in visible for k in ('error','unable','could not','cannot','failed','read-only'))
@@ -123,6 +144,7 @@ def probe(binary, fmt, out):
             for child in apps: child.kill()
     cases=dict(control=good,corrupt=b'!damaged',truncated=good[:-2],version=b'{"version":999,"rows":[]}',
                unreadable=good,denied=good,stale=good,concurrent=good)
+    cases.update({k:good for k in sorted(INJECT)})
     for case,initial in cases.items():
         with tempfile.TemporaryDirectory() as temp:
             home=Path(temp)
@@ -147,8 +169,8 @@ if __name__=='__main__':
     os.chmod(os.environ['XAUTHORITY'],0o644)
     report=dict(binary=digest(binary),run=os.environ['GITHUB_RUN_ID'],factory=spec['factory'],
                 evaluation=os.environ['GITHUB_SHA'],product=spec['product'],contract=spec['contract'],
-                tree=spec['tree'],platform='linux',checks={},uid=UID,adapter=digest(Path(__file__)))
+                tree=spec['tree'],platform='linux',checks={},uid=UID,adapter=digest(Path(__file__)),shim=digest(HERE/'faults.so'))
     probe(binary,spec['format'],report)
     check(digest(binary)==spec['linux'],'binary changed')
-    check(len(report['checks'])==8 and all(r['passed'] is not None for r in report['checks'].values()),'inconclusive')
+    check(len(report['checks'])==8+len(INJECT) and all(r['passed'] is not None for r in report['checks'].values()),'inconclusive')
     check(report['checks']['corrupt']['passed'] is False and report['checks']['denied']['passed'] is False,'counterexample escaped')

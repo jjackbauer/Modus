@@ -2,7 +2,7 @@ name: Isolated native counterexamples
 on:
   push:
     branches: [research/phase-ii-autonomous-convergence]
-    paths: ['.github/workflows/phase2-replay.yml', 'research/phase2/native.py', 'research/phase2/jail.py']
+    paths: ['.github/workflows/phase2-replay.yml', 'research/phase2/native.py', 'research/phase2/jail.py','research/phase2/faults.c']
 permissions:
   contents: read
   actions: read
@@ -36,6 +36,7 @@ jobs:
           python -m pip install PyAutoGUI==0.9.54 Pillow==11.3.0
       - name: Check untouched release under separate identity
         run: |
+          gcc -fPIC -shared -Wall -Werror research/phase2/faults.c -o research/phase2/faults.so
           sudo env PATH="$PATH" LD_LIBRARY_PATH="$LD_LIBRARY_PATH" GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_SHA="$GITHUB_SHA" xvfb-run -a --server-args='-screen 0 1600x1000x24' sh -c 'openbox >/tmp/wm.log 2>&1 & sleep 1; exec python research/phase2/native.py ${{ matrix.key }} sealed/native-executable/daymark'
       - uses: actions/upload-artifact@v4
         if: always()
