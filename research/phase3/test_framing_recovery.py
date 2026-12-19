@@ -70,3 +70,38 @@ class Recovery(unittest.TestCase):
         self.assertEqual(out['state'],'hold')
         self.assertNotIn('proposal',out['artifacts'])
         self.assertIn('ambiguous or stale',out['events'][-1]['message'])
+
+    def test_veto_cannot_be_relabelled_or_replaced_before_staging(self):
+        from copy import deepcopy
+        original=self.run_fixture(GOOD,VETO)
+        for change in ('state','artifact','session','position','duplicate','terminal'):
+            out=deepcopy(original)
+            review=next(e for e in out['events'] if e.get('role')=='delivery-review' and e['kind']=='generated')
+            if change=='state':
+                out['state']='build-pending'
+                out['events'][-1]['kind']='build-pending'
+            elif change=='artifact':
+                out['artifacts']['review']['blockers']=['different']
+                review['artifact']=digest(out['artifacts']['review'])
+            elif change=='session':
+                review['session']=1
+            elif change=='position':
+                out['events'].remove(review)
+                out['events'].insert(0,review)
+            elif change=='duplicate':
+                out['events'].insert(0,review)
+            else:
+                out['events'][-1]['kind']='build-pending'
+            with self.subTest(change=change),tempfile.TemporaryDirectory() as root:
+                folder=Path(root)/'stage'
+                with self.assertRaises(ValueError):
+                    apply(request(),out,'1','fixture',folder)
+                self.assertFalse(folder.exists())
+
+    def test_positive_record_is_only_build_pending(self):
+        positive=dict(json.loads(VETO),approve=True,blockers=[])
+        out=self.run_fixture(GOOD,json.dumps(positive))
+        with tempfile.TemporaryDirectory() as root:
+            receipt=apply(request(),out,'1','fixture',Path(root)/'stage')
+            self.assertEqual(receipt['status'],'build-pending')
+            self.assertFalse(out['accepted'])

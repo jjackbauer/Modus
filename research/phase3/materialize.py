@@ -4,13 +4,36 @@ from pathlib import Path
 from governance import digest,fileset,approved
 from web import require
 
+def verify_review(out,rows):
+    """Bind the recorded decision to the successful reviewer session before staging."""
+    review=out['artifacts']['review']
+    events=out['events']
+    positions=[i for i,e in enumerate(events) if e['kind']=='generated'
+               and e['role']=='delivery-review']
+    sources=[i for i,e in enumerate(events) if e['kind']=='source-proposed']
+    require(len(sources)==len(positions)==1 and sources[0]<positions[0],'review order')
+    event=events[positions[0]]
+    session=event['session']
+    require(type(session) is int and 0<session and session*2<len(rows),'review session')
+    start=rows[session*2-1]['data']
+    finish=rows[session*2]['data']
+    require(start.get('event')=='reserve' and start.get('role')=='delivery-review' and
+            start.get('id')==session==finish.get('id') and finish.get('event')=='finish'
+            and finish.get('status')=='succeeded' and
+            finish.get('result')==event['artifact']==digest(review),'unbound review')
+    if out['state']=='build-pending':
+        require(review.get('approve') is True and review.get('blockers')==[] and
+                events[-1]['kind']=='build-pending','inconsistent positive review')
+    else:
+        # A hold can retain an incomplete negative review solely for diagnosis.
+        require(out['state'] in ('hold','review-veto') and review.get('approve') is False and
+                isinstance(review.get('blockers'),list) and review['blockers'],'missing negative review')
+        require(out['state']=='hold' or events[-1]['kind']=='review-veto','inconsistent veto')
+
+
 def apply(req,out,run,revision,folder):
     require(out['run']==run and out['factory']==revision and out['contract']==req['digest'],'identity')
-    review=out['artifacts']['review']
-    quarantined=(out['state']=='hold' and review.get('approve') is False and review.get('blockers')
-        and any(e['kind']=='generated' and e['role']=='delivery-review' and e['artifact']==digest(review)
-                for e in out['events']))
-    require(req['event']=='implement' and (quarantined or out['state'] in ('review-veto','build-pending')),'missing review')
+    require(req['event']=='implement','unexpected event')
     require(out['accepted'] is False,'diagnostics only')
     require(digest(req['files'])==req['base'],'baseline')
     approved(req['planning']['artifacts'])
@@ -31,6 +54,7 @@ def apply(req,out,run,revision,folder):
         head=row['digest']
     require(head==out['usage']['head'] and
             rows[2*generated[0]['session']]['data']['result']==digest(original),'session identity')
+    verify_review(out,rows)
     require(all(k.split('/')[-1].lower()!='cargo.lock' for k in proposal['files']),'managed lockfile')
     files=req['files']|proposal['files']
     fileset(files)
