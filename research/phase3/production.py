@@ -31,13 +31,6 @@ def parse(req):
 
 PIN='e6b7c86dd64f62eb6effdfa26094501d1ec48840'
 
-def validate_files(files):
-    require(type(files)==dict and 0<len(files)<=120,'file batch')
-    for p,s in files.items():
-        require(re.fullmatch(r'[a-zA-Z0-9_./+-]{1,180}',p) and str(PurePosixPath(p))==p and
-                not p.startswith('/') and all(f not in ('.','..','.git','.github','.ssh','.env','target','study') for f in p.lower().split('/'))
-                and type(s)==str and '\0' not in s and len(s.encode())<=100000,'unsafe path or payload')
-
 def produce(request):
     work,cases=parse(request)
     prefix='Application class '+CLASS+'\nFrozen input '+request['digest']+'\n'+enc(request['docs'])
@@ -53,7 +46,13 @@ def produce(request):
         def call(role,task,context,limit,previous=None):
             require(time.monotonic()-start<1000,'wall budget')
             event('requested',role=role,context=digest(enc(context)))
-            result=broker.generate(role,SYSTEM,prefix,'Role: '+role+'\n'+task+'\nCurrent artifacts and findings:\n'+enc(context),max_tokens=limit,retry_of=previous)
+            prompt='Role: '+role+'\n'+task+'\nCurrent artifacts and findings:\n'+enc(context)
+            try:
+                result=broker.generate(role,SYSTEM,prefix,prompt,max_tokens=limit,retry_of=previous)
+            except BrokerError as exc:
+                if 'json-' not in str(exc) and 'output-limit' not in str(exc): raise
+                event('reformat',reason=str(exc),session=broker.sessions)
+                result=broker.generate(role,SYSTEM,prefix,prompt+'\nYour prior serialization failed ('+str(exc)+'). Use shorter values, unique field names and flat arrays of concise strings wherever possible. No comments. Preserve all required keys.',max_tokens=min(60000,limit*2),retry_of=broker.sessions)
             event('generated',role=role,session=broker.sessions,artifact=digest(enc(result)))
             return result
 
@@ -69,7 +68,7 @@ def produce(request):
             for m,w in zip(inv['milestones'],work):
                 require(m['requires']==w['requires'] and all(m[k] for k in ('owner','outcome','criteria','budget','failure','recovery','commands')),'work fields')
             state['architecture']=call('strategic',
-                'Design a clean, incremental Rust/WASM implementation. Return {domain,components,decisions,protocol,storage,dependencies,validation}. Include versioned HTTP contract with exact routes, methods, request and response fields, session boundaries, concurrency, errors and controlled test interfaces. Include toolchain choices and integration ownership. Be economical, target 4000 tokens using concise route tables. No code.',inv,16384)
+                'Design a clean, incremental Rust/WASM implementation. Return {domain,components,decisions,protocol,storage,dependencies,validation}. Each top-level field must be an array of concise strings, without any nested objects. Avoid embedded quotation marks. Include versioned HTTP contract with exact routes, methods, request and response fields, session boundaries, concurrency, errors and controlled test interfaces. Include toolchain choices and integration ownership. Be economical, target 4000 tokens using concise route tables. No code.',inv,16384)
             require(all(state['architecture'].get(k) for k in ('domain','components','decisions','protocol','storage','dependencies','validation')),'architecture')
             event('planned')
             design_round()
@@ -80,7 +79,7 @@ def produce(request):
                 context={k:state[k] for k in ('inventory','architecture')}
                 if attempts: context['prior']=attempts[-1]
                 design=call('designer',
-                    'Produce {system,screens:[{id,route,viewport,layout,states,controls}],accessibility}. Define a distinctive visual system with exact tokens and concrete screen designs, geometry, responsive breakpoints, hierarchy and copy for every required surface. Include loading, empty, invalid, offline, stale, denied, success and accessible recovery. Incorporate prior findings. No source files.',context,16384,last)
+                    'Produce {system,screens:[{id,route,viewport,layout,states,controls}],accessibility}. Use strings and flat arrays of strings inside screen objects. Define a distinctive visual system with exact tokens and concrete screen designs, geometry, responsive breakpoints, hierarchy and copy for every required surface. Include loading, empty, invalid, offline, stale, denied, success and accessible recovery. Incorporate prior findings. No source files.',context,16384,last)
                 last=broker.sessions
                 require(design['system'] and design['screens'] and design['accessibility'] and all(all(s[k] for k in ('id','route','viewport','layout','states','controls')) for s in design['screens']),'design shape')
                 votes={}
@@ -100,6 +99,17 @@ def produce(request):
             event('admitted',fixture=PIN)
             if request['event']=='plan':
                 propose()
+            elif request['event']=='implement':
+                from implement import implement, repair_plan
+                if request.get('replan'):
+                    repair_plan(request,out,call,event)
+                implement(work,request,out,call,event)
+            elif request['event']=='design':
+                prior=request['planning']
+                require(prior['contract']==request['digest'],'contract drift')
+                state.update(prior['artifacts'])
+                event('reopened-design',parent=prior['run'])
+                design_round()
             else:
                 raise ValueError('unsupported event')
         except (BrokerError,ValueError,KeyError,TypeError,IndexError) as err:

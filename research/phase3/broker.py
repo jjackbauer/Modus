@@ -275,7 +275,13 @@ class Broker:
                 if len(choices) != 1 or choices[0]["finish_reason"] != "stop":
                     raise ValueError
                 stage = "json"
-                value = _json(choices[0]["message"]["content"])
+                content=choices[0]["message"]["content"]
+                try:
+                    value=_json(content)
+                except json.JSONDecodeError as e:
+                    raise BrokerError("json-syntax-at-"+str(e.pos)) from None
+                except ValueError:
+                    raise BrokerError("json-duplicate-or-invalid") from None
                 end.update(status="succeeded", result=_hash(_encode(value)))
             except BrokerError as exc:
                 end["error"] = str(exc)
