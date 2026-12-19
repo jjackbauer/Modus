@@ -115,8 +115,39 @@ jobs:
           name: operator-ui-probe-evidence
           path: artifacts/factory-rust-todo-e2e/
           if-no-files-found: warn
-  linux-native:
+  windows-integrity:
     needs: operator-ui
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: operator-ui-probe-evidence
+          path: native-windows
+      - name: Install native desktop input, capture and OCR
+        shell: pwsh
+        run: |
+          python -I -m pip install --disable-pip-version-check PyAutoGUI==0.9.54 Pillow==11.3.0
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          choco install tesseract --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "$env:ProgramFiles\Tesseract-OCR" >> $env:GITHUB_PATH
+      - name: Check durable Windows behavior
+        run: python -I research/integrity/windows.py native-windows windows-faults.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-integrity-evidence
+          path: windows-faults.json
+          if-no-files-found: error
+  linux-native:
+    needs: [operator-ui, windows-integrity]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

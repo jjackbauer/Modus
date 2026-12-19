@@ -12,6 +12,25 @@ import time
 DRIVER = Path(__file__).resolve().parents[2] / "WIP/Wip.Factory.Host/Factory/desktop_gui.py"
 
 
+def lock_windows(path, share):
+    import ctypes
+    from ctypes import wintypes as w
+    api = ctypes.WinDLL('kernel32', use_last_error=True)
+    api.CreateFileW.restype = w.HANDLE
+    api.CreateFileW.argtypes = [w.LPCWSTR,w.DWORD,w.DWORD,w.LPVOID,w.DWORD,w.DWORD,w.HANDLE]
+    api.CloseHandle.argtypes = [w.HANDLE]
+    handle = api.CreateFileW(str(path),0x80000000,share,None,3,0,None)
+    if handle == w.HANDLE(-1).value:
+        raise ctypes.WinError(ctypes.get_last_error())
+    def release():
+        nonlocal handle
+        if handle is not None:
+            if not api.CloseHandle(handle):
+                raise ctypes.WinError(ctypes.get_last_error())
+            handle = None
+    return release
+
+
 def probe(binary, *, legacy_tsv=False):
     driver = runpy.run_path(str(DRIVER))
     keys = driver['keys']
@@ -32,11 +51,15 @@ def probe(binary, *, legacy_tsv=False):
             tmp = path.with_name(path.name+".tmp")
             if case == 'interrupted':
                 tmp.write_bytes(b'[{"id":')
-            if case == 'unreadable':
+            unlock = lambda: None
+            if sys.platform=='win32' and case in ('unreadable','denied'):
+                unlock = lock_windows(path,0 if case=='unreadable' else 1)
+            elif case == 'unreadable':
                 path.chmod(0)
-            if case == 'denied':
+            elif case == 'denied':
                 path.parent.chmod(0o555)
-            env = dict(os.environ, HOME=home, XDG_DATA_HOME=home, XDG_CONFIG_HOME=home)
+            env = dict(os.environ, HOME=home, XDG_DATA_HOME=home, XDG_CONFIG_HOME=home,
+                       APPDATA=home, LOCALAPPDATA=home, USERPROFILE=home)
             def launch():
                 if hashlib.sha256(binary.read_bytes()).hexdigest() != digest:
                     raise ValueError('binary changed')
@@ -65,10 +88,15 @@ def probe(binary, *, legacy_tsv=False):
                 image.resize((image.width*2,image.height*2)).save(buf, format='PNG')
                 return subprocess.check_output(['tesseract','stdin','stdout','--psm','11'],
                     input=buf.getvalue(), timeout=10, stderr=subprocess.DEVNULL).decode().lower()
-            app = launch()
+            app = None
             try:
+                app = launch()
+                if sys.platform=='win32' and case=='unreadable':
+                    driver['focused'](app)
+                    unlock()  # storage becomes available after the failed startup read
                 create('ghost' if case == 'denied' else 'fresh')
                 display = screen()
+                unlock()
                 path.parent.chmod(0o755)
                 path.chmod(0o600)
                 unchanged = path.read_bytes() == initial
@@ -98,9 +126,11 @@ def probe(binary, *, legacy_tsv=False):
                                      savedLabel='saved locally' in display, ghost='ghost' in display)
                 print(case, results[case], flush=True)
             finally:
+                unlock()
                 path.parent.chmod(0o755)
-                app.kill()
-                app.wait()
+                if app:
+                    app.kill()
+                    app.wait()
     return dict(binary=digest, checks=results, passed=all(r['passed'] for r in results.values()))
 
 

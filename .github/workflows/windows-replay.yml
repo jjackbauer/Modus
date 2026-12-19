@@ -1,0 +1,53 @@
+name: Archived Windows faults
+on:
+  push:
+    branches: [research/production-integrity-4724599]
+    paths: ['.github/workflows/windows-replay.yml','research/integrity/windows.py']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  windows-integrity:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: operator-ui-probe-evidence
+          path: native-windows
+          github-token: ${{ github.token }}
+          run-id: 50426756911
+      - name: Install native desktop input, capture and OCR
+        shell: pwsh
+        run: |
+          python -I -m pip install --disable-pip-version-check PyAutoGUI==0.9.54 Pillow==11.3.0
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          choco install tesseract --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "$env:ProgramFiles\Tesseract-OCR" >> $env:GITHUB_PATH
+      - name: Check durable Windows behavior
+        shell: bash
+        run: |
+          python -I - <<'PY'
+          import runpy,json
+          from pathlib import Path
+          try:
+              runpy.run_path("research/integrity/windows.py")['evaluate'](Path("native-windows"),Path("windows-faults.json"),"50426756911","472459951363baaa003f78dfe3e1c30edeecccaa")
+          except ValueError as e:
+              if str(e)!='failed fault check': raise
+          data=json.load(open('windows-faults.json'))
+          assert data['binary']=='485b747eae728e3c8b40a0a96d3be797c4facc8e8702dd6e3a41e099383a2729'
+          assert data['checks']['control']['passed'] and not data['checks']['denied']['passed'] and not data['checks']['corrupt']['passed']
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-integrity-evidence
+          path: windows-faults.json
+          if-no-files-found: error
