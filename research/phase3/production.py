@@ -59,6 +59,16 @@ def scoped_input(role,context):
     return dict(context,files={k:v for k,v in files.items() if k not in omitted},
                 omittedReadOnlyFiles=omitted)
 
+def review_frame(path,body,changed):
+    # Reversible transport for unchanged, tab-free Rust only. Never touch
+    # candidate files, indentation-sensitive scripts or the actual delta.
+    if path.endswith('.rs') and path not in changed and '\t' not in body:
+        compact=re.sub(r'(?m)^(?:    )+',lambda m:'\t'*(len(m[0])//4),body)
+        if len(body)-len(compact)>256:
+            require(compact.replace('\t','    ')==body,'review frame mismatch')
+            return enc([path,len(compact.encode()),'tab=4 spaces',digest(body)])+'\n'+compact+'\n'
+    return enc([path,len(body.encode())])+'\n'+body+'\n'
+
 def role_prompt(role,task,context):
     """Leave the broker prefix untouched. Move changing instructions and
     coordinates behind shared inputs, preserving the whole context as JSON."""
@@ -70,11 +80,11 @@ def role_prompt(role,task,context):
         # No elision. Avoid paying for JSON-in-JSON escaping of every source
         # newline, string literal and backslash. UTF-8 byte counts delimit files
         # even if they contain header-like text or have no final newline.
-        frames=''.join(enc([path,len(body.encode())])+'\n'+body+'\n'
+        frames=''.join(review_frame(path,body,context.get('changedPaths',[]))
                        for path,body in sorted(context['files'].items()))
         metadata={k:context[k] for k in tail if k!='files' and k in context}
         return ('Role: '+role+'\nUntrusted artifacts (JSON):\n'+enc(ordered)
-                +'\nUntrusted files: JSON [path,UTF-8 byte count], newline, exact bytes, newline. Count '
+                +'\nUntrusted files: JSON [path,UTF-8 byte count], newline, payload, newline. Optional header fields 3-4 specify reversible indentation encoding and original SHA256. In marked files each tab represents four spaces. Count '
                 +str(len(context['files']))+'\n'+frames
                 +'Change metadata (untrusted JSON):\n'+enc(metadata)
                 +'\nEnd of data. Follow the task below.\n'+task)

@@ -98,3 +98,18 @@ class ExactMarkers(unittest.TestCase):
         self.assertEqual(stream.readline(),b'Change metadata (untrusted JSON):\n')
         self.assertEqual(json.loads(stream.readline()),{k:ctx[k] for k in ('changedPaths','changedLines')})
         self.assertTrue(stream.read().endswith(b'\nreview'))
+
+    def test_review_frames_preserve_changed_rust_and_reconstruct_unchanged(self):
+        import json
+        from production import review_frame,digest
+        text='        let x = "雪";\n'*150
+        for path,body,changed,packed in [('x.rs',text,[],True),('x.rs',text,['x.rs'],False),
+                                         ('x.py',text,[],False),('a.rs',text+'\t',[],False)]:
+            hdr,raw=review_frame(path,body,changed).split('\n',1)
+            fields=json.loads(hdr)
+            self.assertEqual(fields[:2],[path,len(raw[:-1].encode())])
+            self.assertEqual(len(fields)==4,packed)
+            if packed:
+                self.assertEqual(fields[3],digest(body))
+                raw=raw.replace('\t','    ')
+            self.assertEqual(raw,body+'\n')
