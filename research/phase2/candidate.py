@@ -34,9 +34,9 @@ else:
     if platform=='windows':
         from windows_user import replay
         out.update(replay(binary,out['binary'],spec['format'],extended=True))
-        if out['version']==7:
+        if out['version'] in (7,8):
             from windows_boundary import check_records
-            extra=replay(binary,out['binary'],spec['format'],records=check_records)['checks']
+            extra=replay(binary,out['binary'],spec['format'],records=lambda *a:check_records(*a,strict=out['version']==8))['checks']
             check(extra['control']['passed'] is True,'secondary control')
             out['recordControl']=extra.pop('control')
             out['checks'].update(extra)
@@ -44,9 +44,9 @@ else:
         from native import probe
         binary.chmod(0o555)
         os.chmod(os.environ['XAUTHORITY'],0o644)
-        probe(binary,spec['format'],out,explicit_conflict=True,extended=out['version']==7)
+        probe(binary,spec['format'],out,explicit_conflict=True,extended=out['version'] in (7,8),strict=out['version']==8)
     checks=out['checks']
-    counts=(10,17) if out['version']==7 else (8,14)
+    counts=(10,17) if out['version'] in (7,8) else (8,14)
     complete=len(checks)==counts[0 if platform=='windows' else 1] and checks['control']['passed'] is True and all(type(x['passed']) is bool for x in checks.values())
     out['passed']=all(x['passed'] for x in checks.values()) if complete else None
     check(digest(binary)==out['binary'],'binary changed')

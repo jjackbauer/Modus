@@ -51,3 +51,10 @@ class Feedback(unittest.TestCase):
         self.assertNotIn('18446744073709551615',text)
         self.assertTrue(all(r['severity']=='critical' for r in rows))
         self.assertFalse(retrieve(study(),['file-storage','numeric-identifiers','schema-evolution'],True))
+    def test_preservation_does_not_authorize_copying_user_data(self):
+        from record_safety import propagation,refusal
+        seed=dict(id=1,notes='private')
+        self.assertFalse(propagation(seed,[seed,dict(id=2,notes='')]))
+        self.assertTrue(propagation(seed,[seed,dict(id=2,notes='private')]))
+        self.assertTrue(refusal('no task id available.'))
+        self.assertFalse(refusal('no task id available. saved locally'))

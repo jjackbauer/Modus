@@ -4,7 +4,7 @@ import hashlib,json,os,subprocess,tempfile,time
 from recover import HERE,check,digest
 from independent import validate
 
-def check_records(driver,launch,profiles):
+def check_records(driver,launch,profiles,*,strict=False):
     keys=driver['keys']
     focus=driver['focused']
     def screen(app):
@@ -46,9 +46,13 @@ def check_records(driver,launch,profiles):
         retained=expected in rows
         created=any(r['title']=='fresh' for r in rows)
         error=any(k in visible for k in ('error','unable','could not','cannot','failed','read-only'))
+        from record_safety import propagation,refusal as explicit_refusal
+        copied=propagation(expected,rows)
+        if strict and expected['id']==2**64-1:
+            error=error or explicit_refusal(visible)
         refusal=(data==seed and error and not created)
-        saved=unique and retained and created and 'original' in after and 'fresh' in after
-        return dict(passed=saved if expected==original else refusal or saved,originalRetained=retained,unique=unique,
+        saved=unique and retained and (not strict or not copied) and created and 'original' in after and 'fresh' in after
+        return dict(copied=copied,passed=saved if expected==original else refusal or saved,originalRetained=retained,unique=unique,
             created=created,rows=len(rows),reportedError=error,preservedAtFault=seed==data,
             visibleOnRestart='original' in after,reloadError='load error' in after,
             before=hashlib.sha256(seed).hexdigest(),final=hashlib.sha256(data).hexdigest())

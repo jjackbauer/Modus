@@ -18,7 +18,7 @@ def qualify(root,run,sha,fmt,*,version=None):
         check(spec==dict(expected,version=4),'pin mismatch')
     else:
         spec=pin(read(source/'delivery.json'),fmt,run,sha)
-        spec['version']=version if version is not None else (7 if fmt=='json' else 4)
+        spec['version']=version if version is not None else (8 if fmt=='json' else 4)
     proof=read(linux/'linux-proof.json')
     check(proof['runId']==spec['runId'] and proof['verifierSha']==sha and proof['verifierRun']==run and
           all(proof[k]==spec[k] for k in ('factorySha','mergedSha','mergedTreeSha','contractDigest','windowsBinarySha256')),

@@ -14,7 +14,7 @@ def decide(pin,paths,run,evaluator,linux_hash):
         if not path.exists(): continue
         r=json.loads(path.read_bytes())
         check(r['run']==run and r['production']==pin['runId'] and r['factory']==pin['factorySha']
-              and r['format']==pin['format'] and r['version']==spec['version'] and spec['version'] in (2,3,4,6,7),'cross-run report')
+              and r['format']==pin['format'] and r['version']==spec['version'] and spec['version'] in (2,3,4,6,7,8),'cross-run report')
         binary=pin['windowsBinarySha256'] if platform=='windows' else linux_hash
         spec['receipts'][platform]=dict(digest=digest(path),binary=binary,evaluation=evaluator)
         evidence[platform]=path
@@ -34,6 +34,8 @@ def decide(pin,paths,run,evaluator,linux_hash):
             code='concurrent'
         elif name=='idLimit' and case.get('unique') is False and case.get('reloadError') is True:
             code=name
+        elif name=='futureRecord' and case.get('copied') is True:
+            code='propagation'
         elif name=='futureRecord' and case.get('originalRetained') is False and case.get('created') is True:
             code=name
         if code:

@@ -10,6 +10,9 @@ ROUTES={'product':'implementation','factory':'factory-maintainer','infrastructur
         'design':'design-review','agent':'session-recovery','resource':'budget-review','provider':'provider-retry'}
 # Fixed vocabulary is also the disclosure boundary. Only product findings may reach implementation.
 RULES={
+ 'propagation':('Isolation of user records','Keep additional fields with their owner and do not copy them to other records',
+          'A newly created item inherited a pre-existing record’s private note',
+          'A serializer may reuse metadata from unrelated records','subsystem isolation'),
  'futureRecord':('Preserve unknown record data','Retain every field or visibly refuse changes without writing',
           'Creating another item silently removed additional properties on an existing record',
           'Decoding into an older type can discard future fields','interface inspection'),
@@ -45,7 +48,7 @@ def finding(spec,code,proof,reproduction):
     return dict(code=code,requirement=expected[0],expected=expected[1],observed=expected[2],
                 evidence=proof,revision=spec['product'],factory=spec['factory'],tree=spec['tree'],
                 contract=spec['contract'],reproduction=reproduction,severity='critical' if code in
-                ('read','write','replacement','concurrent','schema','futureRecord','idLimit') else 'high',confidence='observed failure, provisional cause',
+                ('read','write','replacement','concurrent','schema','futureRecord','idLimit','propagation') else 'high',confidence='observed failure, provisional cause',
                 mechanism=expected[3],constraints='Preserve user data, frozen interactions, reviewed design and tests',
                 verify='Locked tests, executable coverage, both native fault suites, restart and QA',
                 owner=owner,route=ROUTES[owner],intervention=expected[4])

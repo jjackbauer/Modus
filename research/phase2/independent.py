@@ -40,9 +40,9 @@ def evaluate(spec,platform):
         report.update(adapter=digest(HERE/'windows_user.py'),driver=digest(HERE.parent/'integrity/daymark.py'))
         report['supplement']=digest(HERE/'writer.py')
         required=8
-        if report['version']==7:
+        if report['version'] in (7,8):
             from windows_boundary import check_records
-            supplementary=replay(validate(spec),spec['windowsBinarySha256'],spec['format'],records=check_records)['checks']
+            supplementary=replay(validate(spec),spec['windowsBinarySha256'],spec['format'],records=lambda *a:check_records(*a,strict=report['version']==8))['checks']
             check(supplementary['control']['passed'] is True,'record recalibration failed')
             report['recordControl']=supplementary.pop('control')
             report['checks'].update(supplementary)
@@ -56,8 +56,8 @@ def evaluate(spec,platform):
         os.chmod(os.environ['XAUTHORITY'],0o644)
         report.update(binary=digest(binary),checks={},uid=UID,adapter=digest(HERE/'native.py'),
                       shim=digest(HERE/'faults.so'),isolation=digest(HERE/'jail.py'))
-        extended=report['version'] in (6,7)
-        probe(binary,spec['format'],report,explicit_conflict=report['version'] in (4,6,7),extended=extended)
+        extended=report['version'] in (6,7,8)
+        probe(binary,spec['format'],report,explicit_conflict=report['version'] in (4,6,7,8),extended=extended,strict=report['version']==8)
         check(digest(binary)==report['binary'],'binary changed')
         required=8+len(INJECT)+(3 if extended else 0)
     else:

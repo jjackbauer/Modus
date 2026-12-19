@@ -13,11 +13,11 @@ def observations(spec,reports):
     passed,failed,unknown=set(),set(),set()
     sources={}
     for platform,names in SCOPE.items():
-        if platform=='windows' and spec.get('version',2) in (3,4,6,7):
+        if platform=='windows' and spec.get('version',2) in (3,4,6,7,8):
             names=names|{'concurrent'}
-        if platform=='windows' and spec.get('version')==7:
+        if platform=='windows' and spec.get('version') in (7,8):
             names=names|{'futureRecord','idLimit'}
-        if platform=='linux' and spec.get('version') in (6,7):
+        if platform=='linux' and spec.get('version') in (6,7,8):
             names=names|{'readOnlyStartup','idLimit','futureRecord'}
         keys={platform+'/'+n for n in names}
         if platform not in reports:
@@ -32,7 +32,7 @@ def observations(spec,reports):
         sources[platform]=binding
         c=r['checks']
         check(set(c)<=names,'unregistered evaluator')
-        if platform=='windows' and spec.get('version')==7:
+        if platform=='windows' and spec.get('version') in (7,8):
             check(r.get('recordControl',{}).get('passed') is True,'secondary control missing')
         if c.get('control',{}).get('passed') is not True:
             unknown.update(keys)
@@ -45,6 +45,8 @@ def observations(spec,reports):
         for name in names:
             o=c.get(name,{})
             answer=o.get('passed')
+            if spec.get('version')==8 and name=='futureRecord' and o.get('copied') is not False:
+                answer=False if o.get('copied') is True else None
             if platform=='linux' and name in {'beforeReplace','afterReplace','missingTemporary','replaceFailure','partialWrite','writeDeath'} and o.get('injected') is not True:
                 answer=None
             (passed if answer is True else failed if answer is False else unknown).add(platform+'/'+name)

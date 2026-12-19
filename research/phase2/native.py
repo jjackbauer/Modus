@@ -35,7 +35,7 @@ class Process:
         self.root.cleanup()
         self.stderr.close()
 
-def probe(binary, fmt, out, *, explicit_conflict=False, stress=False, extended=False):
+def probe(binary, fmt, out, *, explicit_conflict=False, stress=False, extended=False, strict=False):
     classify=runpy.run_path(str(HERE.parent/'integrity/daymark.py'))['classify_json']
     driver=runpy.run_path(str(HERE.parents[1]/'WIP/Wip.Factory.Host/Factory/desktop_gui.py'))
     keys=driver['keys']
@@ -156,9 +156,13 @@ def probe(binary, fmt, out, *, explicit_conflict=False, stress=False, extended=F
                 after=screen(launch())
                 retained=expected in records
                 added=any(r['title']=='fresh' for r in records)
+                from record_safety import propagation,refusal as explicit_refusal
+                copied=propagation(expected,records)
+                if strict and case=='idLimit':
+                    error=error or explicit_refusal(visible)
                 refusal=(unchanged and error and not added)
-                safe=unique and retained and added and 'original' in after and 'fresh' in after
-                return dict(passed=refusal or safe,preservedAtFault=unchanged,reportedError=error,
+                safe=unique and retained and (not strict or not copied) and added and 'original' in after and 'fresh' in after
+                return dict(copied=copied,passed=refusal or safe,preservedAtFault=unchanged,reportedError=error,
                     originalRetained=retained,unique=unique,created=added,rows=len(records),
                     visibleOnRestart='original' in after,reloadError='load error' in after,
                     before=hashlib.sha256(initial).hexdigest(),final=hashlib.sha256(data).hexdigest())
