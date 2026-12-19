@@ -8,7 +8,7 @@ class Process:
     def __init__(self, binary, home):
         r,w=os.pipe()
         args=['bwrap','--die-with-parent','--new-session','--unshare-net','--unshare-ipc',
-              '--uid',str(UID),'--gid',str(UID),'--cap-drop','ALL','--clearenv',
+              '--cap-drop','ALL','--cap-add','CAP_SETUID','--cap-add','CAP_SETGID','--clearenv',
               '--ro-bind','/usr','/usr','--symlink','usr/lib','/lib','--symlink','usr/lib64','/lib64',
               '--ro-bind','/etc/fonts','/etc/fonts','--ro-bind','/etc/ld.so.cache','/etc/ld.so.cache',
               '--ro-bind','/var/cache/fontconfig','/var/cache/fontconfig','--dev','/dev',
@@ -17,14 +17,15 @@ class Process:
               '--bind',str(home),'/profile','--chdir','/profile','--setenv','HOME','/profile',
               '--setenv','XDG_DATA_HOME','/profile','--setenv','XAUTHORITY','/cookie',
               '--setenv','LANG','C.UTF-8','--setenv','DISPLAY',os.environ['DISPLAY'],
-              '--info-fd',str(w),'--','/program']
+              '--info-fd',str(w),'--','/usr/bin/setpriv','--reuid',str(UID),'--regid',str(UID),
+              '--clear-groups','--no-new-privs','/program']
         self.proc=subprocess.Popen(args,pass_fds=(w,),stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL)
         os.close(w)
         with os.fdopen(r) as info:
             self.pid=json.load(info)['child-pid']
         for _ in range(80):
             status=Path(f'/proc/{self.pid}/status').read_text()
-            if f'Uid:\t{UID}\t' in status:
+            if f'Uid:\t{UID}\t' in status and 'CapEff:\t0000000000000000' in status:
                 break
             time.sleep(.05)
         else:
