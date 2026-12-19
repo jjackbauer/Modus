@@ -155,6 +155,10 @@ internal sealed record DesktopDesign(string Item, string Contract, string Head, 
         Stage mutations on a copy. Serialize, flush and atomically replace before publishing state.
         On failure render the last committed list with 'Save error'. Failed edits must never leak to later saves.
         Test malformed reads, write failure, rollback and restart on the actual production path.
+        The event loop and headless tests must call the very same transition function, including persistence.
+        Inject failure at the storage boundary. Never implement rollback in the test or copy event handling.
+        Ensure failure feedback reaches the visible screen even while an editor was open.
+        Under src/ only ship Rust modules used by production. Put separate test-only files under tests/.
         Render after every action. No store, business logic or tests are supplied. Use a headless reducer and test it.
         The UI module is content-pinned. Do not recreate, modify, copy or rename it. Never start the GUI in unit tests.
         """;

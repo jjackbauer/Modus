@@ -133,6 +133,17 @@ def main():
     checks = policy["validate"](["durable-write","recoverable-read","atomic-replace","schema"],binary_hash,receipt)
     linkage = policy["link"](digest(contract),tree,binary_hash,digest(adapter),binary_tests,checks)
     linkage.update(sources=sources,entry="src/main.rs",target=binary.name)
+    # Mutate a disposable clone only. Preserve the previously built shipping executable.
+    disposable = out / "mutation-worktree"
+    run(["git", "clone", "--no-local", "--single-branch", "--branch", "main", str(bundle), str(disposable)])
+    require(run(["git","rev-parse","HEAD"],disposable).strip()==commit,"mutation tree mismatch")
+    mutation_file = out / "rollback-mutations.json"
+    run([sys.executable,"-I",str(evaluation/"rust_mutation.py"),str(disposable),str(mutation_file)],
+        log=out/"rollback-mutations.log",timeout=660)
+    mutations=json.loads(mutation_file.read_bytes())
+    require(mutations.get("outcome") in ("killed","unmapped"), "rollback mutation survived or invalid")
+    require(not run(["git","status","--porcelain"],disposable).strip(),"mutation source drift")
+    linkage.update(rollback=mutations["outcome"],mutationDigest=digest(mutation_file))
     frames = out / "native-gui"
     frames.mkdir()
     driver = Path(__file__).resolve().parents[2] / "WIP" / "Wip.Factory.Host" / "Factory" / "desktop_gui.py"

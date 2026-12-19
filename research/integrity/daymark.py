@@ -60,6 +60,10 @@ def probe(binary, *, legacy_tsv=False):
                 path.parent.chmod(0o555)
             env = dict(os.environ, HOME=home, XDG_DATA_HOME=home, XDG_CONFIG_HOME=home,
                        APPDATA=home, LOCALAPPDATA=home, USERPROFILE=home)
+            if sys.platform != 'win32':
+                # Do not steer a cross-platform application onto the Windows profile on Linux.
+                env.pop('APPDATA', None)
+                env.pop('LOCALAPPDATA', None)
             def launch():
                 if hashlib.sha256(binary.read_bytes()).hexdigest() != digest:
                     raise ValueError('binary changed')

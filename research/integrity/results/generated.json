@@ -1,0 +1,19 @@
+{
+  "operator": "remove-error-branch-snapshot-restore",
+  "green": 13,
+  "sites": [
+    {
+      "file": "src/main.rs",
+      "line": 63,
+      "result": "survived",
+      "witnesses": []
+    },
+    {
+      "file": "src/main.rs",
+      "line": 101,
+      "result": "survived",
+      "witnesses": []
+    }
+  ],
+  "outcome": "blocked"
+}

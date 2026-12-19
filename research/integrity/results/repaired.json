@@ -1,0 +1,15 @@
+{
+  "operator": "remove-error-branch-snapshot-restore",
+  "green": 13,
+  "sites": [
+    {
+      "file": "src/main.rs",
+      "line": 62,
+      "result": "killed",
+      "witnesses": [
+        "tests::production_adapter_rolls_back_failed_writes_and_blocks_corruption"
+      ]
+    }
+  ],
+  "outcome": "killed"
+}
