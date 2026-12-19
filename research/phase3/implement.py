@@ -3,6 +3,38 @@ import re
 from web import require
 from governance import fileset,approved,milestone,digest,route
 
+def missing_globals(source):
+    """Inspect module and closure bindings without importing the candidate."""
+    import builtins, symtable
+    root=symtable.symtable(source,'<candidate>','exec')
+    defined=set(vars(builtins)) | {'__file__','__builtins__','__cached__','__annotations__'}
+    defined.update(s.get_name() for s in root.get_symbols() if s.is_assigned() or s.is_imported())
+    pending=[root]
+    missing=set()
+    while pending:
+        table=pending.pop()
+        pending.extend(table.get_children())
+        missing.update(s.get_name() for s in table.get_symbols()
+                       if s.is_global() and s.is_referenced() and s.get_name() not in defined)
+    return missing
+
+def check_python_edits(files,changes):
+    for path,source in changes.items():
+        if not path.endswith('.py'):
+            continue
+        try:
+            current=missing_globals(source)
+        except (SyntaxError,ValueError,RecursionError) as error:
+            raise ValueError('invalid Python syntax '+path+' line '+str(getattr(error,'lineno',0))) from None
+        try:
+            prior=missing_globals(files.get(path,''))
+        except (SyntaxError,ValueError,RecursionError):
+            prior=set()
+        added=sorted(current-prior)
+        if added:
+            raise ValueError('new unresolved Python globals '+path+': '+', '.join(added[:5])[:140])
+
+
 def validate_review(review,event):
     required={'approve','blockers','unverified','evidence'}
     missing=sorted(required-set(review)) if isinstance(review,dict) else sorted(required)
@@ -140,6 +172,7 @@ def implement(work,request,out,call,event):
             out['artifacts']['quarantined']=result
             raise ValueError('ownership conflict')
     require(any(files.get(k)!=v for k,v in changes.items()),'empty edit')
+    check_python_edits(files,changes)
     out['artifacts']['proposal']=result
     event('source-proposed',base=request['base'],files=digest(files|changes),work=item['id'])
     review_context=review_input(item,files,changes,design,context.get('bindingSupersedingRules'))
