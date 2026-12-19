@@ -1,0 +1,10 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Field counter</title>
+<style>body{background:#0e292b;color:#f0f8e8;font:24px sans-serif;padding:10vw}output{display:block;font-size:80px;margin:30px 0}button{font:inherit;background:#b2f490;color:#143031;padding:14px 32px;border:0;border-radius:9px}</style>
+<h1>Field counter</h1><output></output><button disabled>Record</button>
+<script type="module">
+const {instance}=await WebAssembly.instantiateStreaming(fetch('/client.wasm'));
+const view=document.querySelector('output'),btn=document.querySelector('button');
+view.value=await (await fetch('/count')).text();
+btn.onclick=async()=>{view.value=await (await fetch('/add/'+instance.exports.step(),{method:'POST'})).text()};
+btn.disabled=false;
+</script></html>

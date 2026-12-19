@@ -1,0 +1,32 @@
+name: Local Rust web qualification
+on:
+  push:
+    branches: [research/phase-iii-fidelis-generalization]
+    paths: ['research/phase3/qualify.py','research/phase3/web.py','research/phase3/trusted/**','research/phase3/fixture/**','.github/workflows/phase3-web.yml']
+permissions:
+  contents: read
+jobs:
+  qualify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 14
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prepare isolated builder and independent browser
+        run: |
+          npm install -g @devcontainers/cli@0.80.0
+          docker build -t modus-web:trial research/phase3/trusted &
+          build=$!
+          docker build -f research/phase3/trusted/Browserfile -t modus-browser:trial research/phase3/trusted
+          wait "$build"
+      - run: python3 -u research/phase3/qualify.py
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-observations
+          path: observations/
+          if-no-files-found: warn
