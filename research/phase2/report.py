@@ -18,8 +18,8 @@ def build():
     for r in pilots:
         r.setdefault('condition',{'50432846458':'Frozen','50433461327':'Intervention'}.get(r['run'],'Single implementer'))
     observed=[json.loads(p.read_bytes()) for p in sorted((HERE/'evidence').glob('*.json'))]
-    native=[s for s in observed if 'platform' in s and 'checks' in s]
-    decisions=[d for d in observed if 'state' in d and isinstance(d['state'],dict) and 'nativeRejected' in d]
+    native=[s for s in observed if isinstance(s,dict) and 'platform' in s and 'checks' in s]
+    decisions=[d for d in observed if isinstance(d,dict) and 'state' in d and isinstance(d['state'],dict) and 'nativeRejected' in d]
     for r in current:
         matching=[d for d in decisions if d['state']['product']==r['product'] and d['state']['tree']==r.get('tree')
                   and d['state']['contract']==r.get('contract') and d['state']['block']==r['run']]

@@ -25,6 +25,9 @@ public static class Program
 
         var verb = args.Length > 1 ? args[1] : string.Empty;
 
+        if (verb is "vision-calibration")
+            return await VisionReview.CalibrateAsync();
+
         if (verb is "vision-release")
             return await VisionReview.VerifyReleaseAsync(args);
 

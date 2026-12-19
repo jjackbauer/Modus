@@ -1,0 +1,77 @@
+[
+  {
+    "run": "50459874109",
+    "head": "498033e515749312451a930944472d8d751a5ac4",
+    "design": "sha256:f954b2f5dc9569417026251ebad372b57e720aec3dd94fdf5b1ee38bb629c8bd",
+    "contract": "sha256:ab3580df8b6cba1c1cd8a4f21732d1fcd0371e2e67584b4ceded0f6fe8d55c13",
+    "review": "7abe799593730dd199d2ee92c6691dac0221632dbea038ac2960b36d3c1c70e9",
+    "meta": "d6a72e606949702625d34369911b028865322741115ca8b0f4a1e3978b9ebc58",
+    "approval": "609c42870d9d0f6df151bf710538db4e5f8061ea2bf641c68494ed1a5572a56d",
+    "panels": {
+      "editor": {
+        "hash": "sha256:02122586b38a3b526b35d1d87770c8b725fb21bfc87b756fdeaa623beea24f38",
+        "choice": "pass",
+        "finding": "Blank editor shows all four labeled fields with Title focused and Cancel and Save task actions in place.",
+        "strip": 0,
+        "badge": 0
+      },
+      "required": {
+        "hash": "sha256:0bc29ccb842b070a1994d477e509e4e794eb01e261841ac5d80a48e9926bc1f3",
+        "choice": "pass",
+        "finding": "Required badge sits beside the red Title label with an inline corrective sentence and accent focus border retained.",
+        "strip": 607,
+        "badge": 144
+      }
+    }
+  },
+  {
+    "run": "50459877947",
+    "head": "4485767287e629e23af24e467338ee0bc5c3666b",
+    "design": "sha256:f954b2f5dc9569417026251ebad372b57e720aec3dd94fdf5b1ee38bb629c8bd",
+    "contract": "sha256:ab3580df8b6cba1c1cd8a4f21732d1fcd0371e2e67584b4ceded0f6fe8d55c13",
+    "review": "a6033fd9403f13af3e5a4787bcf8c8b088d73c9d40b99522baf8c61dbced2b9d",
+    "meta": "2702c2723d82c1c2bee29e6e35f78efc919aa81a97ba7ed0974713b3345d4061",
+    "approval": "94b400dc22cb2b3b8aed5ac77c7d51e379fae22e8487ea9213a2d6656814b57d",
+    "panels": {
+      "editor": {
+        "hash": "sha256:02122586b38a3b526b35d1d87770c8b725fb21bfc87b756fdeaa623beea24f38",
+        "choice": "pass",
+        "finding": "Blank editor displays all four labeled fields with the accent-focused Title, inline hint space, and Cancel/Save task buttons without layout shift.",
+        "strip": 0,
+        "badge": 0
+      },
+      "required": {
+        "hash": "sha256:0bc29ccb842b070a1994d477e509e4e794eb01e261841ac5d80a48e9926bc1f3",
+        "choice": "pass",
+        "finding": "Invalid save shows the red Title label, Required badge, and corrective sentence in the inline strip while preserving the accent focus border.",
+        "strip": 607,
+        "badge": 144
+      }
+    }
+  },
+  {
+    "run": "50459884022",
+    "head": "5f513687c63c721bab3cb817ec99ea9b38c93b50",
+    "design": "sha256:f954b2f5dc9569417026251ebad372b57e720aec3dd94fdf5b1ee38bb629c8bd",
+    "contract": "sha256:ab3580df8b6cba1c1cd8a4f21732d1fcd0371e2e67584b4ceded0f6fe8d55c13",
+    "review": "25f5bfaf321f57bfaaa0dd9ad668c2e8c596a22b43333903b6224266edf261e1",
+    "meta": "be02566002ed27693ec6d27ff311da5b1cb9363eb03863368a3365cff497ff19",
+    "approval": "3718905e8d22e59b17dcc13626471b702336725b857784e72f60afcc2617103f",
+    "panels": {
+      "editor": {
+        "hash": "sha256:02122586b38a3b526b35d1d87770c8b725fb21bfc87b756fdeaa623beea24f38",
+        "choice": "rework",
+        "finding": "The approved inline strip at the bottom of the form and the form height are absent, leaving a large blank gap between the Priority field and the canceled/save buttons.",
+        "strip": 0,
+        "badge": 0
+      },
+      "required": {
+        "hash": "sha256:0bc29ccb842b070a1994d477e509e4e794eb01e261841ac5d80a48e9926bc1f3",
+        "choice": "rework",
+        "finding": "The Required badge appears beside Title but the inline error strip is placed inside the form above the border, unlike the separate approved strip location, and the form height still does not match the approved composition.",
+        "strip": 607,
+        "badge": 144
+      }
+    }
+  }
+]

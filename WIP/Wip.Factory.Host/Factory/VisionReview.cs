@@ -83,7 +83,7 @@ internal static class VisionReview
     }
 
     internal static async Task<VisionVerdict> JudgeAsync(string root, Uri url, string key, WorkItemId item,
-        string design, string path, JsonElement visual, string[] scenarios, CancellationToken ct)
+        string design, string path, JsonElement visual, string[] scenarios, CancellationToken ct, bool clarify = false)
     {
         var digest = TextDigest(design);
         var phase = S(visual,"phase");
@@ -99,11 +99,38 @@ internal static class VisionReview
             images.Add(LoadPanel(Path.Combine(path,file),hashes[state]));
         }
         // Deliberately withhold all OCR, expected values, hashes and driver text from the reviewer.
-        var answer = await RealModelImplementationRunner.AskQaAsync(root,url,key,item,Prompt,
+        var answer = await RealModelImplementationRunner.AskQaAsync(root,url,key,item,Prompt + (clarify ?
+            "\nApply state-specific layout rules literally. A region reserved for feedback can be blank while no error is active. " +
+            "Check the parent region and visibility condition specified by the design before alleging a missing or misplaced element. " +
+            "Never invent a separate panel. Continue to reject clipping, collisions, missing validation and all concrete discrepancies." : ""),
             new { phase, states=States, approvedDesign=JsonSerializer.Deserialize<JsonElement>(design), passedScenarios=scenarios },images,ct);
         var result = Evaluate(answer,S(visual,"witness"));
         return new VisionVerdict(result.Passed,result.Reason,result.Findings,phase,digest,S(visual,"binary"),
             S(visual,"head"),S(visual,"contract"),hashes);
+    }
+
+    // Research-only replay of hash-pinned frames with no ability to publish or edit a product.
+    internal static async Task<int> CalibrateAsync()
+    {
+        const string path = "panels";
+        var visual = JsonSerializer.Deserialize<JsonElement>(File.ReadAllBytes(Path.Combine(path, "visual.json")));
+        var approval = JsonSerializer.Deserialize<JsonElement>(File.ReadAllBytes(Path.Combine(path, "approved.json")));
+        var key = Environment.GetEnvironmentVariable("DEEPSEEK_API_KEY");
+        Require(!string.IsNullOrEmpty(key) && S(visual, "phase") == "delivery", "missing replay inputs");
+        var item = new WorkItemId("WORK-404d4d02");
+        var scenarios = Enumerable.Range(1,6).Select(i => "AC-" + i).ToArray();
+        int ordinal = 0;
+        foreach (var clarify in new[] { false, true, true, false })
+        {
+            var folder = Path.Combine("calibration", (++ordinal).ToString());
+            Directory.CreateDirectory(folder);
+            var result = await JudgeAsync(folder, new Uri("https://api.deepseek.com/"), key!, item,
+                S(approval, "Design"), path, visual, scenarios, CancellationToken.None, clarify);
+            var record = new { ordinal, clarify, result, diagnosticOnly = true };
+            await File.WriteAllTextAsync(Path.Combine(folder, "observation.json"), JsonSerializer.Serialize(record));
+            Console.WriteLine($"Diagnostic {ordinal} {result.Reason}");
+        }
+        return 0;
     }
 
     // Isolated release job. It runs no product code and never opens a candidate-supplied URL.

@@ -1,0 +1,42 @@
+name: Blinded panel replay
+on:
+  push:
+    branches: [research/phase-ii-autonomous-convergence]
+    paths: ['research/phase2/panel-replay.txt']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet build WIP/Wip.Factory.Host/Wip.Factory.Host.csproj
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50459884022
+          name: operator-ui-probe-evidence
+          path: incoming
+      - name: Verify the exact disputed evidence
+        run: |
+          python3 -m pip install Pillow==11.3.0
+          python3 research/phase2/visual_conflict.py
+      - name: Replay the exact panels in ABBA order without release authority
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+        run: dotnet WIP/Wip.Factory.Host/bin/Debug/net10.0/Wip.Factory.Host.dll factory vision-calibration
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: visual-calibration
+          path: |
+            calibration/*/observation.json
+            calibration/*/telemetry/session-traces.jsonl
+          if-no-files-found: error
