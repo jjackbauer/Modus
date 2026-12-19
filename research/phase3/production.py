@@ -40,6 +40,25 @@ def edit_guidance(role, exact):
             "file record. For EVERY additional replacement restart with @@SEARCH. Never emit two consecutive @@REPLACE blocks. Close the file "
             "once, after its last replacement. For insertions anchor BEFORE a unique declaration in that exact file. Never anchor on a repeated return or closing brace alone. Omit identical search/replacement pairs. No fences, diff prefixes, or trailing explanation.")
 
+def scoped_input(role,context):
+    """Project only the implementation prompt. Validation and review keep originals."""
+    if role!='implementation' or not isinstance(context,dict):
+        return context
+    files=context.get('files') or {}
+    owned=context.get('scope',{}).get('owned',[])
+    if not owned or sum(len(v.encode()) for v in files.values())<750000:
+        return context
+    if any(path.endswith(('Cargo.toml','Cargo.lock','/')) or '/tests/' in path for path in owned):
+        return context
+    omitted={path:dict(sha256=digest(value),bytes=len(value.encode()))
+             for path,value in files.items()
+             if path not in owned and (path=='Cargo.lock' or
+                (path.startswith('crates/') and '/tests/' in path and path.endswith('.rs')))}
+    if not omitted:
+        return context
+    return dict(context,files={k:v for k,v in files.items() if k not in omitted},
+                omittedReadOnlyFiles=omitted)
+
 def role_prompt(role,task,context):
     """Leave the broker prefix untouched. Move changing instructions and
     coordinates behind shared inputs, preserving the whole context as JSON."""
@@ -88,7 +107,11 @@ def produce(request):
         def call(role,task,context,limit,previous=None):
             require(time.monotonic()-start<1000,'wall budget')
             event('requested',role=role,context=digest(enc(context)))
-            prompt=role_prompt(role,task,context)
+            projected=scoped_input(role,context)
+            if projected is not context:
+                event('implementation-projection',source=digest(enc(context)),
+                      projected=digest(enc(projected)),omitted=projected['omittedReadOnlyFiles'])
+            prompt=role_prompt(role,task,projected)
             guidance=edit_guidance(role,request.get('exactEdits'))
             prompt+=guidance
             exact=bool(guidance)

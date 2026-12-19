@@ -64,3 +64,17 @@ class ExactMarkers(unittest.TestCase):
             for call in broker.generate.call_args_list[1:]:
                 self.assertEqual(1,call.kwargs['retry_of'])
                 self.assertEqual('fixed',call.args[2])
+
+    def test_scoped_input_is_producer_only_and_digest_bound(self):
+        from production import scoped_input,digest
+        files={'Cargo.lock':'雪','crates/a/tests/t.rs':'t','src/a.rs':'x'*750000,'suite/browser.py':'y'}
+        ctx={'files':files,'scope':{'owned':['suite/browser.py']}}
+        projected=scoped_input('implementation',ctx)
+        self.assertEqual(set(projected['files']),{'src/a.rs','suite/browser.py'})
+        self.assertEqual(projected['omittedReadOnlyFiles']['Cargo.lock'],dict(sha256=digest('雪'),bytes=3))
+        self.assertEqual(len(ctx['files']),4)
+        for role in ('delivery-review','test-engineering','change-trace'):
+            self.assertIs(scoped_input(role,ctx),ctx)
+        for path in ('crates/a/tests/t.rs','Cargo.toml','src/'):
+            changed=dict(ctx,scope={'owned':[path]})
+            self.assertIs(scoped_input('implementation',changed),changed)
