@@ -479,6 +479,19 @@ public sealed partial class RealModelImplementationRunner : IImplementationStage
                 detail.Length > 4000 ? detail[^4000..] : detail);
         }
 
+        if (board is not null && Environment.GetEnvironmentVariable("MODUS_ASSET_PROFILE") == "historical-repair")
+        {
+            var describe = await RunCargoAsync(worktree, ["metadata", "--locked", "--offline", "--no-deps", "--format-version", "1"], cancellationToken).ConfigureAwait(false);
+            if (!describe.Completed) return ImplementationOutcome.Failed("cargo-metadata-inconclusive");
+            var shape = HasSingleDesktopRoot(worktree, describe.StandardOutput);
+            if (shape is null) return ImplementationOutcome.Failed("cargo-metadata-inconclusive");
+            if (shape is false)
+            {
+                await ObserveHostFailureAsync(ImplementationOutcome.BuildFailed,
+                    "revision=" + headSha + "; Cargo target mismatch; isolated=True; profile=single-root").ConfigureAwait(false);
+                return ImplementationOutcome.Failed(ImplementationOutcome.BuildFailed, "cargo-target-mismatch");
+            }
+        }
         var outcome = await BuildCommittedOutcomeAsync(worktree, baseSha, headSha, changed, cancellationToken).ConfigureAwait(false);
         if (board is not null && outcome.Succeeded)
         {
@@ -1219,6 +1232,32 @@ public sealed partial class RealModelImplementationRunner : IImplementationStage
 
         return prompt;
     }
+    internal static bool? HasSingleDesktopRoot(string directory, string metadata)
+    {
+        try
+        {
+            using var manifest = JsonDocument.Parse(metadata);
+            int binaries = 0;
+            foreach (var package in manifest.RootElement.GetProperty("packages").EnumerateArray())
+            foreach (var target in package.GetProperty("targets").EnumerateArray())
+            {
+                var kinds = target.GetProperty("kind").EnumerateArray().Select(x => x.GetString()).ToArray();
+                if (kinds.Any(x => x?.Contains("lib", StringComparison.Ordinal) == true)) return false;
+                if (!kinds.Contains("bin")) continue;
+                if (++binaries > 1 || !target.GetProperty("test").GetBoolean()) return false;
+                var path = target.GetProperty("src_path").GetString();
+                if (string.IsNullOrEmpty(path) || !Path.IsPathFullyQualified(path)) return null;
+                if (!string.Equals(Path.GetFullPath(path), Path.GetFullPath(Path.Combine(directory, "src", "main.rs")),
+                        OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)) return false;
+            }
+            return binaries == 1;
+        }
+        catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException or ArgumentException or IOException)
+        {
+            return null;
+        }
+    }
+
     // Legacy jobs keep their named template. An experimental clean or unrelated profile
     // cannot silently receive a product-specific prompt, renderer, or pre-approved design.
     internal static bool AllowsCompiledDesktop(string? profile, bool imported) =>
@@ -1232,7 +1271,9 @@ public sealed partial class RealModelImplementationRunner : IImplementationStage
         var repeatedRed = observations.Length >= 3 && observations.TakeLast(3).All(
             trace => trace.Contains("check=101", StringComparison.Ordinal) &&
                      !trace.Contains("check=0", StringComparison.Ordinal));
-        var intervention = latest.Contains("failedTests=", StringComparison.Ordinal)
+        var intervention = latest.EndsWith("; Cargo target mismatch; isolated=True; profile=single-root", StringComparison.Ordinal)
+            ? "The locked Cargo graph contains a disconnected or extra target. Inspect the manifest and all module declarations. Preserve tests and logic, route them through the single tested src/main.rs binary and remove the parallel library target."
+            : latest.Contains("failedTests=", StringComparison.Ordinal)
             ? "The host rejected tests after dispatch. Reproduce the failing production transition under isolated paths and compare restart state."
             : repeatedRed
             ? "Three sessions show failing checks without a recorded green check. Stop broad rewrites. Reproduce one current failure. "

@@ -9,11 +9,13 @@ const safeToolError=(tool,category)=>tool==='factory.tool.apply-patch'&&patchCat
   ['factory.tool.list-files','factory.tool.search-text','factory.tool.read-file'].includes(tool)&&category==='timeout' ||
   tool==='factory.tool.search-text'&&['search-invalid-pattern','search-regex-timeout'].includes(category);
 
+const invalidRoot=/^revision=[a-f0-9]{40}; Cargo target mismatch; isolated=True; profile=single-root$/;
 function safeObservedHistory(observations) {
   if (!Array.isArray(observations) || !observations.length) return false;
   return observations.every(o => {
     const s = o.summary || '';
     if (o.failureCategory === 'validation-failed') {
+      if (invalidRoot.test(s)) return o.outcome==='Failed';
       return o.outcome === 'Failed' && /^revision=[a-f0-9]{40}; Cargo locked build\/test failed; exit=\d+; isolated=True; wall=(?:True|False); memory=False;/.test(s);
     }
     if (o.failureCategory === 'no-attributable-change')
@@ -51,6 +53,8 @@ function extraRecoveryClass(fault) {
   if (!safeObservedHistory(fault.observations)) return null;
   const last = fault.observations.at(-1);
   if (last.outcome !== 'Failed') return null;
+  if (fault.category==='validation-failed' && last.failureCategory==='validation-failed' && invalidRoot.test(last.summary))
+    return 'compile';
   if (['TokenBudgetExhausted','MaxStepsReached'].includes(last.failureCategory) &&
       fault.category === 'implementation-agent-failed:' + last.failureCategory) return 'checkpoint';
   if (last.failureCategory === 'TimedOut' && fault.category === 'implementation-agent-failed:TimedOut') return 'transient';
@@ -111,6 +115,7 @@ function implementationClass(fault, legacyPermitted) {
 function implementationFingerprint(fault) {
   const diagnostic=fault.observations.filter(o=>o.failureCategory==='validation-failed').at(-1)?.summary;
   if (!diagnostic) return null;
+  if(invalidRoot.test(diagnostic)) return 'cargo-single-root';
   const sites=diagnostic.match(/; sites=([^;]+)/)?.[1];
   const tests=diagnostic.match(/; failedTests=([^;]+)/)?.[1];
   return sites || tests ? JSON.stringify([sites||'',tests||'']) : null;

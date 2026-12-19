@@ -517,4 +517,18 @@ public sealed class DesktopRepairTests
         Assert.DoesNotContain("injected-secret", advice);
         Assert.DoesNotContain("Three sessions", RealModelImplementationRunner.RecoveryAdvice([red, "check=0", red]));
     }
+
+    [Fact]
+    public void DesktopRoot_SeparatesBrokenMetadataFromDisconnectedTests()
+    {
+        var root = Path.GetFullPath(".");
+        string Metadata(params string[] kinds) => System.Text.Json.JsonSerializer.Serialize(new {
+            packages = new[] { new { targets = kinds.Select(kind => new { kind = new[] { kind },
+                src_path = Path.Combine(root, "src", "main.rs"), test = true }) } }
+        });
+        Assert.True(RealModelImplementationRunner.HasSingleDesktopRoot(root, Metadata("bin", "test")));
+        Assert.False(RealModelImplementationRunner.HasSingleDesktopRoot(root, Metadata("lib", "bin")));
+        Assert.False(RealModelImplementationRunner.HasSingleDesktopRoot(root, Metadata("bin", "bin")));
+        Assert.Null(RealModelImplementationRunner.HasSingleDesktopRoot(root, "{"));
+    }
 }

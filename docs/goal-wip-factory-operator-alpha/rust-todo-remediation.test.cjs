@@ -154,3 +154,13 @@ for(const [signal,strategy] of [
   assert.equal(decision.strategy,strategy);
   assert.ok(decision.rationale);
 }
+
+{
+  const check=require('node:assert/strict'),policy=require('./rust-todo-remediation.cjs');
+  const o={outcome:'Failed',failureCategory:'validation-failed',summary:'revision='+'b'.repeat(40)+'; Cargo target mismatch; isolated=True; profile=single-root'};
+  const f={category:'validation-failed',observations:[o]};
+  check.equal(policy.implementationClass(f,false),'compile');
+  check.equal(policy.implementationFingerprint(f),'cargo-single-root');
+  o.summary+=' unexpected';
+  check.equal(policy.implementationClass(f,false),null);
+}
