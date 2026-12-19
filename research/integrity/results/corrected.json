@@ -1,0 +1,48 @@
+{
+  "binary": "505bda0af1cbab007aefd19b12691f8b88dd1f504616340c5ace15d615dd70cd",
+  "checks": {
+    "control": {
+      "passed": true,
+      "preservedAtFault": false,
+      "falseSaved": false,
+      "ghost": false
+    },
+    "corrupt": {
+      "passed": true,
+      "preservedAtFault": true,
+      "falseSaved": false,
+      "ghost": false
+    },
+    "truncated": {
+      "passed": true,
+      "preservedAtFault": true,
+      "falseSaved": false,
+      "ghost": false
+    },
+    "version": {
+      "passed": true,
+      "preservedAtFault": true,
+      "falseSaved": false,
+      "ghost": false
+    },
+    "unreadable": {
+      "passed": true,
+      "preservedAtFault": true,
+      "falseSaved": false,
+      "ghost": false
+    },
+    "denied": {
+      "passed": true,
+      "preservedAtFault": true,
+      "falseSaved": false,
+      "ghost": false
+    },
+    "interrupted": {
+      "passed": true,
+      "preservedAtFault": false,
+      "falseSaved": false,
+      "ghost": false
+    }
+  },
+  "passed": true
+}

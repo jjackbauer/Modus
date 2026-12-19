@@ -1,0 +1,52 @@
+{
+  "qa": {
+    "controls": {
+      "empty": true,
+      "editor": true,
+      "required": true,
+      "created": true,
+      "completed": true,
+      "active-empty": true,
+      "completed-view": true,
+      "reopened-empty": true,
+      "reopened": true
+    },
+    "mutantAccepted": {
+      "missing-control": false,
+      "wrong-accent": false,
+      "missing-feedback": false,
+      "truncated-title": false,
+      "missing-checkbox": false,
+      "overlap": false,
+      "missing-filter-input": false,
+      "missing-navigation-text": false,
+      "clipped-canvas": false,
+      "incorrect-state": false
+    }
+  },
+  "linux": {
+    "controls": {
+      "empty": true,
+      "editor": true,
+      "required": true,
+      "created": true,
+      "completed": true,
+      "active-empty": true,
+      "completed-view": true,
+      "reopened-empty": true,
+      "reopened": true
+    },
+    "mutantAccepted": {
+      "missing-control": false,
+      "wrong-accent": false,
+      "missing-feedback": false,
+      "truncated-title": false,
+      "missing-checkbox": false,
+      "overlap": false,
+      "missing-filter-input": false,
+      "missing-navigation-text": false,
+      "clipped-canvas": false,
+      "incorrect-state": false
+    }
+  }
+}
