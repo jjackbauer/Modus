@@ -1,0 +1,181 @@
+diff --git a/src/main.rs b/src/main.rs
+index b159dad..db7e83d 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -3,11 +3,12 @@ mod reducer;
+ mod storage;
+ 
+ use daymark::{Action, Board};
+-use reducer::{MoveOutcome, Model, Task};
+-use std::{env, fs, path::PathBuf, process::ExitCode, sync::atomic::{AtomicU64, Ordering}};
++use reducer::{MoveOutcome, Model};
++use std::{env, path::PathBuf, process::ExitCode};
+ use storage::Store;
+ 
+ fn data_file() -> Result<PathBuf, String> {
++    #[cfg(windows)]
+     if let Some(dir) = env::var_os("APPDATA").filter(|s| !s.is_empty()) {
+         return Ok(PathBuf::from(dir).join("Daymark").join("tasks.json"));
+     }
+@@ -52,18 +53,20 @@ fn command_for(action: Action) -> (MoveOutcome, bool) {
+ 
+ /// All mutations go through the reducer, the real file store, and only then
+ /// become the model used to redraw the persistent native window.
+-fn transition(store: &mut Store, model: &mut Model, action: Action) -> bool {
++fn transition(store: &mut Store, model: &mut Model, action: Action) -> String {
+     let (command, mutation) = command_for(action);
+     let staged = model.clone();
+     let outcome = model.command(command);
+-    if !outcome.committed || !mutation || staged.records() == model.records() {
+-        return false;
+-    }
+-    if let Err(error) = store.save(model.records()) {
+-        *model = staged;
+-        return false;
++    if outcome.committed && mutation && staged.records() != model.records() {
++        if let Err(error) = store.save(model.records()) {
++            *model = staged;
++            if model.is_edited() {
++                model.command(MoveOutcome::Cancel);
++            }
++            return error.message().into();
++        }
+     }
+-    true
++    outcome.notice.unwrap_or_default()
+ }
+ 
+ fn run() -> ExitCode {
+@@ -92,16 +95,7 @@ fn run() -> ExitCode {
+     while app.wait() {
+         while let Some(action) = board.next() {
+             if let Some(active_store) = store.as_mut() {
+-                let (command, mutation) = command_for(action);
+-                let staged = model.clone();
+-                let outcome = model.command(command);
+-                notice = outcome.notice.unwrap_or_default();
+-                if outcome.committed && mutation && staged.records() != model.records() {
+-                    if let Err(error) = active_store.save(model.records()) {
+-                        model = staged;
+-                        notice = error.message().into();
+-                    }
+-                }
++                notice = transition(active_store, &mut model, action);
+             }
+             draw(&mut board, &model, &notice);
+         }
+@@ -116,6 +110,8 @@ fn main() -> ExitCode {
+ #[cfg(test)]
+ mod tests {
+     use super::*;
++    use crate::reducer::Task;
++    use std::{fs, sync::atomic::{AtomicU64, Ordering}};
+ 
+     static NEXT: AtomicU64 = AtomicU64::new(1);
+ 
+@@ -129,13 +125,7 @@ mod tests {
+     }
+ 
+     fn apply(store: &mut Store, model: &mut Model, action: Action) {
+-        let (command, mutation) = command_for(action);
+-        let staged = model.clone();
+-        let outcome = model.command(command);
+-        assert!(outcome.notice.is_none());
+-        if outcome.committed && mutation && staged.records() != model.records() {
+-            store.save(model.records()).unwrap();
+-        }
++        assert!(transition(store, model, action).is_empty());
+     }
+ 
+     fn row(task: &Task) -> [String; 4] {
+@@ -242,16 +232,23 @@ mod tests {
+             &mut model,
+             Action::Save(["kept".into(), "p".into(), "2025-02-03".into(), "high".into()]),
+         );
+-        fs::remove_file(&path).unwrap();
+-        fs::create_dir(&path).unwrap();
+-        let staged_before = model.clone();
+-        let (command, _) = command_for(Action::Delete);
+-        let outcome = model.command(command);
+-        assert!(outcome.committed);
+-        assert!(store.save(model.records()).is_err());
+-        model = staged_before;
++        let before = fs::read(&path).unwrap();
++        let blocked = path.with_file_name(format!(".{}.tmp",path.file_name().unwrap().to_str().unwrap()));
++        fs::create_dir(&blocked).unwrap();
++        assert_eq!(transition(&mut store, &mut model, Action::Delete), "Save error");
+         assert_eq!(model.records()[0].title, "kept");
+-        fs::remove_dir(&path).unwrap();
++        assert_eq!(fs::read(&path).unwrap(), before);
++        assert_eq!(transition(&mut store, &mut model, Action::Toggle(0)), "Save error");
++        assert!(!model.records()[0].done);
++        apply(&mut store, &mut model, Action::New);
++        let fields = ["lost".into(),"p".into(),"2025-03-04".into(),"low".into()];
++        assert_eq!(transition(&mut store, &mut model, Action::Save(fields)), "Save error");
++        assert_eq!(model.records().len(),1);
++        assert!(!model.is_edited());
++        assert_eq!(fs::read(&path).unwrap(), before);
++        fs::remove_dir(&blocked).unwrap();
++        apply(&mut store, &mut model, Action::Toggle(0));
++        assert_eq!(store.load().unwrap(), model.records());
+ 
+         fs::write(&path, b"not json").unwrap();
+         let mut corrupt = Store::new(path.clone()).unwrap();
+diff --git a/src/reducer.rs b/src/reducer.rs
+index 715d731..852cb7a 100644
+--- a/src/reducer.rs
++++ b/src/reducer.rs
+@@ -118,21 +118,8 @@ impl Model {
+         self.selected_visible = None;
+     }
+ 
+-    pub fn is_blocked(&self) -> bool { self.blocked }
+-
+     pub fn is_edited(&self) -> bool { self.editor.is_some() }
+ 
+-    pub fn editor_fields(&self) -> Option<[String; 4]> { self.editor.as_ref().map(|e| e.fields.clone()) }
+-
+-    pub fn adapter_action(&mut self, action: MoveOutcome, store_can_save: bool) -> Outcome {
+-        let outcome = self.command(action);
+-        if outcome.committed && !store_can_save {
+-            self.message = "Save error".into();
+-            return Outcome { committed: false, notice: Some("Save error".into()) };
+-        }
+-        outcome
+-    }
+-
+     pub fn snapshot(&self) -> Snapshot {
+         let counts = [
+             self.records.len(),
+@@ -276,6 +263,10 @@ impl Model {
+                         task.priority = normalized_priority;
+                     } else {
+                         let id = self.next_id;
++                        if next.iter().any(|row| row.id == id) {
++                            self.editor_message = "No available task ID".into();
++                            return Outcome::error("No available task ID");
++                        }
+                         next.push(Task {
+                             id, title: fields[0].trim().to_string(), project: fields[1].trim().to_string(),
+                             date: fields[2].trim().to_string(), priority: normalized_priority, done: false,
+diff --git a/src/storage.rs b/src/storage.rs
+index 80a5df0..3a9eb3f 100644
+--- a/src/storage.rs
++++ b/src/storage.rs
+@@ -1,4 +1,4 @@
+-use crate::reducer::{bounded, Task};
++use crate::reducer::Task;
+ use serde::{Deserialize, Serialize};
+ use std::{fs::{self, File, OpenOptions}, io::{self, Write}, path::{Path, PathBuf}};
+ 
+@@ -139,10 +139,6 @@ fn valid_task_fields(title: &str, project: &str, date: &str, priority: &str) ->
+         && matches!(priority, "high" | "low")
+ }
+ 
+-pub fn display_error(error: &StoreError) -> String {
+-    bounded(error.message())
+-}
+-
+ #[cfg(test)]
+ mod tests {
+     use super::*;
