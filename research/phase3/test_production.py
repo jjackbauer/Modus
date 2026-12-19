@@ -34,3 +34,22 @@ class Contract(unittest.TestCase):
         for v in (-1,True,1,'shell'):
             self.assertRaises(ValueError,run,v)
         self.assertEqual(run(0),['./local verify'])
+
+class Review(unittest.TestCase):
+    def test_incomplete_veto_preserves_diagnostics(self):
+        from implement import validate_review
+        events=[]
+        def log(kind,**fields):events.append((kind,fields))
+        for decision in (False,True):
+            r=dict(approve=decision,blockers=[] if decision else ['problem'],unverified=[])
+            self.assertRaises(ValueError,validate_review,r,log)
+            self.assertEqual(events[-1],('review-incomplete',dict(missing=['evidence'],veto=not decision)))
+            for bad in ['unsupported',[' '],[None],[],False]:
+                self.assertRaises(ValueError,validate_review,dict(r,evidence=bad),log)
+            self.assertEqual(validate_review(dict(r,evidence=['specific observation']),log),'build-pending' if decision else 'review-veto')
+
+    def test_contradictory_vote(self):
+        from implement import validate_review
+        for decision in (False,True):
+            r=dict(approve=decision,blockers=['issue'] if decision else [],unverified=[],evidence=['item'])
+            self.assertRaises(ValueError,validate_review,r,lambda *a,**k:None)

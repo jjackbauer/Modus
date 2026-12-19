@@ -3,6 +3,20 @@ import re
 from web import require
 from governance import fileset,approved,milestone,digest,route
 
+def validate_review(review,event):
+    required={'approve','blockers','unverified','evidence'}
+    missing=sorted(required-set(review)) if isinstance(review,dict) else sorted(required)
+    if missing:
+        event('review-incomplete',missing=missing,
+              veto=isinstance(review,dict) and review.get('approve') is False)
+        raise ValueError('missing review fields: '+', '.join(missing))
+    require(type(review['approve']) is bool and type(review['blockers']) is list and
+            type(review['unverified']) is list and type(review['evidence']) is list and
+            review['evidence'] and all(isinstance(x,(str,dict)) and bool(x) and
+            (not isinstance(x,str) or x.strip()) for x in review['evidence']) and
+            review['approve']==(not review['blockers']),'review incomplete')
+    return 'build-pending' if review['approve'] else 'review-veto'
+
 def implement(work,request,out,call,event):
     item=milestone(work,request)
     bundle=request['planning']
@@ -71,9 +85,7 @@ def implement(work,request,out,call,event):
     event('source-proposed',base=request['base'],files=digest(files|changes),work=item['id'])
     review=call('delivery-review',"""Review proposed changes against the current milestone and frozen authority. Focus on unsafe lifecycle, hardcoded data, integration gaps, runnable builds, storage and false passes. Mark observations requiring a build as unverified, not material findings by themselves. Return {approve:boolean,blockers:[{path,defect,requirement}],unverified:[],evidence:[]}. Cite concrete observed defects only. Always provide all four keys and a non-empty evidence list even when rejecting. You cannot approve delivery.""",dict(item=item,files=files|changes,design=design,amendments=context.get('bindingSupersedingRules')),4600)
     out['artifacts']['review']=review
-    require(type(review['approve'])==bool and type(review['blockers'])==list and
-            review['approve']==(not review['blockers']) and review['evidence'],'review incomplete')
-    out['state']='build-pending' if review['approve'] else 'review-veto'
+    out['state']=validate_review(review,event)
     event(out['state'],work=item['id'])
 
 def repair_plan(request,out,call,event):
