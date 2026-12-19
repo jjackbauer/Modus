@@ -19,11 +19,21 @@ def check(root,out):
     # One disposable volume per job, shared between trusted preparation and offline tests only.
     name='web-'+uuid.uuid4().hex
     run('docker','pull',image)
+    print('RESOLVED',run('docker','image','inspect',image,'--format','{{index .RepoDigests 0}}'))
+    cfg=root/'.devcontainer/devcontainer.json'
+    if cfg.exists():
+        for base,pin in re.findall(r'((?:debian|rust):[a-z0-9.\-]+)@sha256:([a-f0-9]+)',cfg.read_text()):
+            run('docker','pull',base)
+            print('RESOLVED',base,run('docker','image','inspect',base,'--format','{{index .RepoDigests 0}}'))
+            try:
+                run('docker','manifest','inspect',base+'@sha256:'+pin)
+            except RuntimeError as exc:
+                print('REFERENCE REJECTED',base,str(exc)[:200])
     print('builder',run('docker','image','inspect',image,'--format','{{.Id}}'))
     run('docker','volume','create',name)
     def stage(network,script):
         return run('docker','run','--rm','--network='+network,'--cap-drop=ALL','--security-opt=no-new-privileges',
-                 '--user=15001:15001','--pids-limit=512','--memory=4g','--cpus=3','--read-only',
+                 '--user=15001:15001','--pids-limit=512','--memory=4g','--cpus=2','--read-only',
                  '--tmpfs=/tmp:rw,exec,size=500m','-v',str(root)+':/input:ro','-v',name+':/work',
                  '-e','HOME=/work','-e','CARGO_HOME=/work/.cargo','-e','RUSTUP_HOME=/work/.rustup',
                  '-e','RUSTUP_TOOLCHAIN='+toolchain+'-x86_64-unknown-linux-gnu','-w','/work',image,

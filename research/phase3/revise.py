@@ -11,7 +11,12 @@ def revise(request,out,call,event):
     require(issues,'no basis for amendment')
     index={str(i):v for i,v in enumerate(issues)}
     context=dict(architecture=source['architecture'],approvedDesign=view,issues=index)
-    changes=call('strategic','Prior UI review found issues crossing the API or architecture boundary. Resolve each against the exact contract. Return {version,amendments:{index:conciseString}}. Each issue index needs its own binding disposition, including affected versioned HTTP fields, transactions, state and consumers when applicable. State how to verify each. Supersede conflicting clauses explicitly. Do not change approved visual layouts. No implementation.',context,7800)
+    if request.get('priorVeto'):
+        v=request['priorVeto']
+        require(v['contract']==request['digest'] and v['state']=='amendments-veto','wrong history')
+        context['conflicts']=v['artifacts']
+        event('architecture-reopened',parent=v['run'])
+    changes=call('strategic','Prior UI review found issues crossing the API or architecture boundary. Resolve each against the exact contract. The previous point by point treatment caused contradictory clauses. Define one canonical transition table per shared invariant first in a new top level rules field of concise strings. Use one vocabulary for all interactions, resolve every prior conflict and refer to rules by ID from individual dispositions. Treat the new version as replacing previous proposals in full. Return {version,rules,amendments:{index:conciseString}}. Each issue index needs its own binding disposition, including affected versioned HTTP fields, transactions, state and consumers when applicable. State how to verify each. Supersede conflicting clauses explicitly. Do not change approved visual layouts. No implementation.',context,14600)
     out['artifacts']['changes']=changes
     require(set(changes['amendments'])==set(index) and all(changes['amendments'].values()),'missing disposition')
     votes={}
