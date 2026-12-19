@@ -224,7 +224,7 @@ class Broker:
                         failedHighUSD=_usd(total("estimateHighNano", [r for r in self.rows if r.get("status") == "failed"])),
                         **{k: total(k) for k in ("input", "hit", "miss", "output", "elapsedMs")})
 
-    def generate(self, role, system, prefix, suffix, max_tokens=4096, retry_of=None):
+    def generate(self, role, system, prefix, suffix, max_tokens=4096, retry_of=None, *, exact_edits=False):
         if (not all(type(s) is str for s in (role, system, prefix, suffix))
                 or not re.fullmatch("[a-zA-Z0-9_.-]{1,96}", role) or not system or not prefix
                 or type(max_tokens) is not int or not 1 <= max_tokens <= 65_536):
@@ -284,7 +284,7 @@ class Broker:
                     if framed:
                         from wire import decode
                         stage="framing"
-                        value=decode(role,content)
+                        value=decode(role,content,exact_edits=exact_edits)
                     else:
                         value=_json(content)
                 except json.JSONDecodeError as e:

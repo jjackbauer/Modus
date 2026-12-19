@@ -35,9 +35,9 @@ def edit_guidance(role, exact):
     if role != 'implementation' or not exact:
         return ''
     return ("\nExact edit record grammar (literal markers at column one):\n"
-            "@@FILE relative/path\n@@SEARCH\noriginal lines\n@@REPLACE\nreplacement lines\n@@END\n"
+            "@@FILE relative/path\n@@SEARCH\noriginal lines\n@@REPLACE\nreplacement lines\n@@SEARCH\nother original lines\n@@REPLACE\nother replacement lines\n@@END\n"
             "Use the actual owned path and source lines. Group every edit for a path in ONE "
-            "file record. Repeat only the search/replacement pair inside it. Close the file "
+            "file record. For EVERY additional replacement restart with @@SEARCH. Never emit two consecutive @@REPLACE blocks. Close the file "
             "once, after its last replacement. No fences, diff prefixes, or trailing explanation.")
 
 def produce(request):
@@ -58,12 +58,13 @@ def produce(request):
             prompt='Role: '+role+'\n'+task+'\nCurrent artifacts and findings:\n'+enc(context)
             guidance=edit_guidance(role,request.get('exactEdits'))
             prompt+=guidance
+            exact=bool(guidance)
             try:
-                result=broker.generate(role,SYSTEM,prefix,prompt,max_tokens=limit,retry_of=previous)
+                result=broker.generate(role,SYSTEM,prefix,prompt,max_tokens=limit,retry_of=previous, exact_edits=exact)
             except BrokerError as exc:
                 if not any(k in str(exc) for k in ('json-','output-limit','record-format')): raise
                 event('reformat',reason=str(exc),session=broker.sessions)
-                result=broker.generate(role,SYSTEM,prefix,prompt+'\nYour prior serialization failed ('+str(exc)+'). Use shorter values, one unique entry per record and preserve the requested format exactly. No extra text.'+guidance,max_tokens=min(60000,limit*2),retry_of=broker.sessions)
+                result=broker.generate(role,SYSTEM,prefix,prompt+'\nYour prior serialization failed ('+str(exc)+'). Use shorter values, one unique entry per record and preserve the requested format exactly. No extra text.'+guidance,max_tokens=min(60000,limit*2),retry_of=broker.sessions, exact_edits=exact)
             event('generated',role=role,session=broker.sessions,artifact=digest(enc(result)))
             return result
 

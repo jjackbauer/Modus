@@ -177,3 +177,23 @@ class BrokerTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class ExactFraming(unittest.TestCase):
+    def test_retry_keeps_failed_cost_and_single_valid_artifact(self):
+        bad='@@FILE file\n@@SEARCH\na\n@@REPLACE\nb\n@@REPLACE\nd\n@@END\n'
+        good=bad.replace('b\n@@REPLACE','b\n@@SEARCH\nc\n@@REPLACE')
+        with tempfile.TemporaryDirectory() as tmp, patch.object(broker,'_credentials',return_value=('mock','/')), \
+                patch.object(broker,'_post',side_effect=[reply(bad),reply(good)]):
+            path=Path(tmp)/'ledger'
+            b=Broker(path)
+            args=('implementation','system','base','repair')
+            with self.assertRaisesRegex(BrokerError,'record-format'):
+                b.generate(*args,exact_edits=True)
+            result=b.generate(*args,exact_edits=True,retry_of=1)
+            from edits import expand
+            self.assertEqual(expand({'file':'a\nc\n'},result)['files']['file'],'b\nd\n')
+            summary=Broker(path).summary()
+            self.assertEqual(summary['roles']['implementation']['failed'],1)
+            self.assertEqual(summary['roles']['implementation']['succeeded'],1)
+            self.assertEqual(summary['failedHighUSD'],summary['retryHighUSD'])
+            self.assertGreater(Decimal(summary['failedHighUSD']),0)

@@ -1,7 +1,7 @@
 """Avoid JSON string escaping in multiline artifacts. Decode only explicitly framed records."""
 from web import require
 
-def decode(role,content):
+def decode(role,content,*,exact_edits=False):
     if role=='designer':
         lines=content.strip().splitlines()
         design={'system':[], 'accessibility':[], 'screens':[]}
@@ -33,4 +33,11 @@ def decode(role,content):
             parts=[]
         else: parts.append(line)
     require(current is None and result,'incomplete file')
+    if exact_edits:
+        require(role=='implementation','edit role')
+        for body in result.values():
+            markers=[line for line in body.splitlines(keepends=True) if line.startswith('@@')]
+            require(body.startswith('@@SEARCH\n') and
+                    markers==['@@SEARCH\n','@@REPLACE\n']*(len(markers)//2),
+                    'expected alternating search and replacement markers')
     return {'files':result}

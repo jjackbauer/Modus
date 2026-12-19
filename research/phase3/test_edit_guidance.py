@@ -18,3 +18,15 @@ class EditGuidanceTests(unittest.TestCase):
         for bad in (raw+raw,raw+'explanation','~~~\n'+raw,raw[:-6],raw.replace('@@SEARCH\nc','@@END\n@@SEARCH\nc')):
             with self.assertRaises(ValueError):
                 decode('implementation',bad)
+
+class ExactMarkers(unittest.TestCase):
+    def test_invalid_inner_records_do_not_change_full_file_mode(self):
+        for body in ('@@SEARCH\na\n','@@SEARCH\na\n@@REPLACE\nb\n@@REPLACE\nc\n',
+                     '@@SEARCH\na\n@@REPLACE\nb\n@@BAD\n','@@REPLACE\na\n','x\n'):
+            wire='@@FILE a\n'+body+'@@END\n'
+            self.assertRaises(ValueError,decode,'implementation',wire,exact_edits=True)
+            self.assertEqual(decode('implementation',wire)['files']['a'],body)
+
+    def test_stale_lines_still_rejected_after_valid_framing(self):
+        raw=decode('implementation','@@FILE a\n@@SEARCH\nx\n@@REPLACE\ny\n@@END\n',exact_edits=True)
+        self.assertRaises(ValueError,expand,{'a':'z\n'},raw)
