@@ -46,7 +46,7 @@ def build():
     if cmd('git','rev-parse','HEAD')!='ac3da4f93f43750b592e414d266f5be1123424cc':
         raise ValueError('unexpected commit')
     cmd('cargo','test','--locked','--quiet')
-    before=mutate('generated','model = staged;')
+    before=mutate('generated','                        model = staged;')
     cmd('git','restore','src/main.rs')
     cmd('git','apply','--index',str(here/'rollback.patch'))
     expected=(here/'control-tree.txt').read_text().strip()
