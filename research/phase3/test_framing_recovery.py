@@ -105,3 +105,28 @@ class Recovery(unittest.TestCase):
             receipt=apply(request(),out,'1','fixture',Path(root)/'stage')
             self.assertEqual(receipt['status'],'build-pending')
             self.assertFalse(out['accepted'])
+
+    def test_source_role_and_causal_order_are_bound(self):
+        from copy import deepcopy
+        original=self.run_fixture(GOOD,VETO)
+        for change in ('role','late','bool','negative','outside_scope'):
+            out=deepcopy(original)
+            req=request()
+            events=out['events']
+            e=next(e for e in events if e.get('role')=='implementation' and e['kind']=='generated')
+            if change=='role':
+                e['role']='test-engineering'
+            elif change=='late':
+                events.remove(e)
+                events.insert(-1,e)
+            elif change=='bool':
+                e['session']=True
+            elif change=='negative':
+                e['session']=-2
+            else:
+                req['scope']['owned']=['different']
+            with self.subTest(change=change),tempfile.TemporaryDirectory() as root:
+                folder=Path(root)/'stage'
+                with self.assertRaises(ValueError):
+                    apply(req,out,'1','fixture',folder)
+                self.assertFalse(folder.exists())

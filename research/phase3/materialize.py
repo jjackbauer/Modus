@@ -4,6 +4,27 @@ from pathlib import Path
 from governance import digest,fileset,approved
 from web import require
 
+def verify_source(out,rows,original,scope=None):
+    """A digest alone cannot establish who produced a change or in what order."""
+    events=out['events']
+    generation=[i for i,e in enumerate(events) if e['kind']=='generated'
+                and e['role'] in ('implementation','test-engineering')]
+    sources=[i for i,e in enumerate(events) if e['kind']=='source-proposed']
+    require(len(generation)==len(sources)==1 and generation[0]<sources[0],'source order')
+    event=events[generation[0]]
+    session=event['session']
+    require(type(session) is int and 0<session and session*2<len(rows),'source session')
+    start=rows[session*2-1]['data']
+    finish=rows[session*2]['data']
+    require(start.get('event')=='reserve' and start.get('role')==event['role'] and
+            start.get('id')==session==finish.get('id') and finish.get('event')=='finish'
+            and finish.get('status')=='succeeded' and
+            finish.get('result')==event['artifact']==digest(original),'unbound source')
+    if scope is not None:
+        require(all(any(path==s or (s.endswith('/') and path.startswith(s))
+                        for s in scope['owned']) for path in out['artifacts']['proposal']['files']),
+                'source outside ownership')
+
 def verify_review(out,rows):
     """Bind the recorded decision to the successful reviewer session before staging."""
     review=out['artifacts']['review']
@@ -39,21 +60,19 @@ def apply(req,out,run,revision,folder):
     approved(req['planning']['artifacts'])
     proposal=out['artifacts']['proposal']
     events=out['events']
-    generated=[e for e in events if e['kind']=='generated' and e['role'] in ('implementation','test-engineering')]
     source=[e for e in events if e['kind']=='source-proposed']
     original=proposal
     if req.get('exactEdits'):
         from edits import expand
         original=out['artifacts']['edits']
         require(expand(req['files'],original)==proposal,'edit mismatch')
-    require(len(generated)==len(source)==1 and generated[0]['artifact']==digest(original),'model attribution')
     rows=[json.loads(l) for l in out['ledger'].splitlines()]
     head='0'*64
     for row in rows:
         require(head==row['previous'] and digest([head,row['data']])==row['digest'],'ledger chain')
         head=row['digest']
-    require(head==out['usage']['head'] and
-            rows[2*generated[0]['session']]['data']['result']==digest(original),'session identity')
+    require(head==out['usage']['head'],'ledger head')
+    verify_source(out,rows,original,req.get('scope'))
     verify_review(out,rows)
     require(all(k.split('/')[-1].lower()!='cargo.lock' for k in proposal['files']),'managed lockfile')
     files=req['files']|proposal['files']
