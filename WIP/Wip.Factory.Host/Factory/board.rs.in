@@ -94,7 +94,7 @@ fn draw_screen(s:&Screen,focus:i32){
     label("WORKSPACE",26,114,152,META,0xAEBBD7,true);
     rect(24,555,148,1,0x333E59);
     round(25,585,10,10,5,0x5CDAC3);
-    label("Saved locally",45,578,138,14,0xCED8EF,false);
+    label("Local storage",45,578,138,14,0xCED8EF,false);
     if s.editing {
         label("TASK DETAILS",228,31,400,META,BRAND,true);
         text(if s.existing {"Edit task"} else {"New task"},228,57,560,44,TITLE,INK,true,false);

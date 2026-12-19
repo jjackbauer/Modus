@@ -74,14 +74,12 @@ def probe(binary):
                     create('fresh')
                 if case in ('control','denied','interrupted'):
                     rows = json.loads(path.read_bytes())
-                    print(case, [r['title'] for r in rows], flush=True)
                     ok = len(rows)==2 and rows[0]==seed and rows[1]['title']=='fresh'
                     app.terminate()
                     app.wait(timeout=5)
                     app = launch()
                     time.sleep(.55)
                     after = screen()
-                    print('recognized', repr(after[:450]), flush=True)
                     ok &= 'original' in after and 'fresh' in after and 'ghost' not in after
                     if case == 'denied':
                         ok &= unchanged and 'ghost' not in display

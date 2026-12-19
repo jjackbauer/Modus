@@ -146,6 +146,15 @@ internal sealed record DesktopDesign(string Item, string Contract, string Head, 
         Never duplicate them. Short event notices or storage errors only, maximum 32 characters. No task titles in status.
         Open New and Edit with an empty message string. Only a rejected Save can return a nonempty editor message.
         Show Required on a rejected empty title. Save edits in place preserving completion.
+        Daymark compatibility profile: one binary src/main.rs, no parallel library or alternate reducer.
+        Organize modules beneath that root. Use #[cfg(test)] tests on the same reducer and file operations.
+        Preserve existing daymark/tasks.json (Windows Daymark/tasks.json) containing a JSON array of
+        {id:u64,title:String,project:String,date:String,priority:String,done:bool}. Keep IDs stable.
+        Only NotFound means empty. Refuse mutations after a failed load, including malformed or unsupported data.
+        Keep a visible short 'Load error' notice while blocked. Never replace unreadable bytes.
+        Stage mutations on a copy. Serialize, flush and atomically replace before publishing state.
+        On failure render the last committed list with 'Save error'. Failed edits must never leak to later saves.
+        Test malformed reads, write failure, rollback and restart on the actual production path.
         Render after every action. No store, business logic or tests are supplied. Use a headless reducer and test it.
         The UI module is content-pinned. Do not recreate, modify, copy or rename it. Never start the GUI in unit tests.
         """;

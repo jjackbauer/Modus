@@ -341,6 +341,13 @@ public sealed partial class RealModelImplementationRunner : IImplementationStage
                 + PromptData(new { board.Digest, approvedDesign = JsonSerializer.Deserialize<JsonElement>(design) }) };
             workDispatch = await Retrospective.PrepareAsync(workDispatch, entrySource, request.FrozenDesktop, worktree, cancellationToken).ConfigureAwait(false);
             workDispatch = workDispatch with { Task = workDispatch.Task + "\n" + DesktopDesign.Adapter };
+            if (request.RecoveryOrdinal > 0 && request.NativeRepair is null)
+            {
+                var evidence = history.Where(t => t.AgentDefinitionId == workDispatch.AgentDefinitionId)
+                    .TakeLast(3).Select(t => t.Summary).ToArray();
+                if (evidence.Length > 0)
+                    workDispatch = workDispatch with { Task = workDispatch.Task + "\n" + RecoveryAdvice(evidence) };
+            }
         }
         var dispatch = await dispatcher.ExecuteAsync(workDispatch, cancellationToken).ConfigureAwait(false);
 
@@ -1193,6 +1200,24 @@ public sealed partial class RealModelImplementationRunner : IImplementationStage
 
         return prompt;
     }
+    // Emit only allowlisted categories. Never append free-form trace data to the next prompt.
+    internal static string RecoveryAdvice(string[] observations)
+    {
+        var latest = observations[^1];
+        var recurring = observations.Length > 1 && observations.TakeLast(2).All(s => s.Contains("check=101", StringComparison.Ordinal));
+        var intervention = latest.Contains("failedTests=", StringComparison.Ordinal)
+            ? "The host rejected tests after dispatch. Reproduce the failing production transition under isolated paths and compare restart state."
+            : latest.Contains("patch-context-not-found", StringComparison.Ordinal)
+            ? "Patch context missed. Refresh the smallest exact span and reconcile the interface before another edit."
+            : latest.Contains("E0432", StringComparison.Ordinal)
+            ? "Unresolved import. Compare the manifest, module exports and actual binary imports before changing dependencies."
+            : recurring
+            ? "Two sessions reported failing checks. Isolate one shared dependency or API mismatch and test a minimal hypothesis before expanding edits."
+            : "Evidence is incomplete. Establish one current failing assertion before choosing a repair.";
+        return "Use this observed evidence in preference to ordinal recovery hints. " + intervention
+            + " Preserve every verified behavior. A changed file alone is not progress.";
+    }
+
     internal static RunCommandTool CreateCommandTool(bool rustDesktop) => rustDesktop ? RunCommandTool.ForCargo() : new();
 
     internal static bool ShouldFocusRustRepair(string prior, bool stalled) =>

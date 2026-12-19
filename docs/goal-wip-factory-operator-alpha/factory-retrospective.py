@@ -237,7 +237,11 @@ def summarize(win, linux, run, attempt, sha, windows_status, linux_status, visio
                 rows.append(["layout","failed",digest(file.read_bytes())])
     retrylog = win / "remediation.jsonl"
     retries = sum(1 for line in retrylog.read_bytes().splitlines() if b'"allowed":true' in line) if bound and retrylog.is_file() else 0
+    import runpy
+    ledger = runpy.run_path(str(Path(__file__).resolve().parents[2] / "research/integrity/ledger.py"))
+    accounting = ledger["measure"](trial, sessions) if bound else None
     return dict(run=run, attempt=attempt, factory=sha, contract=contract_hash, outcome=outcome,
+                accounting=accounting, product=delivery.get("mergedSha") if windows else None,
                 windows=windows_status, linux=linux_status, vision=vision_status, bound=bound, retries=retries, dispatches=len(sessions),
                 inputTokens=sum(number(s.get("InputTokens")) for s in sessions),
                 outputTokens=sum(number(s.get("OutputTokens")) for s in sessions),

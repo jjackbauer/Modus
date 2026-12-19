@@ -117,6 +117,22 @@ def main():
     binary = binaries[0]
     require(binary.read_bytes()[:4] == b"\x7fELF", "native ELF executable required")
     binary_hash = digest(binary)
+    # Daymark single-root contract. Reject parallel library targets even when their tests pass.
+    metadata = json.loads(run(["cargo", "metadata", "--locked", "--offline", "--format-version", "1", "--no-deps"], repo))
+    targets = [t for package in metadata["packages"] for t in package["targets"]]
+    roots = [t for t in targets if "bin" in t["kind"]]
+    require(len(roots)==1 and roots[0]["name"]==binary.name and roots[0]["test"]
+            and Path(roots[0]["src_path"]).resolve()==(repo/"src/main.rs").resolve()
+            and not any("lib" in kind for t in targets for kind in t["kind"])
+            and not (repo/"src/lib.rs").exists(), "Daymark requires a single production root without shadow library")
+    execution = run(["cargo","test",*common,"--bin",binary.name],repo,out/"binary-tests.log")
+    binary_tests = sum(int(n) for n in re.findall(r"test result: ok\. (\d+) passed;",execution))
+    require(binary_tests>0, "no production binary tests")
+    adapter = Path(__file__).resolve().parents[2] / "research/integrity/daymark.py"
+    faults = out / "faults.json"
+    run([sys.executable,"-I",str(adapter),str(binary.resolve()),str(faults.resolve())],log=out/"faults.log",timeout=180)
+    receipt = json.loads(faults.read_bytes())
+    require(receipt["passed"] is True and receipt["binary"]==binary_hash,"native data integrity rejected")
     frames = out / "native-gui"
     frames.mkdir()
     driver = Path(__file__).resolve().parents[2] / "WIP" / "Wip.Factory.Host" / "Factory" / "desktop_gui.py"
@@ -153,7 +169,7 @@ def main():
     proof = {"platform": "linux", "factorySha": delivered["factorySha"], "runId": delivered["runId"],
              "mergedSha": commit, "mergedTreeSha": tree, "contractDigest": delivered["contractDigest"],
              "windowsBinarySha256": delivered["windowsBinarySha256"],
-             "binary": binary.name, "binarySha256": binary_hash, "cargoPassedTests": passed,
+             "binary": binary.name, "binarySha256": binary_hash, "cargoPassedTests": passed, "binaryTests": binary_tests, "faultDigest": digest(faults),
              "scenarios": [s["id"] for s in plan], "observations": observations}
     visual=json.loads((frames/"visual.json").read_bytes())
     require(visual["passed"] and visual["pointer"] and visual["design"]==delivered["designDigest"] and

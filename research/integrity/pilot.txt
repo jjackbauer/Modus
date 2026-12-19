@@ -1,1 +1,1 @@
-1 frozen production, branch-local history
+2 cold start, Daymark compatibility and native storage gate, evidence-based recovery
