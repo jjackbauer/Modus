@@ -177,6 +177,12 @@ function verifyDispatch(manifest) {
   mkdirSync(scratchPath);
   const scratch=require('node:fs').realpathSync.native(scratchPath);
   const corpus=path.join(dir,'corpus');
+  // Pilot A admits only the exact prior four-vote asset into the ordinary read-verified cache.
+  const receipt = readFileSync('research/integrity/approved-design.json');
+  if (createHash('sha256').update(receipt).digest('hex') !== '7588d83edd14509f1725ab3a1370e2697a2a20ddaef3da8eb6b799ffad035dd5') throw new Error('Upstream approval changed');
+  const cache = path.join(workspace,'control','desktop-design');
+  mkdirSync(cache,{recursive:true});
+  writeFileSync(path.join(cache,'4eec0143b021d01c1d22d6585208f2ace02a792f8d320a5d551becb81cd0055d-1.json'),receipt,{flag:'wx'});
   const child = spawn('dotnet', [host, 'factory', 'ui', '--repo', repo,
     '--control-root', path.join(workspace,'control'), '--port', String(port)], { windowsHide: true, env:{...process.env,WIP_FACTORY_CORPUS:corpus,TEMP:scratch,TMP:scratch,TMPDIR:scratch,...provider} });
   const { chromium } = require('playwright');

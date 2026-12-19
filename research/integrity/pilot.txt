@@ -1,1 +1,1 @@
-2 cold start, Daymark compatibility and native storage gate, evidence-based recovery
+One producer, prior four-vote design asset, all QA retained.

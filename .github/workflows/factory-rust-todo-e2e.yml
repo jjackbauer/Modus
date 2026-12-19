@@ -1,13 +1,13 @@
 name: Factory Rust todo delivery
 on:
   push:
-    branches: [research/production-integrity-4724599]
+    branches: [research/single-implementer-pilot-4d37994]
     paths: ['research/integrity/pilot.txt']
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: integrity-research-pilot
+  group: integrity-single-producer
   cancel-in-progress: false
 jobs:
   operator-ui:
@@ -58,7 +58,7 @@ jobs:
           $runs = gh api "repos/$env:GITHUB_REPOSITORY/actions/workflows/$workflow/runs?branch=$branch&per_page=30" --jq '[.workflow_runs[] | {databaseId:.id,status,attempt:.run_attempt,event}]'
           if ($LASTEXITCODE -ne 0) { throw "Cannot read factory history" }
           foreach ($r in ($runs | ConvertFrom-Json)) {
-            if ($env:GITHUB_REF_NAME -eq "research/production-integrity-4724599") { break } # match cold pilot 1
+            if ($env:GITHUB_REF_NAME -eq "research/single-implementer-pilot-4d37994") { break } # match cold pilot 1
             if ($r.event -notin @('push','workflow_dispatch') -or $r.status -ne 'completed' -or $r.databaseId -ge [long]$env:GITHUB_RUN_ID) { continue }
             $name = "factory-shared-corpus-$($r.attempt)"
             $artifact = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$($r.databaseId)/artifacts?name=$name" --jq '.artifacts[] | select(.expired == false) | .id'
