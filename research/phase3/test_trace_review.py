@@ -1,0 +1,30 @@
+import unittest
+from trace_review import replay
+from governance import digest
+
+class Trace(unittest.TestCase):
+    def setUp(self):
+        self.req=dict(files={'p':'a\nb','keep':'x'},changes={'p':'a\nc'})
+        self.req.update(base=digest(self.req['files']),candidate=digest(self.req['files']|self.req['changes']))
+        self.row=dict(path='p',line=2,trace='new return',negative='bad input refused')
+        self.out=dict(artifacts={},accepted=False)
+    def invoke(self,reply):
+        def call(role,task,ctx,limit):
+            self.assertEqual(role,'change-trace')
+            self.assertEqual(ctx['before'],{'p':'a\nb'})
+            self.assertEqual(ctx['after'],{'p':'a\nc'})
+            return reply
+        replay(self.req,self.out,call,lambda *a,**kw:None)
+    def test_no_delivery_authority(self):
+        self.invoke(dict(evidence=[self.row]))
+        self.assertEqual(self.out['state'],'trace-only')
+        self.assertFalse(self.out['accepted'])
+        self.assertEqual(list(self.out['artifacts']),['trace'])
+    def test_invalid_or_overreaching_trace(self):
+        for reply in [dict(evidence=[]),dict(evidence=[self.row],approve=True),
+                      dict(evidence=[dict(self.row,line=1)]),dict(evidence=[dict(self.row,path='keep')]),
+                      dict(evidence=[dict(self.row,negative='')]),dict(evidence=[self.row,self.row])]:
+            with self.assertRaises(ValueError): self.invoke(reply)
+    def test_drift(self):
+        self.req['changes']['p']='d'
+        with self.assertRaises(ValueError): self.invoke(dict(evidence=[self.row]))

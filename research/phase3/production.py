@@ -110,6 +110,9 @@ def produce(request):
             event('admitted',fixture=PIN)
             if request['event']=='plan':
                 propose()
+            elif request['event']=='trace-change':
+                from trace_review import replay
+                replay(request,out,call,event)
             elif request['event']=='implement':
                 from implement import implement, repair_plan
                 if request.get('replan'):
