@@ -8,6 +8,12 @@ root=Path(__file__).parent
 rows=[json.loads(l) for l in (root/'frozen.jsonl').read_text().splitlines()]
 verify(rows,'c2885a7baeb24541c5b06c858c9e209d81800603b553bce60ed66ff071d9a78c')
 pilots=[json.loads(Path(p).read_bytes()) for p in sys.argv[2:]]
+receipts=[json.loads(line) for line in (root/'pilots/receipts.jsonl').read_text().splitlines()]
+verify(receipts,'1fc0a64cfe7c69bac50e2b7fb0595b1320b997aff92c71aaba3bed7d473bfef8')
+by_run={r['data']['run']:r['data'] for r in receipts}
+if len({p['run'] for p in pilots})!=len(pilots) or any(by_run.get(p['run'])!=p for p in pilots):
+    raise ValueError('pilot differs from frozen study')
+pilots.sort(key=lambda p:int(p['run']))
 for pilot in pilots:
     pilot['condition']=pilot.get('condition','Frozen' if pilot['run']=='50432846458' else 'Intervention')
 payload=dict(history=rows,pilots=pilots,
@@ -28,6 +34,7 @@ page="""<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport con
 <h2>Inference by role</h2><section id=roles></section>
 <h2>Execution ledger</h2><section id=runs></section>
 <h2>Independent checks · native products</h2><section id=faults></section>
+<p>The single producer stopped before delivery QA inference. Its diagnostic Linux rebuild passed all seven probes. The Windows replacement function lost committed data under a missing temporary file. No autonomous pilot met independent acceptance. The single producer reused an approved design costing $0.000809364. Its marginal estimate excludes that upstream cost.</p>
 <p>Production mutation kills rose from 6/7 to 7/7 on the manually corrected control. The deterministic visual checker went from 6/20 false approvals to 0/20 on the same perturbed frames. No original frame was rejected (18 tested). A second product reproduced all 12 initial misses across four capture sets. The revised checker caught all 40 perturbations and passed all 36 unmodified frames. These are in-sample checks.</p>
 <footer><small>Historical duration comes from the audit. Inference estimates use $0.003 cached, $0.15 uncached and $0.60 output per million tokens for deepseek-flash. No invoice, CI tariff or human time is assumed. Missing observations are shown as —. First-pass candidates have one implementation session, no recorded session failure, design rejection or outer retry. Internal failed checks are listed separately. No causal comparison is implied.</small></footer>
 <script id=raw type=application/json>DATAHERE</script><script>
@@ -54,7 +61,7 @@ let m=$('metric').value,max=Math.max(...rows.map(r=>r[m]),.00001);$('bars').repl
 for(let r of rows){let b=document.createElement('button');b.style.height=Math.max(2,100*r[m]/max)+'%';b.className=r.outcome==='passed'?'ok':'';b.title=r.run+' · '+fmt(r[m]);b.setAttribute('aria-label',b.title);b.onclick=()=>inspect(r);$('bars').append(b)}inspect(rows.at(-1));
 table('roles',['Role','Sessions','Failed sessions','Input','Output','USD'],[...new Set(sessions.map(s=>s.role))].map(k=>{let a=sessions.filter(s=>s.role===k&&s.kind==='session');return [k.slice(8),a.length,a.filter(s=>s.outcome==='Failed').length,fmt(sum(a,'input')),fmt(sum(a,'output')),fmt(sum(a,'estimate'))]}));
 table('runs',['Run','Condition','Factory','Status','Impl.','Failed impl.','Retries','Design veto rounds','Seconds','USD'],rows.map(r=>{let a=document.createElement('a');a.href='https://github.com/jjackbauer/Modus/actions/runs/'+r.run;a.textContent=r.run;return [a,r.condition||'History',r.factory.slice(0,8),r.outcome,r.implementationAttempts,r.failedImplementations,r.retries,r.designRejections,r.seconds,fmt(r.measuredEstimate)]}))}
-const sources=[['Archived Linux',raw.evidence.faults],['Archived Windows',raw.evidence.windows],...raw.pilots.filter(r=>r.nativeFaults).map(r=>[r.condition+' Linux',r.nativeFaults]),['Archived repair Linux',raw.evidence.corrected],...['linux','windows'].map(os=>['Supervised '+os,raw.evidence['manual-'+os]?.faults])];
+const sources=[['Archived Linux',raw.evidence.faults],['Archived Windows',raw.evidence.windows],...raw.pilots.filter(r=>r.nativeFaults).map(r=>[r.condition+' Linux',r.nativeFaults]),['Single rebuild Linux',raw.evidence['single-rebuilt']],['Archived repair Linux',raw.evidence.corrected],...['linux','windows'].map(os=>['Supervised '+os,raw.evidence['manual-'+os]?.faults])];
 table('faults',['Scenario',...sources.map(a=>a[0])],Object.keys(raw.evidence.faults.checks).map(k=>[k,...sources.map(([,r])=>r?.checks?.[k]?.passed==null?'—':r.checks[k].passed?'Pass':'Fail')]));
 document.querySelectorAll('select').forEach(s=>s.onchange=draw);$('download').onclick=()=>{let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(raw)],{type:'application/json'}));a.download='modus-evidence.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)};draw()
 </script></html>"""

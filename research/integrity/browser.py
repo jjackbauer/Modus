@@ -16,4 +16,9 @@ with sync_playwright() as p:
  page.select_option('#group','pilots')
  page.select_option('#filter','all')
  print(page.locator('#cards').inner_text())
+ assert page.locator('#bars button').count()==3
+ assert 'Single rebuild Linux' in page.locator('#faults').inner_text()
+ page.locator('#bars button').last.click()
+ assert 'Including prior design' in page.locator('#detail').inner_text()
+ assert page.evaluate("document.documentElement.scrollWidth") <= 390
  browser.close()
