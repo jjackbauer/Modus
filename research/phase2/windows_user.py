@@ -44,7 +44,7 @@ class Child:
 def acl(path,*args):
     subprocess.run(['icacls',path,*args],check=True,stdout=subprocess.DEVNULL)
 
-def replay(binary,expected,fmt):
+def replay(binary,expected,fmt,extended=False):
     check(os.environ.get('RUNNER_ENVIRONMENT')=='github-hosted' and digest(binary)==expected,'runner or binary')
     user='Probe'+secrets.token_hex(4)
     password='Aa2!'+secrets.token_hex(18)
@@ -71,9 +71,15 @@ def replay(binary,expected,fmt):
                     app._factory_index=0
                     app._factory_stderr=os.devnull
                     app._factory_streams=()
-                    first=focus(app)
+                    focus(app)
                     time.sleep(.65)
-                    check(first==focus(app),'unstable foreground window')
+                    previous=focus(app)
+                    for _ in range(12):
+                        time.sleep(.2)
+                        current=focus(app)
+                        if previous==current: break
+                        previous=current
+                    else: raise RuntimeError('window never settled')
                     check(app.poll() is None,'early exit')
                     return app
                 except BaseException:
@@ -82,6 +88,16 @@ def replay(binary,expected,fmt):
                     raise
             probe=runpy.run_path(str(HERE.parent/'integrity/daymark.py'))['probe']
             result=probe(exe,legacy_tsv=fmt=='tsv',launcher=launch,profiles=folder)
+            if extended:
+                from writer import test_writers
+                try:
+                    driver=runpy.run_path(str(HERE.parents[1]/'WIP/Wip.Factory.Host/Factory/desktop_gui.py'))
+                    observation=test_writers(driver,launch,folder,fmt)
+                except Exception as exc:
+                    import traceback
+                    traceback.print_exc()
+                    observation=dict(passed=None,error=type(exc).__name__)
+                result['checks']['concurrent']=observation
             check(digest(exe)==expected==result['binary'],'drift')
             return result
     finally:

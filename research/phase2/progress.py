@@ -13,6 +13,8 @@ def observations(spec,reports):
     passed,failed,unknown=set(),set(),set()
     sources={}
     for platform,names in SCOPE.items():
+        if platform=='windows' and spec.get('version',2)==3:
+            names=names|{'concurrent'}
         keys={platform+'/'+n for n in names}
         if platform not in reports:
             unknown.update(keys)

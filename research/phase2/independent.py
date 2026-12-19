@@ -33,12 +33,13 @@ def evaluate(spec,platform):
     report=dict(run=os.environ['GITHUB_RUN_ID'],evaluation=os.environ['GITHUB_SHA'],
                 factory=spec['factorySha'],production=spec['runId'],platform=platform,
                 product=spec['mergedSha'],tree=spec['mergedTreeSha'],contract=spec['contractDigest'][7:],
-                format=spec['format'],scope='diagnostic',version=2)
+                format=spec['format'],scope='diagnostic',version=3)
     if platform=='windows':
         from windows_user import replay
-        report.update(replay(validate(spec),spec['windowsBinarySha256'],spec['format']))
+        report.update(replay(validate(spec),spec['windowsBinarySha256'],spec['format'],extended=True))
         report.update(adapter=digest(HERE/'windows_user.py'),driver=digest(HERE.parent/'integrity/daymark.py'))
-        required=7
+        report['supplement']=digest(HERE/'writer.py')
+        required=8
     elif platform=='linux':
         from native import probe, UID, INJECT
         binary=Path('release/daymark').resolve()

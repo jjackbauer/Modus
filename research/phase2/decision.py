@@ -8,12 +8,13 @@ from govern import finding, directive
 def decide(pin,paths,run,evaluator,linux_hash):
     spec=dict(product=pin['mergedSha'],tree=pin['mergedTreeSha'],factory=pin['factorySha'],
               contract=pin['contractDigest'].removeprefix('sha256:'),block=pin.get('block',pin['runId']),receipts={})
+    spec['version']=pin.get('version',2)
     evidence={}
     for platform,path in paths.items():
         if not path.exists(): continue
         r=json.loads(path.read_bytes())
         check(r['run']==run and r['production']==pin['runId'] and r['factory']==pin['factorySha']
-              and r['format']==pin['format'] and r['version']==2,'cross-run report')
+              and r['format']==pin['format'] and r['version']==spec['version'] and spec['version'] in (2,3),'cross-run report')
         binary=pin['windowsBinarySha256'] if platform=='windows' else linux_hash
         spec['receipts'][platform]=dict(digest=digest(path),binary=binary,evaluation=evaluator)
         evidence[platform]=path
@@ -43,6 +44,7 @@ def decide(pin,paths,run,evaluator,linux_hash):
 
 if __name__=='__main__':
     pin=json.loads((HERE/'sealed.json').read_bytes())
+    pin['version']=3
     decision=decide(pin,{k:Path('evidence')/('independent-'+k)/'observations.json' for k in ['windows','linux']},
                     os.environ['GITHUB_RUN_ID'],os.environ['GITHUB_SHA'],os.environ.get('BINARY'))
     Path('decision.json').write_text(json.dumps(decision,indent=2))

@@ -11,6 +11,7 @@ def bind(spec,folder):
     check(digest(verdict)==d['digest'],'decision digest')
     pin=dict(runId=spec['run'],factorySha=spec['factory'],contractDigest='sha256:'+spec['contract'],
              mergedSha=spec['product'],mergedTreeSha=spec['tree'],windowsBinarySha256=spec['windows'],format=spec['format'])
+    pin['version']=d.get('version',2)
     calculated=decide(pin,paths,d['run'],d['revision'],spec['linux'])
     check(calculated==json.loads(verdict.read_bytes()) and calculated['route']=='implementation'
           and not calculated['state']['U'] and calculated['state']['D'],'unreproducible or incomplete decision')
@@ -44,7 +45,7 @@ def stage(root,run,folder):
     spec=dict(product=delivery['mergedSha'],tree=delivery['mergedTreeSha'],factory=delivery['factorySha'],
               input='delivered.bundle',hash=delivery['bundleSha256'],contract=original['contract'],format=original['format'],
               design=design.name,approval=digest(design),run=production,windows=delivery['windowsBinarySha256'],
-              linux=linux['binary'],ancestor=parent['product'],evaluation=dict(run=run,revision=linux['evaluation'],
+              linux=linux['binary'],ancestor=parent['product'],evaluation=dict(run=run,version=linux['version'],revision=linux['evaluation'],
               digest=digest(folder/(run+'-decision.json'))))
     tests=op.parent/'native/cargo-test.log'
     if tests.exists() and 'test result: FAILED' in tests.read_text():
