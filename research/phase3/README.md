@@ -28,3 +28,9 @@ A design requires independent affirmative votes from the strategic, tactical and
 ## Authority limits
 
 The controller still chooses the next event, pins artifacts, checks actual runtime evidence, limits total spend and stages Git objects. It never supplies implementation code. This remains a supervised experiment in autonomous generation. A future controller needs authenticated dispatch history and independent receipts for every accepted prerequisite. The generic comparison and stagnation utilities are tested in isolation. No live promotion, automatic rollback, scheduled learning or context-size benefit has been established. Credentials, authenticated holdouts, business data and product findings stay private.
+
+## Narrow corrections and Cargo provenance
+
+The opt-in exactEdits correction type uses original, unique, non-overlapping line ranges in existing files. The model supplies the old and new blocks. The worker and private materializer replay them independently. A conflict leaves no candidate. Broad changes and test-only work use full files. Neither mode grants delivery.
+
+For a controlled Cargo resolution, pin the expected private workflow, run, attempt, original candidate digest, archive identity and the digest from the trusted preparation step. Run lock_event.py on the metadata, inert tree and downloaded archive as specified by its stage arguments. The only output files are the exact Cargo-produced bytes and a provenance event. A downstream controller can create a single-file tree delta over that exact candidate and must record the resulting tree before admitting any subsequent changes. A lock is a preparation result only. On subsequent diagnostics fetch must be locked, and the checked-in bytes must match the offline worker. Renew dependencies only in a separate explicit resolution event. Source review, compilation, execution and acceptance remain independent.

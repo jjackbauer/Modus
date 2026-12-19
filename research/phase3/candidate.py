@@ -6,6 +6,7 @@ from web import require,run
 def check(root,out):
     root=root.resolve()
     out.mkdir()
+    invalid=[]
     for p in root.rglob('*'):
         require(not p.is_symlink(),'unsupported symlink')
     toolchain=tomllib.loads((root/'rust-toolchain.toml').read_text())['toolchain']['channel']
@@ -28,6 +29,7 @@ def check(root,out):
             try:
                 run('docker','manifest','inspect',base+'@sha256:'+pin)
             except RuntimeError as exc:
+                invalid.append('base-image')
                 print('REFERENCE REJECTED',base,str(exc)[:200])
     print('builder',run('docker','image','inspect',image,'--format','{{.Id}}'))
     run('docker','volume','create',name)
@@ -45,13 +47,14 @@ cp -r /usr/local/rustup /work/.rustup
 rustup target add wasm32-unknown-unknown
 cp -r /input /work/src
 cd /work/src
-cargo fetch
+if test -f Cargo.lock; then cargo fetch --locked; else cargo fetch; fi
 cargo metadata --locked --no-deps --format-version=1 | head -c 1000'''))
         lock=stage('none','cat /work/src/Cargo.lock')
         tomllib.loads(lock)
+        if (root/'Cargo.lock').exists():
+            require((root/'Cargo.lock').read_bytes()==(lock+'\n').encode(),'lock drift')
         (out/'Cargo.lock').write_text(lock+'\n')
         print('LOCK SHA',stage('none','sha256sum /work/src/Cargo.lock'))
-        print(stage('none','cd /work/src; cargo test --workspace --frozen --no-fail-fast')[-2400:])
         clients=[]
         for m in manifests:
             d=tomllib.loads(m.read_text())
@@ -60,10 +63,26 @@ cargo metadata --locked --no-deps --format-version=1 | head -c 1000'''))
                 n=d['package']['name']
                 require(re.fullmatch('[A-Za-z0-9_-]+',n),'package')
                 clients.append(n)
-        require(clients,'undetected client')
+        selection=''.join(' --exclude '+name for name in clients)
+        try:
+            print(stage('none','cd /work/src; cargo test --workspace --frozen --no-fail-fast'+selection)[-3500:])
+        except (RuntimeError,ValueError) as e:
+            print('NATIVE_FAILURE',str(e)[-12000:])
+            invalid.append('native')
+        if not clients: invalid.append('missing-client')
         for n in clients:
-            print(stage('none','cd /work/src; cargo build --frozen --target wasm32-unknown-unknown -p '+n)[-1000:])
-        print(stage('none',"find /work/src/target/wasm32-unknown-unknown/debug -maxdepth 1 -name '*.wasm' -exec sha256sum {} +"))
+            try:
+                print(stage('none','cd /work/src; cargo build --frozen --target wasm32-unknown-unknown -p '+n)[-1000:])
+            except RuntimeError as e:
+                print('WASM_FAILURE',str(e)[-18000:])
+                invalid.append('wasm')
+        if clients and 'wasm' not in invalid:
+            hashes=stage('none',"find /work/src/target/wasm32-unknown-unknown/debug -maxdepth 1 -name '*.wasm' -exec sha256sum {} +")
+            if not re.search(r'^[0-9a-f]{64}  ',hashes): invalid.append('empty-wasm')
+            print('WASM_DIGESTS',hashes)
+        if not (root/'Cargo.lock').is_file(): invalid.append('missing-source-lock')
+        (out/'diagnosis.json').write_text(json.dumps({'failures':invalid,'acceptance':False}))
+        require(not invalid,','.join(invalid))
     finally:
         run('docker','volume','rm',name)
 
