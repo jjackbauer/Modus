@@ -1,0 +1,65 @@
+{
+  "state": {
+    "block": "50459888986",
+    "contract": "ab3580df8b6cba1c1cd8a4f21732d1fcd0371e2e67584b4ceded0f6fe8d55c13",
+    "product": "146a1d5b32ae5ebd13ca25f579fab2ca2b9dc52c",
+    "tree": "9237012f0a925a2d92878fa52d79c3572ffeb1d0",
+    "D": [],
+    "V": [],
+    "U": [
+      "linux/afterReplace",
+      "linux/beforeReplace",
+      "linux/concurrent",
+      "linux/control",
+      "linux/corrupt",
+      "linux/denied",
+      "linux/missingTemporary",
+      "linux/partialWrite",
+      "linux/replaceFailure",
+      "linux/stale",
+      "linux/truncated",
+      "linux/unreadable",
+      "linux/version",
+      "linux/writeDeath",
+      "windows/concurrent",
+      "windows/control",
+      "windows/corrupt",
+      "windows/denied",
+      "windows/interrupted",
+      "windows/truncated",
+      "windows/unreadable",
+      "windows/version"
+    ],
+    "evidence": {
+      "linux": {
+        "digest": "00083a40f9808d284f870341d69dfff9b7be702a9a32d3c4abf8f444127254ed",
+        "binary": "b88f1c8bd3bcf52dee921df9a2364e2616198d05b91102ad9304d1a440b2f58b",
+        "evaluation": "407dc48f2ec6ed2f757de56a404c190d7d0e4719"
+      }
+    },
+    "H": {
+      "active": [],
+      "rejected": {}
+    },
+    "R": [],
+    "C": null,
+    "eliminated": [],
+    "information": [],
+    "newlyObserved": [],
+    "equivalent": [],
+    "oscillation": false,
+    "repeatedHypotheses": [],
+    "frontier": [],
+    "superior": [],
+    "decision": [
+      "evaluator review",
+      "positive control missing on both platforms"
+    ]
+  },
+  "findings": [],
+  "route": "evaluation-review",
+  "unresolved": [],
+  "brief": null,
+  "nativeRejected": false,
+  "independentAcceptance": null
+}

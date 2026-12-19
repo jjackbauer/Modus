@@ -1,0 +1,25 @@
+{
+  "run": "50462828867",
+  "evaluation": "407dc48f2ec6ed2f757de56a404c190d7d0e4719",
+  "factory": "a41609b3f9907eb0042f3a8e5616b484ea7b4298",
+  "production": "50459888986",
+  "platform": "linux",
+  "product": "146a1d5b32ae5ebd13ca25f579fab2ca2b9dc52c",
+  "tree": "9237012f0a925a2d92878fa52d79c3572ffeb1d0",
+  "contract": "ab3580df8b6cba1c1cd8a4f21732d1fcd0371e2e67584b4ceded0f6fe8d55c13",
+  "format": "json",
+  "scope": "diagnostic",
+  "version": 3,
+  "binary": "b88f1c8bd3bcf52dee921df9a2364e2616198d05b91102ad9304d1a440b2f58b",
+  "checks": {
+    "control": {
+      "passed": null,
+      "error": "TypeError"
+    }
+  },
+  "uid": 61123,
+  "adapter": "71666d1d206c573838b300e4aacef15f8b3ad70e21ded5e3f186e9e76591da04",
+  "shim": "c6a2746cb0c536fb151f360a8b722c5b69d1d63395b1a3c08a36d70f8d47958b",
+  "isolation": "0cda99d37800ee853b1babcfd24e984a34046a49b4c5f430504f16c40a495479",
+  "passed": null
+}

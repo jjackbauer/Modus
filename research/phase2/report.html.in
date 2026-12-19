@@ -6,6 +6,10 @@
 <header>MODUS &nbsp; / &nbsp; PRODUCTION STUDY &nbsp; 02<button id=save>Export evidence</button></header>
 <h1>Can the factory repair what it rejects?</h1>
 <p>Choose a cohort and inspect a run. Each row keeps its original workflow outcome. Independent acceptance requires separate evidence for the exact product on both platforms.</p>
+<details open><summary>What the qualification runs established</summary>
+<p>The combined pilot failed six of 21 native checks. Its first repair cleared five on the original scope and still lost a concurrent writer’s changes. The second repair’s Linux receipt had a mismatched source identity. The table excludes that receipt. Its raw record remains in the export.</p>
+<p id=supplemental></p>
+<p>All four Phase I inputs entered production. None reached independent acceptance. Six merged products reused 409 of 426 lines of the Daymark view. These runs cannot establish template independence or a cost advantage over a single implementer.</p></details>
 <nav><select aria-label=Cohort id=cohort><option value=current>Phase II · qualification</option><option value=pilots>Phase I · pilots</option><option value=history>Historical trajectory</option></select>
 <select aria-label=Filter id=filter><option value=all>All executions</option><option value=model>Model dispatched</option><option value=rejected>Independent rejection</option><option value=failed>Failed implementation session</option></select></nav>
 <div class=kpis id=stats></div><p id=scope></p>
@@ -35,7 +39,7 @@ function draw(){
  el('scope').textContent='Selected runs used '+num(sum(s,'input'))+' input tokens. Failed sessions account for '+usd(sum(s.filter(x=>x.outcome=='Failed'),'estimate'))+'. Unmeasured acceptance stays outside the success count.';
  table('runs',['Inspect','Starting condition','Product','Workflow','Independent','Attempts','Failed','Seconds','USD','Source'],rows.map(r=>{
  let b=element('button',r.run);b.onclick=()=>show(r);let a=element('a','GitHub ↗');a.href='https://github.com/jjackbauer/Modus/actions/runs/'+r.run;
- return [b,r.condition||'Historical',(r.product||r.candidate)?.slice(0,7),r.outcome,r.independent===false?element('em','Rejected'):r.independent===true?'Accepted':'Unverified',r.implementationAttempts,r.failedImplementations,Math.round(r.seconds),usd(r.measuredEstimate),a]}));
+ return [b,r.condition||'Historical',(r.product||r.candidate)?.slice(0,7),r.outcome,r.run==='50461939301'?element('em','Blocked · evaluator'):r.independent===false?element('em','Rejected'):r.independent===true?'Accepted':'Unverified',r.implementationAttempts,r.failedImplementations,Math.round(r.seconds),usd(r.measuredEstimate),a]}));
  let roles=[...new Set(s.map(x=>x.role))].map(name=>{let g=s.filter(x=>x.role==name);return [name,g.length,sum(g,'input'),sum(g,'output'),sum(g,'estimate')]}).sort((a,b)=>b[4]-a[4]);
  table('roles',['Role','Sessions','Input','Output','Share','USD'],roles.map(([name,n,i,o,c])=>{let bar=element('i','');bar.style.width=(cost?130*c/cost:0)+'px';return [name.slice(8),n,num(i),num(o),bar,usd(c)]}));show(rows.filter(x=>x.sessions.length).at(-1)||rows.at(-1))}
 table('decisions',['Product','Evaluation','Verified','Failed','Unknown','Route','Failures'],raw.decisions.map(d=>{
@@ -44,8 +48,10 @@ table('context',['Run','Role','Treatment','Responses','First input','Last input'
  let a=c.observations;return [r.run,r.sessions.find(s=>s.id===c.session)?.role?.replace('factory.',''),c.treatment,a.length,num(a[0].Input),num(a.at(-1).Input),num(sum(a,'CacheHit')),(sum(a,'Milliseconds')/1000).toFixed(1)]})));
 el('replay').textContent='Four blinded calls on the same nine screenshots. This diagnostic adds '+usd(raw.calibration.account.measuredEstimate)+' outside the production total. It cannot change the original verdict.';
 table('panel',['Order','Review instructions','Decision','Disputed states'],raw.calibration.outcomes.map(r=>[r.ordinal,r.clarified?'Clarified':'Original',r.reason,r.findings.map(x=>x.state).join(', ')]));
+let sup=raw.supplemental;
+if(sup){let box=el('supplemental');box.textContent=sup.summary+' ';let link=element('a','Supplemental workflow ↗');link.href='https://github.com/jjackbauer/Modus/actions/runs/'+sup.run;box.append(link)}
 let probes=raw.native;
-table('checks',['Probe',...probes.map(p=>p.product.slice(0,7)+' · '+p.platform+' · '+p.run.slice(-5))],[...new Set(probes.flatMap(p=>Object.keys(p.checks)))].map(k=>[k,...probes.map(p=>{let v=p.checks.control?.passed===true?p.checks[k]?.passed:null,c=element('span',v==null?'—':v?'Pass':'Fail');c.className=v==null?'':v?'good':'bad';return c})]));
+table('checks',['Probe',...probes.map(p=>p.product.slice(0,7)+' · '+p.platform+' · v'+(p.version??1)+' · '+p.run.slice(-5))],[...new Set(probes.flatMap(p=>Object.keys(p.checks)))].map(k=>[k,...probes.map(p=>{let v=p.checks.control?.passed===true?p.checks[k]?.passed:null,c=element('span',v==null?'—':v?'Pass':'Fail');c.className=v==null?'':v?'good':'bad';return c})]));
 el('save').onclick=()=>{let a=element('a','');a.download='Modus-Phase-II.json';a.href=URL.createObjectURL(new Blob([JSON.stringify(raw)],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)};
 el('filter').onchange=draw;el('cohort').onchange=draw;draw()
 </script></html>

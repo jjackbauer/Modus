@@ -1,5 +1,5 @@
 {
-  "anchoredAt": "b5fd9e0a4eb65da91a37f204134cfb3818f3cc93913569afc9e7c22524a7c1ac",
+  "anchoredAt": "409d423cc0a65d314abe0c598c1bc6695dc0422760e13706f285b37a69ae8a87",
   "runs": [
     {
       "run": "50458402377",
@@ -254,6 +254,139 @@
           "streak": 0
         }
       ]
+    },
+    {
+      "run": "50461436440",
+      "start": "6592f2ab0cc605d8184186e22d03c480187bbcfd",
+      "stage": "release",
+      "product": null,
+      "condition": "6592f2a",
+      "independent": null,
+      "workflow": "failure",
+      "candidates": [
+        {
+          "head": "9c3b077ca1291e50a16f572e142e3d5c4ca692cb",
+          "digest": "7114e721d9cc636dbee2a294a025b958b87ba068ee71c1d815434f306995772c",
+          "pending": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ],
+      "outcomeCounts": {
+        "Failed": 3,
+        "Completed": 3
+      },
+      "interventions": [
+        {
+          "allowed": true,
+          "strategy": "interface inspection",
+          "streak": 0
+        }
+      ]
+    },
+    {
+      "run": "50459888986",
+      "start": "f3b95467a597d7a292ee358dd2de600c2ce56c66",
+      "stage": "windows-release-verified",
+      "product": "146a1d5b32ae5ebd13ca25f579fab2ca2b9dc52c",
+      "condition": "f3b9546",
+      "independent": false,
+      "workflow": "failure",
+      "view": {
+        "templateLines": 426,
+        "productLines": 426,
+        "equalInOrder": 409,
+        "samePosition": 409
+      },
+      "candidates": [
+        {
+          "head": "146a1d5b32ae5ebd13ca25f579fab2ca2b9dc52c",
+          "digest": "1c0279368324cbf72e9186389bfd14db80450110fa180a6b37205e2c1f7aa984",
+          "pending": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "head": "146a1d5b32ae5ebd13ca25f579fab2ca2b9dc52c",
+          "digest": "1c0279368324cbf72e9186389bfd14db80450110fa180a6b37205e2c1f7aa984",
+          "pending": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "head": "502083596fb496c6db0830521a6ddf066f6286da",
+          "digest": "4b125eb7aa2239188f6d5fbcd046ed83ba4e65e942de3bff8ba202b0e8c71a8c",
+          "pending": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ],
+      "outcomeCounts": {
+        "Failed": 16,
+        "Completed": 4
+      },
+      "interventions": [
+        {
+          "allowed": true,
+          "strategy": "targeted",
+          "streak": 1
+        },
+        {
+          "allowed": true,
+          "strategy": "root-cause",
+          "streak": 0
+        },
+        {
+          "allowed": true,
+          "strategy": "vertical-slice-reset",
+          "streak": 0
+        },
+        {
+          "allowed": true,
+          "strategy": "targeted",
+          "streak": 0
+        },
+        {
+          "allowed": true,
+          "strategy": "root-cause",
+          "streak": 0
+        }
+      ]
+    },
+    {
+      "run": "50461939301",
+      "start": "71a4ba20e7687a0d7ca4f5d06baa4c9232a1531a",
+      "stage": "windows-release-verified",
+      "product": "6727e8a290aaa552aacb0620d5ec93ed458ee024",
+      "condition": "71a4ba2",
+      "independent": false,
+      "workflow": "failure",
+      "view": {
+        "templateLines": 426,
+        "productLines": 426,
+        "equalInOrder": 409,
+        "samePosition": 409
+      },
+      "candidates": [
+        {
+          "head": "6727e8a290aaa552aacb0620d5ec93ed458ee024",
+          "digest": "15aa3040e3dfdf0bbb778eace5e04907913b6f288d096c54e73c2522f66a1956",
+          "pending": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "head": "6727e8a290aaa552aacb0620d5ec93ed458ee024",
+          "digest": "15aa3040e3dfdf0bbb778eace5e04907913b6f288d096c54e73c2522f66a1956",
+          "pending": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "head": "98c740af75f4703072722836c1b95347018d2487",
+          "digest": "b4ffa5a4c1f18bbca2722a1998a5817b5e20c590427b04c5de09186abaaf83fe",
+          "pending": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ],
+      "outcomeCounts": {
+        "Completed": 4,
+        "Failed": 4
+      },
+      "interventions": [
+        {
+          "allowed": true,
+          "strategy": "interface inspection",
+          "streak": 1
+        }
+      ]
     }
   ],
   "roles": {
@@ -264,16 +397,16 @@
       "tokens": 2774
     },
     "factory.delivery-qa": {
-      "sessions": 14,
+      "sessions": 20,
       "failed": 0,
-      "estimatedUSD": 0.007537764,
-      "tokens": 52922
+      "estimatedUSD": 0.01059795,
+      "tokens": 74293
     },
     "factory.implementations-analyst": {
-      "sessions": 25,
-      "failed": 19,
-      "estimatedUSD": 0.53983014,
-      "tokens": 27961754
+      "sessions": 51,
+      "failed": 40,
+      "estimatedUSD": 1.072264272,
+      "tokens": 58017696
     },
     "factory.release-manager": {
       "sessions": 1,
@@ -300,18 +433,18 @@
       "tokens": 2239
     }
   },
-  "sessions": 44,
-  "failed": 19,
-  "implementations": 25,
-  "estimatedUSD": 0.549060972,
-  "failedUSD": 0.457768488,
-  "laterUSD": 0.405844056,
-  "input": 28028042,
-  "output": 229734,
-  "hit": 25802624,
+  "sessions": 76,
+  "failed": 40,
+  "implementations": 51,
+  "estimatedUSD": 1.08455529,
+  "failedUSD": 0.896090838,
+  "laterUSD": 0.853815228,
+  "input": 58105355,
+  "output": 442575,
+  "hit": 53719680,
   "unpriced": 0,
-  "queueSeconds": 71.0,
-  "jobSeconds": 6857.0,
+  "queueSeconds": 91.0,
+  "jobSeconds": 11138.0,
   "acceptance": 0,
   "costPerAcceptance": null
 }

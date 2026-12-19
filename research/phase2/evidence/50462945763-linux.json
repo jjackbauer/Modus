@@ -1,0 +1,28 @@
+{
+  "run": "50462945763",
+  "evaluation": "9517491fcf4c0e730cd306efbe01807e47f34c32",
+  "factory": "a41609b3f9907eb0042f3a8e5616b484ea7b4298",
+  "production": "50459888986",
+  "platform": "linux",
+  "product": "146a1d5b32ae5ebd13ca25f579fab2ca2b9dc52c",
+  "tree": "9237012f0a925a2d92878fa52d79c3572ffeb1d0",
+  "contract": "ab3580df8b6cba1c1cd8a4f21732d1fcd0371e2e67584b4ceded0f6fe8d55c13",
+  "format": "json",
+  "scope": "diagnostic",
+  "version": 3,
+  "binary": "b88f1c8bd3bcf52dee921df9a2364e2616198d05b91102ad9304d1a440b2f58b",
+  "checks": {
+    "control": {
+      "passed": false,
+      "preservedAtFault": false,
+      "incompatibleWrite": "object",
+      "before": "ac33cad5eb3c9799240047c953255b4bb5ddfddac4f5ed6cf95c7e2bc79bd61e",
+      "after": "ff22925c4020817dc8670310cf8863505b7d594d97526bf88aa6c0f6d28d15c9"
+    }
+  },
+  "uid": 61123,
+  "adapter": "df1e32924e64a6012dc5fdad6ab9de8e9257fc6a91be88acc37e5d96dcefb4d9",
+  "shim": "c6a2746cb0c536fb151f360a8b722c5b69d1d63395b1a3c08a36d70f8d47958b",
+  "isolation": "0cda99d37800ee853b1babcfd24e984a34046a49b4c5f430504f16c40a495479",
+  "passed": null
+}

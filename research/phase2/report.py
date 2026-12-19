@@ -18,7 +18,21 @@ def build():
     for r in pilots:
         r.setdefault('condition',{'50432846458':'Frozen','50433461327':'Intervention'}.get(r['run'],'Single implementer'))
     observed=[json.loads(p.read_bytes()) for p in sorted((HERE/'evidence').glob('*.json'))]
-    native=[s for s in observed if isinstance(s,dict) and 'platform' in s and 'checks' in s]
+    native=[]
+    quarantined=[]
+    for r in observed:
+        if not isinstance(r,dict) or 'checks' not in r or 'platform' not in r: continue
+        row=next((x for x in current if x['run']==r.get('production')),None)
+        if row and row['product'] and (row['product']!=r['product'] or row['tree']!=r['tree']
+            or row['revision']!=r['factory'] or row['contract']!=r['contract']
+            or r['platform']=='windows' and r['binary']!=row['windowsBinary']):
+            quarantined.append(r)
+        elif any(x['run']==r['run'] and r.get('production')!=r['run'] for x in current):
+            # The sudo boundary dropped the producer pin, leaving an earlier product on this report.
+            quarantined.append(r)
+        else:
+            native.append(r)
+    supplemental=HERE/'reaudit-result.json'
     decisions=[d for d in observed if isinstance(d,dict) and 'state' in d and isinstance(d['state'],dict) and 'nativeRejected' in d]
     for r in current:
         matching=[d for d in decisions if d['state']['product']==r['product'] and d['state']['tree']==r.get('tree')
@@ -26,7 +40,7 @@ def build():
         r['diagnoses']=[dict(route=d['route'],failed=d['state']['D'],verified=len(d['state']['V']),unknown=len(d['state']['U'])) for d in matching]
         if any(d['nativeRejected'] for d in matching):
             r['independent']=False
-    return dict(calibration=json.loads((HERE/"calibration.json").read_bytes()),current=current,pilots=pilots,history=frozen,native=native,lessons=study(),decisions=decisions)
+    return dict(supplemental=json.loads(supplemental.read_bytes()) if supplemental.exists() else None,quarantined=quarantined,calibration=json.loads((HERE/"calibration.json").read_bytes()),current=current,pilots=pilots,history=frozen,native=native,lessons=study(),decisions=decisions)
 
 if __name__=='__main__':
     data=json.dumps(build(),separators=(',',':')).replace('<',r'\u003c')

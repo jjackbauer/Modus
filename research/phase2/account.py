@@ -85,6 +85,34 @@ def report(row,folder):
                 check(raw['product']==result['product'] and raw['binary']==result['windowsBinary'] and raw['run']==run,'wrong Windows receipt')
             result[platform]=dict(binary=raw['binary'],checks={k:v['passed'] for k,v in raw['checks'].items()},hash=digest(path))
             if raw['passed'] is False: result['independent']=False
+    decision=folder/'governed-decision/decision.json'
+    if decision.exists():
+        verdict=read(decision)
+        state=verdict['state']
+        check(state['block']==run and state['contract']==result['contract'] and state['product']==result['product']
+              and state['tree']==result['tree'],'governed verdict identity')
+        result['governance']=dict(hash=digest(decision),path=verdict['route'],verified=state['V'],defects=state['D'],unknown=state['U'])
+        if verdict['nativeRejected']:result['independent']=False
+        if (row['conclusion']=='success' and result['independent'] is None and result['reconciled']
+            and verdict['route']=='remaining-release-gates' and not state['D'] and not state['U']
+            and {j['name'] for j in jobs if j['result']=='success'} >= {'correlate','visual-release','linux-native','windows-integrity'}):
+            from qualify import qualify
+            from tempfile import TemporaryDirectory
+            with TemporaryDirectory() as tmp:
+                root=Path(tmp)
+                for name,short in [('operator-ui-probe-evidence','operator'),('native-linux-delivery-evidence','native'),
+                                   ('independent-windows','independent-windows'),('independent-linux','independent-linux'),
+                                   ('governed-decision','governed-decision')]:
+                    (root/name).symlink_to((folder/short).resolve(),target_is_directory=True)
+                joint=qualify(root,run,row['sha'],read(root/'operator-ui-probe-evidence/remediation.json')['format'])
+            for phase,platform in [('release','windows'),('linux','linux')]:
+                review=read(folder/'visual'/(phase+'.json'))
+                v=review['verdict']
+                check(review['runId']==run and review['factorySha']==row['sha'] and review['mergedSha']==result['product']
+                      and v['Passed'] is True and v['Phase']==phase and v['Binary']==joint[platform]
+                      and v['Head']==d['reviewedSha'] and v['Design']==d['designDigest'] and v['Contract']==d['contractDigest'],
+                      'wrong release evidence')
+            result.update(independent=True,autonomousAcceptance=True)
     return result
 
 def append(path,rows):

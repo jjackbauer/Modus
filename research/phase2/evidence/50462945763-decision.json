@@ -1,0 +1,114 @@
+{
+  "state": {
+    "block": "50459888986",
+    "contract": "ab3580df8b6cba1c1cd8a4f21732d1fcd0371e2e67584b4ceded0f6fe8d55c13",
+    "product": "146a1d5b32ae5ebd13ca25f579fab2ca2b9dc52c",
+    "tree": "9237012f0a925a2d92878fa52d79c3572ffeb1d0",
+    "D": [
+      "linux/schema",
+      "windows/schema"
+    ],
+    "V": [],
+    "U": [
+      "linux/afterReplace",
+      "linux/beforeReplace",
+      "linux/concurrent",
+      "linux/control",
+      "linux/corrupt",
+      "linux/denied",
+      "linux/missingTemporary",
+      "linux/partialWrite",
+      "linux/replaceFailure",
+      "linux/stale",
+      "linux/truncated",
+      "linux/unreadable",
+      "linux/version",
+      "linux/writeDeath",
+      "windows/concurrent",
+      "windows/control",
+      "windows/corrupt",
+      "windows/denied",
+      "windows/interrupted",
+      "windows/truncated",
+      "windows/unreadable",
+      "windows/version"
+    ],
+    "evidence": {
+      "linux": {
+        "digest": "cba4c3e2fbf8787cecd5667069523dbb703d987cd4057c5482037e563ed93dd4",
+        "binary": "b88f1c8bd3bcf52dee921df9a2364e2616198d05b91102ad9304d1a440b2f58b",
+        "evaluation": "9517491fcf4c0e730cd306efbe01807e47f34c32"
+      },
+      "windows": {
+        "digest": "ed4f1eb4cdb585f5f907fdb2e824f3087f8b61cee2f942dad30dbcda70e3a4e2",
+        "binary": "8240b4716d1dff53ffc26ba324a746b3c211738073d484c47b5ee6f9669a8086",
+        "evaluation": "9517491fcf4c0e730cd306efbe01807e47f34c32"
+      }
+    },
+    "H": {
+      "active": [],
+      "rejected": {}
+    },
+    "R": [],
+    "C": null,
+    "eliminated": [],
+    "information": [],
+    "newlyObserved": [],
+    "equivalent": [],
+    "oscillation": false,
+    "repeatedHypotheses": [],
+    "frontier": [],
+    "superior": [],
+    "decision": [
+      "evaluator review",
+      "positive control missing on both platforms"
+    ]
+  },
+  "findings": [
+    {
+      "code": "schema",
+      "requirement": "Existing data format",
+      "expected": "Write the agreed JSON array without adding an envelope",
+      "observed": "A positive-control edit replaced the existing format with incompatible bytes",
+      "evidence": "cba4c3e2fbf8787cecd5667069523dbb703d987cd4057c5482037e563ed93dd4",
+      "revision": "146a1d5b32ae5ebd13ca25f579fab2ca2b9dc52c",
+      "factory": "a41609b3f9907eb0042f3a8e5616b484ea7b4298",
+      "tree": "9237012f0a925a2d92878fa52d79c3572ffeb1d0",
+      "contract": "ab3580df8b6cba1c1cd8a4f21732d1fcd0371e2e67584b4ceded0f6fe8d55c13",
+      "reproduction": "linux/schema",
+      "severity": "critical",
+      "confidence": "observed failure, provisional cause",
+      "mechanism": "An internal version or concurrency token may have changed the external schema",
+      "constraints": "Preserve user data, frozen interactions, reviewed design and tests",
+      "verify": "Locked tests, executable coverage, both native fault suites, restart and QA",
+      "owner": "product",
+      "route": "implementation",
+      "intervention": "interface inspection"
+    },
+    {
+      "code": "schema",
+      "requirement": "Existing data format",
+      "expected": "Write the agreed JSON array without adding an envelope",
+      "observed": "A positive-control edit replaced the existing format with incompatible bytes",
+      "evidence": "ed4f1eb4cdb585f5f907fdb2e824f3087f8b61cee2f942dad30dbcda70e3a4e2",
+      "revision": "146a1d5b32ae5ebd13ca25f579fab2ca2b9dc52c",
+      "factory": "a41609b3f9907eb0042f3a8e5616b484ea7b4298",
+      "tree": "9237012f0a925a2d92878fa52d79c3572ffeb1d0",
+      "contract": "ab3580df8b6cba1c1cd8a4f21732d1fcd0371e2e67584b4ceded0f6fe8d55c13",
+      "reproduction": "windows/schema",
+      "severity": "critical",
+      "confidence": "observed failure, provisional cause",
+      "mechanism": "An internal version or concurrency token may have changed the external schema",
+      "constraints": "Preserve user data, frozen interactions, reviewed design and tests",
+      "verify": "Locked tests, executable coverage, both native fault suites, restart and QA",
+      "owner": "product",
+      "route": "implementation",
+      "intervention": "interface inspection"
+    }
+  ],
+  "route": "evaluation-review",
+  "unresolved": [],
+  "brief": null,
+  "nativeRejected": true,
+  "independentAcceptance": null
+}
