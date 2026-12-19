@@ -12,6 +12,9 @@ class Process:
             sys.executable,'-I',str(HERE/'jail.py'),str(UID),self.root.name,str(home),str(binary)],
             stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL)
         self.pid=self.proc.pid
+        self._factory_index=self.pid
+        self._factory_stderr=str(Path(self.root.name)/'stderr')
+        Path(self._factory_stderr).touch()
         for _ in range(80):
             status=Path(f'/proc/{self.pid}/status').read_text()
             if f'Uid:\t{UID}\t' in status and 'CapEff:\t0000000000000000' in status:
@@ -79,12 +82,14 @@ def probe(binary, fmt, out):
                 # Fail after successful load. Directory ownership remains with the evaluator.
                 os.chown(folder,0,0)
                 folder.chmod(0o555)
-            if case=='unreadable': path.chmod(0o644)
+            if case=='unreadable':
+                with open(path,'rb',opener=lambda p,f:os.open(p,f|os.O_NOFOLLOW|os.O_NONBLOCK)) as fp:
+                    os.fchmod(fp.fileno(),0o644)
             if case=='concurrent':
                 other=launch()
                 create(other,'prior')
                 check(b'prior' in read(),'first writer failed')
-                subprocess.run(['xdotool','search','--onlyvisible','--pid',str(app.pid),'windowactivate','--sync'],check=True,timeout=5)
+                subprocess.run(['xdotool','search','--onlyvisible','--pid',str(app.pid),'windowactivate'],check=True,timeout=5)
             create(app,'ghost' if case=='denied' else 'fresh')
             visible=screen(app)
             unchanged=read()==initial
@@ -92,7 +97,6 @@ def probe(binary, fmt, out):
             if case=='denied':
                 os.chown(folder,UID,UID)
                 folder.chmod(0o755)
-                keys.press('esc')
                 create(app,'fresh')
             for child in apps: child.kill()
             data=read()
