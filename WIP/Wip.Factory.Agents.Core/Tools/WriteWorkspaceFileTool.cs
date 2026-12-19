@@ -15,6 +15,14 @@ public sealed record WriteFileResult(string Path, int BytesWritten);
 /// </summary>
 public sealed class WriteWorkspaceFileTool : ITool<WriteFileRequest, WriteFileResult>
 {
+    // Supplied by the host, never part of the model's tool schema.
+    public string? ProtectedPath { get; init; }
+    internal static void EnsureWritable(string absolute, string? protectedPath)
+    {
+        if (protectedPath is not null && string.Equals(absolute, protectedPath, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("approved-view-read-only: change the application adapter or reducer, never the approved view.");
+    }
+
     public const string OutsideWorktreeCategory = "path-outside-worktree";
     public const string NoWorktreeCategory = "no-worktree";
 
@@ -38,6 +46,7 @@ public sealed class WriteWorkspaceFileTool : ITool<WriteFileRequest, WriteFileRe
         // One shared guard for normalized, physically resolved confinement: absolute paths, traversal, existing
         // symlinks and junctions are all refused before anything is created (v0.4 FAC-P1-06.2).
         var target = WorkspacePaths.Resolve(context.WorktreePath, request.Path);
+        EnsureWritable(target, ProtectedPath);
         var root = Path.GetFullPath(context.WorktreePath);
 
         var directory = Path.GetDirectoryName(target);

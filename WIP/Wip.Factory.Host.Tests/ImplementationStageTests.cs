@@ -321,6 +321,28 @@ public sealed class ImplementationStageTests
     }
 
     [Fact]
+    public async Task VisionReview_GivenApprovedModule_BothEditToolsRefuseBeforeMutation()
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            var context = new CapabilityContext(new global::Wip.Abstractions.Identifiers.SessionId("session-design-lock"),dir.FullName);
+            var target = Path.Combine(dir.FullName,"view.rs");
+            await File.WriteAllTextAsync(target,"approved");
+            var patch = new global::Wip.Factory.Agents.Core.Tools.ApplyPatchTool { ProtectedPath = target };
+            var write = new global::Wip.Factory.Agents.Core.Tools.WriteWorkspaceFileTool { ProtectedPath = target };
+            await Assert.ThrowsAsync<InvalidOperationException>(() => patch.ExecuteAsync(
+                new("view.rs",null) { OldText="approved",NewText="changed" },context,default).AsTask());
+            await Assert.ThrowsAsync<InvalidOperationException>(() => write.ExecuteAsync(
+                new("./view.rs","changed"),context,default).AsTask());
+            await write.ExecuteAsync(new("adapter.rs","ok"),context,default);
+            Assert.Equal("approved",await File.ReadAllTextAsync(target));
+            Assert.Equal("ok",await File.ReadAllTextAsync(Path.Combine(dir.FullName,"adapter.rs")));
+        }
+        finally { dir.Delete(true); }
+    }
+
+    [Fact]
     public void VisionReview_GivenMissingVetoedOrMisreadScreens_RefusesApproval()
     {
         var witness="sha256:"+Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes("canvas 8402")));

@@ -24,6 +24,7 @@ public sealed record PatchHunkResult(string Path, int HunkCount, int AddedLines,
 /// </summary>
 public sealed class ApplyPatchTool : ITool<PatchHunkRequest, PatchHunkResult>
 {
+    public string? ProtectedPath { get; init; }
     public const string ContextNotFoundCategory = "patch-context-not-found";
     public const string UnsupportedFormCategory = "patch-unsupported-form";
     public const string TargetMissingCategory = "patch-target-missing";
@@ -36,6 +37,7 @@ public sealed class ApplyPatchTool : ITool<PatchHunkRequest, PatchHunkResult>
         ArgumentNullException.ThrowIfNull(request);
 
         var absolute = WorkspacePaths.Resolve(context.WorktreePath!, request.Path);
+        WriteWorkspaceFileTool.EnsureWritable(absolute, ProtectedPath);
         if (!File.Exists(absolute))
         {
             throw new InvalidOperationException($"{TargetMissingCategory}: '{request.Path}' does not exist.");
