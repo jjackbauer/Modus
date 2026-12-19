@@ -89,6 +89,10 @@ def check(im, colors, state, priority="high"):
     typography("heading",(228,24,520,67),200)
     typography("filter-label",(228,112,302,136),55)
     typography("apply",(790,106,882,141),50)
+    if state in ("empty", "checked", "unchecked"):
+        # In the pointer trial the filter is visible and unfocused. Contract
+        # frames may legitimately use a different outline while typing.
+        assess("filter-outline", (308,102,776,146), (185,197,218), 600)
     if state == "empty":
         assess("empty-illustration",(478,220,640,365),accent,860)
         typography("empty-heading",(300,378,810,414),180)
@@ -97,6 +101,12 @@ def check(im, colors, state, priority="high"):
         for name,x,w in (("title",286,166),("project",464,126),("date",604,136),("priority",760,96)):
             typography(name+"-column-header",(x,181,x+w,205),30,150)
             typography(name+"-value",(x,231,x+w,271),28,140)
+        if state in ("checked","unchecked"):
+            # Pointer fixture uses a multiword title and a short project.
+            # Require ink beyond the prefix and a clear inter-column gutter.
+            typography("title-tail",(322,231,445,269),55,150)
+            gap=panel.crop((450,232,462,267)).convert("L")
+            require(sum(gap.histogram()[:140])<45, "column-overlap")
         square=(251,240,273,262)
         tick=count(panel,square,accent)
         border=count(panel,square,(121,137,166))

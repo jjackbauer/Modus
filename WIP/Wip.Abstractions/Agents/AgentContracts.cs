@@ -94,6 +94,10 @@ public sealed record AgentExecutionResult(
     string? Error)
 {
     public bool Succeeded => Status == AgentExecutionStatus.Completed;
+    public int? ModelRequests { get; init; }
+    public int? ToolInvocations { get; init; }
+    public double? ToolMilliseconds { get; init; }
+    public double? LoopMilliseconds { get; init; }
 }
 
 /// <summary>

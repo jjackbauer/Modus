@@ -41,6 +41,9 @@ public sealed class AgentExecutorTests
         Assert.True(result.Succeeded);
         Assert.Equal(2, result.Steps.Count);
         Assert.Equal(1, invoker.CallCount);
+        Assert.Equal(2, result.ModelRequests);
+        Assert.Equal(1, result.ToolInvocations);
+        Assert.True(result.ToolMilliseconds >= 0 && result.LoopMilliseconds >= result.ToolMilliseconds);
         var secondRequest = model.Requests[1];
         Assert.Contains(secondRequest.Messages, static message => message.Role == ChatRole.Tool && message.ToolCallId == "call-1");
     }
@@ -94,6 +97,8 @@ public sealed class AgentExecutorTests
         var result = await executor.ExecuteAsync(CreateRequest(), CreateContext(), CancellationToken.None);
 
         Assert.Equal(AgentExecutionStatus.Failed, result.Status);
+        Assert.Equal(1, result.ModelRequests);
+        Assert.Equal(0, result.ToolInvocations);
         Assert.Contains("model-error", result.Error, StringComparison.Ordinal);
     }
 

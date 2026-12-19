@@ -52,6 +52,9 @@ public sealed class AgentExecutor : IAgentExecutor, IStreamingAgentExecutor
         ToolDefinition[]? previousTools = null;
         int? hits = 0, misses = 0;
         long lastContext = 0;
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        int requests = 0, invocations = 0;
+        double toolMs = 0;
 
         void Observe(ModelProviderUsage? usage)
         {
@@ -65,6 +68,11 @@ public sealed class AgentExecutor : IAgentExecutor, IStreamingAgentExecutor
             IReadOnlyList<AgentStep> history, int input, int output, string? error)
         {
             var result = AgentExecutor.Result(status, finalMessage, history, input, output, error);
+            result = result with
+            {
+                ModelRequests = requests, ToolInvocations = invocations, ToolMilliseconds = toolMs,
+                LoopMilliseconds = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds
+            };
             return result.Usage is { } usage
                 ? result with { Usage = usage with { PromptCacheHitTokens = hits, PromptCacheMissTokens = misses } }
                 : result;
@@ -140,6 +148,7 @@ public sealed class AgentExecutor : IAgentExecutor, IStreamingAgentExecutor
                         if (!ReferenceEquals(outbound, messages)) messages.Add(outbound[^1]);
                         outbound = messages;
                     }
+                    requests++;
                     response = await _chatModel.CompleteAsync(
                         new ChatRequest(request.ModelId, outbound, verificationTurn ? [] : turnTools) { AppendOnlyHistory = ledger },
                         context,
@@ -252,7 +261,10 @@ public sealed class AgentExecutor : IAgentExecutor, IStreamingAgentExecutor
                 var toolResults = new List<ToolResult>(toolCalls.Count);
                 foreach (var call in toolCalls)
                 {
+                    invocations++;
+                    var toolStart = System.Diagnostics.Stopwatch.GetTimestamp();
                     var toolResult = await _toolInvoker.InvokeAsync(call, context, loopTimeout.Token);
+                    toolMs += System.Diagnostics.Stopwatch.GetElapsedTime(toolStart).TotalMilliseconds;
                     toolResults.Add(toolResult);
                     messages.Add(ChatMessage.Tool(call.Id, toolResult.Content, toolResult.IsError));
 

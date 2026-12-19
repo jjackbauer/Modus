@@ -25,7 +25,8 @@ def project(s):
                 tools=len(s['ToolNames']) if isinstance(s.get('ToolNames'),list) else None,
                 checks=[int(x) for x in re.findall(r'\bcheck=(\d+)',summary)],
                 errors=sorted(set(re.findall(r'\bE\d{4}\b',summary))),
-                recorded=s.get('RecordedAtUtc'), requests=None, toolSeconds=None)
+                recorded=s.get('RecordedAtUtc'), requests=s.get('ModelRequests'), invocations=s.get('ToolInvocations'),
+                toolMs=s.get('ToolMilliseconds'), loopMs=s.get('LoopMilliseconds'))
 
 
 def measure(trial, sessions):

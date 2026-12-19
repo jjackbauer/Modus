@@ -22,6 +22,10 @@ public sealed record AgentSessionTrace(
     public int? PromptCacheHitTokens { get; init; }
     public int? PromptCacheMissTokens { get; init; }
     public int? LedgerWindowTokens { get; init; }
+    public int? ModelRequests { get; init; }
+    public int? ToolInvocations { get; init; }
+    public double? ToolMilliseconds { get; init; }
+    public double? LoopMilliseconds { get; init; }
 }
 
 /// <summary>A normalized failure cluster for cross-session analysis (F-I.2).</summary>

@@ -23,6 +23,18 @@ namespace Wip.Factory.Host.Tests;
 public sealed class ImplementationStageTests
 {
     [Theory]
+    [InlineData("check=101", "E0432", "Unresolved import")]
+    [InlineData("check=101", "check=101", "Two sessions")]
+    [InlineData("check=101", "failedTests=private", "host rejected")]
+    [InlineData("check=101", "patch-context-not-found", "Patch context")]
+    public void RecoveryAdvice_GivenDifferentObservations_SelectsBoundedAdvice(string prior, string last, string expected)
+    {
+        var message = RealModelImplementationRunner.RecoveryAdvice([prior, last]);
+        Assert.Contains(expected, message);
+        Assert.DoesNotContain("private", message);
+    }
+
+    [Theory]
     [InlineData("zero-tests")]
     [InlineData("post-merge-zero-tests")]
     [InlineData("delivery-baseline")]

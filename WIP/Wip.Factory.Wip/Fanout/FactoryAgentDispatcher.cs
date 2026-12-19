@@ -327,6 +327,10 @@ public sealed class FactoryAgentDispatcher
             {
                 PromptCacheHitTokens = result.Usage?.PromptCacheHitTokens,
                 PromptCacheMissTokens = result.Usage?.PromptCacheMissTokens,
+                ModelRequests = result.ModelRequests,
+                ToolInvocations = result.ToolInvocations,
+                ToolMilliseconds = result.ToolMilliseconds,
+                LoopMilliseconds = result.LoopMilliseconds,
                 LedgerWindowTokens = request.Options.LedgerWindowTokens
             }, cancellationToken).ConfigureAwait(false);
         }

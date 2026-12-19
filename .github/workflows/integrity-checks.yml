@@ -1,26 +1,27 @@
-name: Frozen source and verification
+name: Research regression
 on:
   push:
     branches: [research/production-integrity-4724599]
-    paths: ['.github/workflows/integrity-checks.yml','research/integrity/*.py']
+    paths: ['.github/workflows/integrity-checks.yml','WIP/**','research/integrity/*.py','docs/goal-wip-factory-operator-alpha/**']
 permissions:
   contents: read
 jobs:
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          fetch-depth: 0
-      - name: Package reproducible source for offline review
-        if: github.event.head_commit.message == 'Archive frozen research source for offline review'
-        run: |
-          git archive -o frozen.zip 472459951363baaa003f78dfe3e1c30edeecccaa WIP docs/goal-wip-factory-operator-alpha
-      - uses: actions/upload-artifact@v4
-        if: github.event.head_commit.message == 'Archive frozen research source for offline review'
+      - uses: actions/setup-dotnet@v4
         with:
-          name: frozen
-          path: frozen.zip
-          retention-days: 1
-      - run: python3 -m unittest discover -s research/integrity
+          dotnet-version: 10.0.x
+      - run: dotnet test WIP/Wip.Runtime.Tests --filter FullyQualifiedName~AgentExecutorTests
+      - run: dotnet test WIP/Wip.Factory.Host.Tests --filter "FullyQualifiedName~RecoveryAdvice|FullyQualifiedName~RustDesktopPrompt|FullyQualifiedName~VisionReview"
+      - run: dotnet test WIP/Wip.Factory.Agents.Tests --filter "FullyQualifiedName~DispatcherTests"
+      - run: |
+          python3 -m unittest discover -s research/integrity
+          python3 -I docs/goal-wip-factory-operator-alpha/test_factory_retrospective.py
+          python3 -I docs/goal-wip-factory-operator-alpha/linux-native-verify-negative.py
+          node docs/goal-wip-factory-operator-alpha/rust-todo-remediation.test.cjs
+          node docs/goal-wip-factory-operator-alpha/rust-todo-operator-decision.test.cjs
