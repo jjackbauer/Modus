@@ -109,3 +109,25 @@ jobs:
           name: independent-linux
           path: observations.json
           if-no-files-found: error
+  decision:
+    needs: [windows, compile, linux]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: independent-*
+          path: evidence
+      - env:
+          BINARY: ${{ needs.compile.outputs.binary }}
+        run: python3 research/phase2/decision.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: governed-decision
+          path: decision.json
+          if-no-files-found: error
