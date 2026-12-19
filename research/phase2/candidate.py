@@ -30,7 +30,7 @@ else:
     check(digest(binary)==os.environ['EXPECTED_BINARY'],'wrong build')
     out=dict(production=spec['run'],product=spec['product'],factory=spec['factory'],tree=spec['tree'],contract=spec['contract'],
         run=os.environ['GITHUB_RUN_ID'],evaluation=os.environ['GITHUB_SHA'],binary=digest(binary),platform=platform,
-        format=spec['format'],version=3,scope='unreleased-candidate',checks={})
+        format=spec['format'],version=4,scope='unreleased-candidate',checks={})
     if platform=='windows':
         from windows_user import replay
         out.update(replay(binary,out['binary'],spec['format'],extended=True))
@@ -38,7 +38,7 @@ else:
         from native import probe
         binary.chmod(0o555)
         os.chmod(os.environ['XAUTHORITY'],0o644)
-        probe(binary,spec['format'],out)
+        probe(binary,spec['format'],out,explicit_conflict=True)
     checks=out['checks']
     complete=len(checks)==(8 if platform=='windows' else 14) and checks['control']['passed'] is True and all(type(x['passed']) is bool for x in checks.values())
     out['passed']=all(x['passed'] for x in checks.values()) if complete else None

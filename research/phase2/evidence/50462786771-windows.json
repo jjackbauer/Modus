@@ -1,0 +1,66 @@
+{
+  "production": "50459884022",
+  "product": "5f513687c63c721bab3cb817ec99ea9b38c93b50",
+  "factory": "cee133175b41132b5081f5802c56bb9b18619650",
+  "tree": "2401f8e05327642ccd8279ed0ed9e154e879fdba",
+  "contract": "ab3580df8b6cba1c1cd8a4f21732d1fcd0371e2e67584b4ceded0f6fe8d55c13",
+  "run": "50462786771",
+  "evaluation": "3d625dbb2be92a60a9c05ab1634e02676a9f4d3d",
+  "binary": "8f83276fb294f6a419ba0ecd0c81cf772fc7df2f6f47306169088e8a423ec965",
+  "platform": "windows",
+  "format": "tsv",
+  "version": 3,
+  "scope": "unreleased-candidate",
+  "checks": {
+    "control": {
+      "passed": true,
+      "preservedAtFault": false,
+      "savedLabel": false,
+      "ghost": false
+    },
+    "corrupt": {
+      "passed": true,
+      "preservedAtFault": true,
+      "savedLabel": false,
+      "ghost": false
+    },
+    "truncated": {
+      "passed": true,
+      "preservedAtFault": true,
+      "savedLabel": false,
+      "ghost": false
+    },
+    "version": {
+      "passed": true,
+      "preservedAtFault": true,
+      "savedLabel": false,
+      "ghost": false
+    },
+    "unreadable": {
+      "passed": true,
+      "preservedAtFault": true,
+      "savedLabel": false,
+      "ghost": false
+    },
+    "denied": {
+      "passed": false,
+      "preservedAtFault": true,
+      "savedLabel": false,
+      "ghost": false
+    },
+    "interrupted": {
+      "passed": true,
+      "preservedAtFault": false,
+      "savedLabel": false,
+      "ghost": false
+    },
+    "concurrent": {
+      "passed": true,
+      "priorRetained": true,
+      "reportedError": true,
+      "first": "052fad32eadedb39a5e9a9958780d37572beace14141a5887327a65d5c133ff4",
+      "final": "052fad32eadedb39a5e9a9958780d37572beace14141a5887327a65d5c133ff4"
+    }
+  },
+  "passed": false
+}

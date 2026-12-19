@@ -1,0 +1,123 @@
+{
+  "production": "50459884022",
+  "product": "5f513687c63c721bab3cb817ec99ea9b38c93b50",
+  "factory": "cee133175b41132b5081f5802c56bb9b18619650",
+  "tree": "2401f8e05327642ccd8279ed0ed9e154e879fdba",
+  "contract": "ab3580df8b6cba1c1cd8a4f21732d1fcd0371e2e67584b4ceded0f6fe8d55c13",
+  "run": "50462786771",
+  "evaluation": "3d625dbb2be92a60a9c05ab1634e02676a9f4d3d",
+  "binary": "ebf25ec04a4df45e0fa9cb1ca4c74e7e8f1daddc21fedd754ecad9704359afbc",
+  "platform": "linux",
+  "format": "tsv",
+  "version": 3,
+  "scope": "unreleased-candidate",
+  "checks": {
+    "control": {
+      "passed": true,
+      "preservedAtFault": false,
+      "reportedError": false,
+      "priorRetained": false,
+      "ghost": false,
+      "final": "13cdf72f53807e2ffe7a5295652dc8de6ff4a4e4fe606d2ff4cf7333164baa60"
+    },
+    "corrupt": {
+      "passed": true,
+      "preservedAtFault": true,
+      "reportedError": true,
+      "priorRetained": false,
+      "ghost": false,
+      "final": "748f07759c45a1e91f18f2763de725d8834ab9f37f81d69907fcf6bd9885fdb7"
+    },
+    "truncated": {
+      "passed": true,
+      "preservedAtFault": true,
+      "reportedError": true,
+      "priorRetained": false,
+      "ghost": false,
+      "final": "0581d39afeab1e03ff7f07a30e6d5bdc87ab0cc6cfbce46893539ff977d48bce"
+    },
+    "version": {
+      "passed": true,
+      "preservedAtFault": true,
+      "reportedError": true,
+      "priorRetained": false,
+      "ghost": false,
+      "final": "96deb4d8f57c030b1454fe2e87c938f8ec9e2ec547fbc9f3df4fcb9652d89486"
+    },
+    "unreadable": {
+      "passed": true,
+      "preservedAtFault": true,
+      "reportedError": true,
+      "priorRetained": false,
+      "ghost": false,
+      "final": "da7803ecd14eb4ae940301754cd1e7f48247f765948ed25b4f0e3f69b537747a"
+    },
+    "denied": {
+      "passed": false,
+      "preservedAtFault": true,
+      "reportedError": true,
+      "priorRetained": false,
+      "ghost": false,
+      "final": "da7803ecd14eb4ae940301754cd1e7f48247f765948ed25b4f0e3f69b537747a"
+    },
+    "stale": {
+      "passed": true,
+      "preservedAtFault": false,
+      "reportedError": false,
+      "priorRetained": false,
+      "ghost": false,
+      "final": "13cdf72f53807e2ffe7a5295652dc8de6ff4a4e4fe606d2ff4cf7333164baa60"
+    },
+    "concurrent": {
+      "passed": true,
+      "preservedAtFault": false,
+      "reportedError": true,
+      "priorRetained": true,
+      "ghost": false,
+      "final": "052fad32eadedb39a5e9a9958780d37572beace14141a5887327a65d5c133ff4"
+    },
+    "afterReplace": {
+      "passed": true,
+      "injected": true,
+      "reportedError": null,
+      "preservedAtFault": false,
+      "final": "13cdf72f53807e2ffe7a5295652dc8de6ff4a4e4fe606d2ff4cf7333164baa60"
+    },
+    "beforeReplace": {
+      "passed": true,
+      "injected": true,
+      "reportedError": null,
+      "preservedAtFault": true,
+      "final": "da7803ecd14eb4ae940301754cd1e7f48247f765948ed25b4f0e3f69b537747a"
+    },
+    "missingTemporary": {
+      "passed": true,
+      "injected": true,
+      "reportedError": true,
+      "preservedAtFault": true,
+      "final": "da7803ecd14eb4ae940301754cd1e7f48247f765948ed25b4f0e3f69b537747a"
+    },
+    "partialWrite": {
+      "passed": true,
+      "injected": true,
+      "reportedError": true,
+      "preservedAtFault": true,
+      "final": "da7803ecd14eb4ae940301754cd1e7f48247f765948ed25b4f0e3f69b537747a"
+    },
+    "replaceFailure": {
+      "passed": true,
+      "injected": true,
+      "reportedError": true,
+      "preservedAtFault": true,
+      "final": "da7803ecd14eb4ae940301754cd1e7f48247f765948ed25b4f0e3f69b537747a"
+    },
+    "writeDeath": {
+      "passed": true,
+      "injected": true,
+      "reportedError": null,
+      "preservedAtFault": true,
+      "final": "da7803ecd14eb4ae940301754cd1e7f48247f765948ed25b4f0e3f69b537747a"
+    }
+  },
+  "passed": false
+}

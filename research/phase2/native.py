@@ -35,7 +35,7 @@ class Process:
         self.root.cleanup()
         self.stderr.close()
 
-def probe(binary, fmt, out):
+def probe(binary, fmt, out, *, explicit_conflict=False):
     classify=runpy.run_path(str(HERE.parent/'integrity/daymark.py'))['classify_json']
     driver=runpy.run_path(str(HERE.parents[1]/'WIP/Wip.Factory.Host/Factory/desktop_gui.py'))
     keys=driver['keys']
@@ -94,7 +94,8 @@ def probe(binary, fmt, out):
             if case=='concurrent':
                 other=launch()
                 create(other,'orchard')
-                check(b'orchard' in read() and b'original' in read(),'first writer failed')
+                first=read()
+                check(b'orchard' in first and b'original' in first,'first writer failed')
                 other.kill()  # leave the original instance open with its earlier snapshot
             create(app,'ghost' if case=='denied' else 'fresh')
             if case in INJECT:
@@ -142,7 +143,14 @@ def probe(binary, fmt, out):
                         saved='fresh' in after,bytesWritten=b'fresh' in data),flush=True)
                 passed=ok and 'original' in after and 'ghost' not in after and b'ghost' not in data
                 if case=='concurrent':
-                    passed &= b'orchard' in data and 'orchard' in after and (error or b'fresh' in data)
+                    # A refusal needs the original writer's exact bytes plus a visible conflict.
+                    import re
+                    conflict=bool(re.search(r'\b(?:conflict|concurrent update|modified elsewhere)\b',visible))
+                    if explicit_conflict:
+                        error=error or conflict
+                        passed &= b'orchard' in data and 'orchard' in after and ((error and data==first) or (b'fresh' in data and 'fresh' in after))
+                    else:
+                        passed &= b'orchard' in data and 'orchard' in after and (error or b'fresh' in data)
                 else:
                     passed &= len(records)==2 and b'fresh' in data and 'fresh' in after
                 if case=='denied':
