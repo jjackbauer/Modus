@@ -230,7 +230,7 @@ class Broker:
                 or type(max_tokens) is not int or not 1 <= max_tokens <= 65_536):
             raise BrokerError("invalid request")
         key, path = _credentials()
-        framed = role in ('designer','implementation')
+        framed = role in ('designer','implementation','test-engineering')
         if framed:
             system=system.replace('No prose outside JSON.','Return exactly the requested plain text records without markdown fences.')
         else:

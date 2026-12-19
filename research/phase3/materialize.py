@@ -11,7 +11,7 @@ def apply(req,out,run,revision,folder):
     approved(req['planning']['artifacts'])
     proposal=out['artifacts']['proposal']
     events=out['events']
-    generated=[e for e in events if e['kind']=='generated' and e['role']=='implementation']
+    generated=[e for e in events if e['kind']=='generated' and e['role'] in ('implementation','test-engineering')]
     source=[e for e in events if e['kind']=='source-proposed']
     require(len(generated)==len(source)==1 and generated[0]['artifact']==digest(proposal),'model attribution')
     rows=[json.loads(l) for l in out['ledger'].splitlines()]

@@ -17,7 +17,7 @@ def decode(role,content):
             else: raise ValueError('unframed design')
         require(all(design.values()),'incomplete design')
         return design
-    require(role=='implementation','format')
+    require(role in ('implementation','test-engineering'),'format')
     result={}
     current=None
     parts=[]
