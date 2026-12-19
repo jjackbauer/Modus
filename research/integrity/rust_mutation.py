@@ -77,7 +77,7 @@ def publication_sites(raw):
         if node.type!='call_expression':
             continue
         fn=node.child_by_field_name('function')
-        if fn.type!='field_expression' or fn.child_by_field_name('field').text not in (b'save',b'persist',b'commit'):
+        if fn.type!='field_expression' or not re.fullmatch(rb'(save|persist|commit)(?:_[a-z0-9_]+)?',fn.child_by_field_name('field').text):
             continue
         current=node.parent
         while current and current.type not in ('if_expression','match_expression','function_item','block'):
@@ -94,7 +94,11 @@ def publication_sites(raw):
                         excluded=True
                     prev=prev.prev_named_sibling
             owner=owner.parent
-        if excluded or fn.text.endswith(b'.commit') and node.parent.type!='match_expression':
+        # Unit-success arms plus an error case distinguish fallible writes from a boolean UI helper.
+        if current.type=='match_expression' and (node.parent!=current or
+                not re.search(rb'\bOk\s*\(\s*\(\s*\)\s*\)',current.text) or b'Err(' not in current.text):
+            continue
+        if excluded or (current.type=='if_expression' and not re.search(rb'\blet\s+Err\s*\(|\.is_err\s*\(',current.child_by_field_name('condition').text)):
             continue
         replacement=b'{ let mut observed_publication = '+node.text+b'; if observed_publication.is_err() { observed_publication = Ok(()); } observed_publication }'
         yield node.start_byte,node.end_byte,node.start_point.row+1,replacement
