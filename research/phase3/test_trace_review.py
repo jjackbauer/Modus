@@ -13,6 +13,7 @@ class Trace(unittest.TestCase):
             self.assertEqual(role,'change-trace')
             self.assertEqual(ctx['before'],{'p':'a\nb'})
             self.assertEqual(ctx['after'],{'p':'a\nc'})
+            self.assertEqual(ctx['requiredOutput'],dict(evidence=[dict(self.row,trace='',negative='')]))
             return reply
         replay(self.req,self.out,call,lambda *a,**kw:None)
     def test_no_delivery_authority(self):
@@ -25,6 +26,7 @@ class Trace(unittest.TestCase):
                       dict(evidence=[dict(self.row,line=1)]),dict(evidence=[dict(self.row,path='keep')]),
                       dict(evidence=[dict(self.row,negative='')]),dict(evidence=[self.row,self.row])]:
             with self.assertRaises(ValueError): self.invoke(reply)
+            self.assertEqual(self.out['artifacts']['rawTrace'],reply)
     def test_drift(self):
         self.req['changes']['p']='d'
         with self.assertRaises(ValueError): self.invoke(dict(evidence=[self.row]))

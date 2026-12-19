@@ -3,7 +3,7 @@ from governance import digest,fileset
 from implement import review_input,check_change_coverage
 from web import require
 
-def trace_change(before,changes,call,event):
+def trace_change(before,changes,call,event,artifacts):
     fileset(before)
     fileset(changes)
     fileset(before|changes)
@@ -14,6 +14,8 @@ def trace_change(before,changes,call,event):
     data=dict(changedLines=ctx['changedLines'],
               before={p:before.get(p) for p in paths},
               after={p:changes[p] for p in paths})
+    data['requiredOutput']={'evidence':[dict(path=p,line=1 if ctx['changedLines'][p].get('wholeFile') else
+        ctx['changedLines'][p]['spans'][0]['start'],trace='',negative='') for p in paths]}
     event('trace-input',base=digest(before),candidate=digest(before|changes),projection=digest(data))
     reply=call('change-trace',
         'Inspect only this diff. Return a JSON object with only the key evidence. '
@@ -21,9 +23,11 @@ def trace_change(before,changes,call,event):
         'four fields: path (relative file path), line (integer start of a changed span in after, '
         'or 1 for wholeFile), trace (specific changed check and its effect on a caller), '
         'negative (one discriminating test input and predicted outcome). Use changedLines for coordinates. '
-        'Do not assert execution or judge delivery. No broad product evaluation.',data,3200)
+        'Copy requiredOutput exactly, filling only the empty trace and negative strings. Do not assert execution or judge delivery.',data,3200)
+    artifacts['rawTrace']=reply
     require(isinstance(reply,dict) and set(reply)=={'evidence'},'unexpected trace fields')
     rows=reply['evidence']
+    event('trace-shape',expected=len(paths),actual=len(rows) if type(rows)==list else None)
     require(type(rows)==list and len(rows)==len(paths) and all(
             isinstance(row,dict) and set(row)=={'path','line','trace','negative'} for row in rows),
             'trace shape')
@@ -34,6 +38,7 @@ def trace_change(before,changes,call,event):
 def replay(request,out,call,event):
     before,changes=request['files'],request['changes']
     require(digest(before)==request['base'] and digest(before|changes)==request['candidate'],'trace drift')
-    out['artifacts']['trace']=trace_change(before,changes,call,event)
+    trace_change(before,changes,call,event,out['artifacts'])
+    out['artifacts']['trace']=out['artifacts'].pop('rawTrace')
     out['state']='trace-only'
     event('trace-only',candidate=request['candidate'])
