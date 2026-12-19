@@ -28,6 +28,25 @@ def resolve(base,blob,expected):
     require(after!=base,'unchanged resolution')
     return after
 
+def replay(base,blob,record,previous,commit):
+    """Bind the exact historical resolution to the adjacent source and job.
+    The caller authenticates the checkpoint and its workflow independently.
+    """
+    require(record['kind']==commit['kind']=='cargo-resolved' and
+            record['accepted'] is False,'resolution cannot grant acceptance')
+    job=record['job']
+    require(type(job['job']) is int and job['job']>0 and type(commit['run']) is int
+            and job['job']==commit['run'],'resolution run')
+    require(job['product']==previous['sha'] and job['tree']==previous['tree']
+            and all(re.fullmatch(r'[0-9a-f]{40}',job[k]) for k in ('product','tree')),
+            'resolution parent')
+    require(job['base']==record['base']==commit['base']==digest(base),'resolution baseline')
+    require(job['lock']==commit['lock'],'resolution digest')
+    after=resolve(base,blob,commit['lock'])
+    require(record['files']==commit['files']==digest(after),'resolution output')
+    return after
+
+
 def stage(root,archive,metadata,out):
     m=json.loads(metadata.read_bytes())
     require(m['archive']==hashlib.sha256(archive.read_bytes()).hexdigest(),'artifact hash')
