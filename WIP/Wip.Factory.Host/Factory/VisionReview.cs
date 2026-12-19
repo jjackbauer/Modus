@@ -25,10 +25,11 @@ internal static class VisionReview
         The editor replaces the list. The sequence shows empty All, blank editor, invalid editor, newly created task,
         completed task, Active with none, Completed with one, Completed after reopening, Active with one.
         Read the full task title from the first populated list exactly, including any spaces and digits.
-        Reply ONLY with a JSON object with exactly three keys. "title" is the transcribed title, "choice" is "pass"
-        or "rework", "screens" is an array in input order with one object per image. Each object has exactly
+        Reply ONLY with a JSON object with exactly three keys in this order:
+        "title" is the transcribed title. "screens" is an array in input order with one object per image. Each object has exactly
         "state" (the supplied ID), "choice" ("pass" or "rework"), "finding" (specific visible evidence in 1 short sentence).
-        Any screen requiring rework requires overall rework. If unreadable or unsure, choose rework.
+        For uncertainty, illegibility or a cross-screen issue, mark the affected screens rework with the concrete reason.
+        Write the third key "choice" LAST as the exact aggregate: "pass" if all nine screens pass, "rework" otherwise.
         """;
 
     private static string Hash(byte[] data) => Convert.ToHexStringLower(SHA256.HashData(data));
@@ -48,7 +49,7 @@ internal static class VisionReview
             var screens = root.GetProperty("screens");
             if (root.EnumerateObject().Count()!=3 || screens.GetArrayLength()!=States.Length)
                 return (false,"missing-screens",null);
-            bool clear = S(root,"choice")=="pass";
+            bool clear = true;
             for (int i=0; i<States.Length; i++)
             {
                 var r = screens[i];
@@ -59,7 +60,9 @@ internal static class VisionReview
             }
             if (TextDigest(S(root,"title").Trim().ToLowerInvariant()) != witness)
                 return (false,"blind-read-mismatch",screens);
-            return (clear,clear ? "verified" : "visual-rework",screens);
+            if (!clear) return (false,"visual-rework",screens);
+            if (S(root,"choice")!="pass") return (false,"inconsistent-verdict",screens);
+            return (true,"verified",screens);
         }
         catch (Exception e) when (e is InvalidOperationException or JsonException or KeyNotFoundException or InvalidDataException)
         {

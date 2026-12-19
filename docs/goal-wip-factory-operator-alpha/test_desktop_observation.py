@@ -60,6 +60,15 @@ class ObservationTests(unittest.TestCase):
             panel.paste(surface,(254+i,y-1,255+i,y+3))
         gate["check_mark"](panel,surface)
 
+    def test_active_navigation_must_show_complete_label(self):
+        gate = runpy.run_path(str(Path(__file__).resolve().parents[2] / "WIP/Wip.Factory.Host/Factory/design_review.py"))
+        panel = Image.new("RGB",(920,640),"navy")
+        with patch("subprocess.check_output",return_value=b"Complet..."):
+            with self.assertRaisesRegex(RuntimeError, "completed-label-clipped"):
+                gate["check_completed_label"](panel)
+        with patch("subprocess.check_output",return_value=b"Completed\n"):
+            gate["check_completed_label"](panel)
+
     def test_scaled_read_preserves_original_frame(self):
         result = self.check([b"ledger office 2032-05-23 iow", b"ledger office 2032-05-23 low"])
         self.assertEqual(result, hashlib.sha256(self.prefix.with_suffix(".png").read_bytes()).hexdigest())

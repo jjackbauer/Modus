@@ -1,9 +1,11 @@
 """Trusted Daymark screen and pointer oracle. Product data cannot select actions or code."""
 import hashlib
+import io
+import subprocess
 import json
 import secrets
 import time
-from PIL import Image, ImageGrab
+from PIL import Image, ImageGrab, ImageOps
 
 
 def require(value, reason):
@@ -33,6 +35,19 @@ def client(im):
     y = h-640-x
     require(y >= 0, "window-insets")
     return im.crop((x,y,x+920,y+640)).convert("RGB"), (x,y)
+
+
+def check_completed_label(panel):
+    # The regular face fits even when the selected face loses the last two letters.
+    # Check this label alone: the column header and counts cannot satisfy the read.
+    patch = ImageOps.invert(panel.crop((46,264,148,292)).convert("L"))
+    for scale in (3,2):
+        buf = io.BytesIO()
+        patch.resize((102*scale,28*scale)).point(lambda x: 0 if x<100 else 255).save(buf,"PNG")
+        read = subprocess.check_output(["tesseract","stdin","stdout","--psm","7"],input=buf.getvalue(),timeout=8)
+        if read.strip().lower()==b"completed":
+            return
+    require(False,"completed-label-clipped")
 
 
 def check_mark(panel, surface):
@@ -121,6 +136,8 @@ def review(approved, binary, evidence, scenarios, app, focused, keys):
         # behind transparent native window borders or the runner's title bar.
         panel,_=client(frame)
         panel.save(path)
+        if name in ("completed-view","reopened-empty"):
+            check_completed_label(panel)
         captures[path.name]=digest(path.read_bytes())
         x,y=check(frame,colors,state,priority)
         return box[0]+x,box[1]+y
@@ -159,4 +176,4 @@ def review(approved, binary, evidence, scenarios, app, focused, keys):
                 phase=approved["phase"],binary=binary,priority=priority,pointer=True,
                 witness=digest(title.casefold().encode()),
                 checks=["palette","geometry","empty","labels","validation","row-columns","priority-chip",
-                        "checkbox-create-complete-reopen","filtered-visibility"],captures=captures)
+                        "checkbox-create-complete-reopen","filtered-visibility","full-selected-label"],captures=captures)

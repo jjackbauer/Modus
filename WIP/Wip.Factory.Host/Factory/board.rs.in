@@ -196,8 +196,16 @@ fn button(x:i32,y:i32,w:i32,h:i32,name:&'static str,style:i32,tx:&Sender<Action>
             if i==2 {tick(x+15,y+17,fg);}
             else if i==1 {ink(fg);draw::draw_arc(x+15,y+14,16,16,0.,360.);stroke(x+23,y+17,x+23,y+22,fg);stroke(x+23,y+22,x+27,y+24,fg);}
             else {for j in 0..3 {rect(x+15,y+15+6*j,3,2,fg);rect(x+21,y+15+6*j,10,2,fg);}}
-            text(name,x+40,y,92,h,15,fg,on,false);
-            text(&s.counts[i].to_string(),x+132,y,30,h,META,fg,true,true);
+            // The selected face is wider on X11. Reserve the count independently
+            // and measure the actual bold label before drawing a fixed navigation item.
+            let mut size=15;
+            while size>META {
+                font(size,on);
+                if draw::measure(name,false).0<=100 {break;}
+                size-=1;
+            }
+            text(name,x+36,y,102,h,size,fg,on,false);
+            text(&s.counts[i].to_string(),x+138,y,28,h,META,fg,true,true);
         } else{
             let primary=style==1;
             let bg=if primary {if hot {0x3544AF} else {BRAND}} else if hot {TINT} else {SURFACE};

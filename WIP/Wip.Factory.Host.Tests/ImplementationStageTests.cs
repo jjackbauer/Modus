@@ -325,6 +325,7 @@ public sealed class ImplementationStageTests
                 .Select((s,i)=>new { state=duplicate?"empty":s, choice=i==veto?"rework":"pass", finding="Observed layout for "+s }) });
         Assert.True(VisionReview.Evaluate(Reply(),witness).Passed);
         Assert.False(VisionReview.Evaluate(Reply("Canvas 8403"),witness).Passed);
+        Assert.False(VisionReview.Evaluate(Reply().Replace("\"pass\",\"screens\"", "\"rework\",\"screens\""),witness).Passed);
         Assert.False(VisionReview.Evaluate(Reply(veto:5),witness).Passed);
         Assert.False(VisionReview.Evaluate(Reply(count:8),witness).Passed);
         Assert.False(VisionReview.Evaluate(Reply(duplicate:true),witness).Passed);
