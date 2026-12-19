@@ -17,6 +17,7 @@ import re
 import secrets
 import sys
 import time
+import zlib
 from pathlib import Path
 
 from nacl.public import Box, PrivateKey, PublicKey
@@ -26,6 +27,11 @@ REPO = "jjackbauer/Modus"
 DISPATCH = Path(__file__).with_name("dispatch.json")
 LIMIT = 960_000
 CHUNK = 3072
+# Private client and worker must run the same version. The public wire cap
+# remains in force. Apply the expansion bound before parsing a compressed body.
+PACK_AT = 512_000
+REQUEST_LIMIT = 2_000_000
+PACKED = b"M3Z1\x00"
 
 
 def check(ok):
@@ -76,10 +82,38 @@ def create(folder):
     store(folder / "dispatch.json", encode(data))
 
 
+def request_bytes(raw):
+    check(len(raw) <= REQUEST_LIMIT)
+    if len(raw) >= PACK_AT:
+        packed = PACKED + zlib.compress(raw)
+        if len(packed) < len(raw):
+            return packed
+    return raw
+
+
+def expand_request(raw):
+    # Called only after successful authenticated decryption. Accept one
+    # complete stream, never a prefix, trailing bytes or a second member.
+    if not raw.startswith(PACKED):
+        check(len(raw) <= REQUEST_LIMIT)
+        return raw
+    decoder = zlib.decompressobj()
+    try:
+        data = decoder.decompress(raw[len(PACKED):], REQUEST_LIMIT + 1)
+    except zlib.error:
+        raise ValueError("invalid packed request") from None
+    check(len(data) <= REQUEST_LIMIT and decoder.eof
+          and not decoder.unused_data and not decoder.unconsumed_tail)
+    return data
+
+
 def seal(key, peer, nonce, run, direction, payload):
     check(type(payload) is dict and re.fullmatch("[1-9][0-9]{0,24}", run))
     inner = dict(id=nonce, run=run, direction=direction, payload=payload)
-    cipher = Box(key, public(peer)).encrypt(encode(inner))
+    body = encode(inner)
+    if direction == "request":
+        body = request_bytes(body)
+    cipher = Box(key, public(peer)).encrypt(body)
     return encode(dict(id=nonce, run=run, ciphertext=base64.b64encode(cipher).decode("ascii")))
 
 
@@ -88,7 +122,8 @@ def unseal(key, peer, nonce, run, direction, raw):
     check(set(envelope) == {"id", "run", "ciphertext"})
     check((envelope["run"], envelope["id"]) == (run, nonce))
     cipher = base64.b64decode(envelope["ciphertext"], validate=True)
-    inner = parse(Box(key, public(peer)).decrypt(cipher))
+    body = Box(key, public(peer)).decrypt(cipher)
+    inner = parse(expand_request(body) if direction == "request" else body)
     check((inner["run"], inner["id"], inner["direction"]) == (run, nonce, direction))
     check(type(inner["payload"]) is dict)
     return inner["payload"]
