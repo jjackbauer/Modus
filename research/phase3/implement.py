@@ -54,6 +54,21 @@ def check_change_coverage(review,context,event):
     if missing:
         event('review-coverage-gap',paths=sorted(missing),veto=not review['approve'])
         require(not review['approve'],'approval missing changed-path evidence')
+    return sorted(missing)
+
+def supplement_veto(review,context,files,changes,artifacts,call,event):
+    gaps=check_change_coverage(review,context,event)
+    if not gaps or len(context['changedPaths'])!=1: return
+    # Only the single-file case has been calibrated. No amendment of the vote.
+    from trace_review import trace_change
+    from broker import BrokerError
+    try:
+        trace_change(files,changes,call,event,artifacts)
+    except (BrokerError,ValueError,KeyError,IndexError,TypeError) as exc:
+        event('trace-unavailable',reason=type(exc).__name__)
+        return
+    artifacts['supplement']=artifacts.pop('rawTrace')
+    event('trace-supplement',artifact=digest(artifacts['supplement']))
 
 def implement(work,request,out,call,event):
     item=milestone(work,request)
@@ -125,7 +140,7 @@ def implement(work,request,out,call,event):
     review=call('delivery-review',"""Review proposed changes against the current milestone and frozen authority. Inspect changedPaths first. Use changedLines as 1-based navigation hints only (count zero marks a deletion boundary). Check unchanged sibling call sites for missed propagation. Before claiming a missing target or an ordering error, search for disconfirming evidence including external process tests, generated targets, enclosing control flow and lock scopes. Cite the actual consumer that requires the allegedly missing target. A different implementation strategy alone is not a defect. Begin evidence with one object per changed path: {path:exact changed path,line:integer start from changedLines or 1 for wholeFile,trace:short explanation of the edit through callers,negative:concrete negative control}. Put broader evidence after these objects. For a launcher change, check path validation before writes, process ownership, cancellation and teardown. Tie each blocker to a specific path, command or call and the observed source behavior. Check that any reported missing symbol or target really is absent across the files. Keep the review focused on this milestone and all safety concerns. Trace the actual cold command from a clean checkout through preparation, working directories, imports, path and version parsing, child socket ownership, test targets, exit status and cleanup. Cite the first concrete failing command and its cause when present. Inspect the whole candidate for unsafe lifecycle, hardcoded data, integration gaps, runnable builds, storage and false passes. Keep all safety and current milestone blockers even outside changed paths. Distinguish later milestones in unverified unless they impair current requirements or safety. Never treat a component check as end-to-end proof. Mark observations requiring a build as unverified, not material findings by themselves. Return {approve:boolean,blockers:[{path,defect,requirement}],unverified:[],evidence:[]}. Cite concrete observed defects only. Always provide all four keys and a non-empty evidence list even when rejecting. Keep evidence compact: use short plain strings for additional observations, group related defects by root cause, use names instead of quoted source snippets and avoid embedded quotation marks. Aim for 2500 tokens while preserving all current blockers. You cannot approve delivery.""",review_context,8200)
     out['artifacts']['review']=review
     out['state']=validate_review(review,event)
-    check_change_coverage(review,review_context,event)
+    supplement_veto(review,review_context,files,changes,out['artifacts'],call,event)
     event(out['state'],work=item['id'])
 
 def repair_plan(request,out,call,event):

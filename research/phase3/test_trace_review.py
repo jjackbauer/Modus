@@ -31,3 +31,28 @@ class Trace(unittest.TestCase):
     def test_drift(self):
         self.req['changes']['p']='d'
         with self.assertRaises(ValueError): self.invoke(dict(evidence=[self.row]))
+
+class Supplement(unittest.TestCase):
+    def test_supplement_never_modifies_vote(self):
+        from implement import review_input,supplement_veto
+        from broker import BrokerError
+        base={'p':'a'}
+        changes={'p':'b'}
+        ctx=review_input({},base,changes,None,None)
+        row=dict(path='p',line=1,trace='change',negative='denial')
+        for outcome in ['valid','malformed','budget','covered','approval']:
+            arts={}
+            calls=[]
+            def call(*args):
+                calls.append(args[0])
+                if outcome=='budget': raise BrokerError('limit')
+                return dict(evidence=[row] if outcome=='valid' else [])
+            vote=dict(approve=outcome=='approval',evidence=[row if outcome=='covered' else 'unrelated'])
+            original=repr(vote)
+            args=(vote,ctx,base,changes,arts,call,lambda *a,**kw:None)
+            if outcome=='approval':
+                with self.assertRaises(ValueError): supplement_veto(*args)
+            else: supplement_veto(*args)
+            self.assertEqual(original,repr(vote))
+            self.assertEqual('supplement' in arts,outcome=='valid')
+            self.assertEqual(calls,[] if outcome in ('covered','approval') else ['change-trace'])
