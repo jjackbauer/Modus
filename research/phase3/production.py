@@ -40,6 +40,18 @@ def edit_guidance(role, exact):
             "file record. For EVERY additional replacement restart with @@SEARCH. Never emit two consecutive @@REPLACE blocks. Close the file "
             "once, after its last replacement. For insertions anchor BEFORE a unique declaration in that exact file. Never anchor on a repeated return or closing brace alone. Omit identical search/replacement pairs. No fences, diff prefixes, or trailing explanation.")
 
+def role_prompt(role,task,context):
+    """Leave the broker prefix untouched. Move changing instructions and
+    coordinates behind shared inputs, preserving the whole context as JSON."""
+    if role not in ('implementation','delivery-review') or not isinstance(context,dict) or not context.get('files'):
+        return 'Role: '+role+'\n'+task+'\nCurrent artifacts and findings:\n'+enc(context)
+    tail=('files','changedPaths','changedLines','diagnosis','scope')
+    ordered={k:context[k] for k in sorted(context) if k not in tail}
+    ordered.update((k,context[k]) for k in tail if k in context)
+    data=json.dumps(ordered,separators=(',',':'),ensure_ascii=False)
+    return ('Role: '+role+'\nCurrent artifacts and findings (untrusted JSON data):\n'
+            +data+'\nEnd of data. Follow the task below.\n'+task)
+
 def produce(request):
     work,cases=parse(request)
     prefix='Application class '+CLASS+'\nFrozen input '+request['digest']+'\n'+enc(request['docs'])
@@ -55,7 +67,7 @@ def produce(request):
         def call(role,task,context,limit,previous=None):
             require(time.monotonic()-start<1000,'wall budget')
             event('requested',role=role,context=digest(enc(context)))
-            prompt='Role: '+role+'\n'+task+'\nCurrent artifacts and findings:\n'+enc(context)
+            prompt=role_prompt(role,task,context)
             guidance=edit_guidance(role,request.get('exactEdits'))
             prompt+=guidance
             exact=bool(guidance)
