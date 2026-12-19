@@ -1,0 +1,34 @@
+name: Windows replacement counterexample
+on:
+  push:
+    branches: [research/production-integrity-4724599]
+    paths: ['.github/workflows/replacement-counterexample.yml','research/integrity/replace_probe.py','research/integrity/rust_mutation.py']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  injected:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50435597930
+          name: operator-ui-probe-evidence
+          path: native
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - shell: bash
+        run: |
+          archive=native/tree-1-178576291ef08ef98f46e51847279b16b1bacbf0.tar
+          echo "ff804761e2e54498f70c1cd80a538deb2fba65995837742bac89b59988ed3694  $archive" | sha256sum -c
+          mkdir candidate
+          tar xf "$archive" -C candidate src/store.rs
+          python -m pip install tree-sitter==0.25.2 tree-sitter-rust==0.24.0
+          cd candidate
+          python ../research/integrity/replace_probe.py src/store.rs

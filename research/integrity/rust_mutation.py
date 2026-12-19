@@ -12,13 +12,37 @@ def nodes(node):
         yield from nodes(child)
 
 
-def rollback_sites(raw):
+def parse(raw):
     from tree_sitter import Language, Parser
     import tree_sitter_rust
     tree=Parser(Language(tree_sitter_rust.language())).parse(raw)
     if tree.root_node.has_error:
         raise ValueError('unsupported syntax')
-    for item in nodes(tree.root_node):
+    return tree.root_node
+
+
+def destructive_replacements(raw):
+    """Potential delete-before-replace, including platform-specific branches.
+    Same function and identical destination expression only. This is a review veto,
+    not alias resolution, control-flow proof or recovery coverage.
+    """
+    for fn in nodes(parse(raw)):
+        if fn.type!='function_item':
+            continue
+        removed={}
+        for call in nodes(fn.child_by_field_name('body')):
+            if call.type!='call_expression':
+                continue
+            name=call.child_by_field_name('function').text.split(b'::')[-1]
+            args=call.child_by_field_name('arguments').named_children
+            if name==b'remove_file' and len(args)==1:
+                removed[args[0].text]=call.start_point.row+1
+            if name==b'rename' and len(args)==2 and args[1].text in removed:
+                yield removed[args[1].text]
+
+
+def rollback_sites(raw):
+    for item in nodes(parse(raw)):
         if item.type!='if_expression':
             continue
         condition=item.child_by_field_name('condition')
@@ -59,10 +83,12 @@ def evaluate(root):
     if code or errors or not green:
         raise ValueError('missing green control')
     results=[]
+    unsafe=[]
     for path in sorted((root/'src').rglob('*.rs')):
         if path.is_symlink() or not path.resolve().is_relative_to(root.resolve()) or path.stat().st_size>500000:
             raise ValueError('unsupported source')
         raw=path.read_bytes()
+        unsafe.extend(dict(file=str(path.relative_to(root)),line=n) for n in destructive_replacements(raw))
         for start,end,line in rollback_sites(raw):
             if len(results)>=4:
                 raise ValueError('rollback mutation budget exceeded')
@@ -76,7 +102,8 @@ def evaluate(root):
             finally:
                 path.write_bytes(raw)
     return dict(operator='remove-error-branch-snapshot-restore',green=len(green),sites=results,
-                outcome='unmapped' if not results else 'killed' if all(r['result']=='killed' for r in results) else 'blocked')
+                deleteBeforeReplace=unsafe,
+                outcome='blocked' if unsafe else 'unmapped' if not results else 'killed' if all(r['result']=='killed' for r in results) else 'blocked')
 
 
 if __name__=='__main__':
