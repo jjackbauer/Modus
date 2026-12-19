@@ -81,7 +81,9 @@ public static class SupportedAppClass
     public const string AspNetCoreHttpNet10 = "aspnetcore-http-net10";
     public const string RustDesktop = "rust-desktop";
 
-    public static bool AcceptsRequirement(string id) => id is AspNetCoreHttpNet10 or RustDesktop;
+    public const string RustWebLocal = "rust-web-local";
+
+    public static bool AcceptsRequirement(string id) => id is AspNetCoreHttpNet10 or RustDesktop or RustWebLocal;
 }
 
 /// <summary>A parsed requirement revision: immutable text plus the observable expectations it states.</summary>
@@ -162,6 +164,12 @@ public sealed record RequirementDocument(
         if (!SupportedAppClass.AcceptsRequirement(supportedClass))
         {
             errors.Add($"{UnsupportedClassCategory}:{supportedClass}");
+        }
+
+        if (supportedClass == SupportedAppClass.RustWebLocal)
+        {
+            // Web intake requires the complete package. Never fall through to HTTP prose or desktop.
+            errors.Add("structured-web-plan-required");
         }
 
         // Expectations are the bullet lines the requirement states as observable behaviour.

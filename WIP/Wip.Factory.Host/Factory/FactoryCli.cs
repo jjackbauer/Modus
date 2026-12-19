@@ -26,6 +26,7 @@ public static class FactoryCli
 
         return verb switch
         {
+            "web-plan" => await WebIntake.InspectAsync(rest, output, error).ConfigureAwait(false),
             "requirement" => await RequirementAsync(rest, output, error).ConfigureAwait(false),
             "contract" => await ContractAsync(rest, output, error).ConfigureAwait(false),
             "run" => await RunAsync(rest, output, error, json).ConfigureAwait(false),

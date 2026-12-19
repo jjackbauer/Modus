@@ -24,4 +24,4 @@ jobs:
         with:
           dotnet-version: '10.0.x'
       - run: dotnet build WIP/Wip.Factory.Host/Wip.Factory.Host.csproj
-      - run: dotnet test WIP/Wip.Factory.Host.Tests/Wip.Factory.Host.Tests.csproj --filter "FullyQualifiedName~DesktopContract_GivenCandidateExits|FullyQualifiedName~Rework_GivenBudgetExhausted|FullyQualifiedName~Status_GivenRejectedReview"
+      - run: dotnet test WIP/Wip.Factory.Host.Tests/Wip.Factory.Host.Tests.csproj --filter "FullyQualifiedName~WebIntakeTests|FullyQualifiedName~DesktopContract_GivenCandidateExits|FullyQualifiedName~Rework_GivenBudgetExhausted|FullyQualifiedName~Status_GivenRejectedReview"
