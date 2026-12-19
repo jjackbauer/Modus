@@ -17,6 +17,12 @@ def validate_review(review,event):
             review['approve']==(not review['blockers']),'review incomplete')
     return 'build-pending' if review['approve'] else 'review-veto'
 
+def review_input(item,files,changes,design,amendments):
+    # Derive the delta locally. Producer claims about scope are not evidence.
+    candidate=files|changes
+    return dict(item=item,files=candidate,design=design,amendments=amendments,
+                changedPaths=sorted(k for k in changes if k not in files or files[k]!=changes[k]))
+
 def implement(work,request,out,call,event):
     item=milestone(work,request)
     bundle=request['planning']
@@ -83,7 +89,7 @@ def implement(work,request,out,call,event):
     require(any(files.get(k)!=v for k,v in changes.items()),'empty edit')
     out['artifacts']['proposal']=result
     event('source-proposed',base=request['base'],files=digest(files|changes),work=item['id'])
-    review=call('delivery-review',"""Review proposed changes against the current milestone and frozen authority. Focus on unsafe lifecycle, hardcoded data, integration gaps, runnable builds, storage and false passes. Mark observations requiring a build as unverified, not material findings by themselves. Return {approve:boolean,blockers:[{path,defect,requirement}],unverified:[],evidence:[]}. Cite concrete observed defects only. Always provide all four keys and a non-empty evidence list even when rejecting. You cannot approve delivery.""",dict(item=item,files=files|changes,design=design,amendments=context.get('bindingSupersedingRules')),4600)
+    review=call('delivery-review',"""Review proposed changes against the current milestone and frozen authority. Inspect changedPaths first. Trace the actual cold command from a clean checkout through preparation, working directories, imports, path and version parsing, child socket ownership, test targets, exit status and cleanup. Cite the first concrete failing command and its cause when present. Inspect the whole candidate for unsafe lifecycle, hardcoded data, integration gaps, runnable builds, storage and false passes. Keep all safety and current milestone blockers even outside changed paths. Distinguish later milestones in unverified unless they impair current requirements or safety. Never treat a component check as end-to-end proof. Mark observations requiring a build as unverified, not material findings by themselves. Return {approve:boolean,blockers:[{path,defect,requirement}],unverified:[],evidence:[]}. Cite concrete observed defects only. Always provide all four keys and a non-empty evidence list even when rejecting. You cannot approve delivery.""",review_input(item,files,changes,design,context.get('bindingSupersedingRules')),4600)
     out['artifacts']['review']=review
     out['state']=validate_review(review,event)
     event(out['state'],work=item['id'])
