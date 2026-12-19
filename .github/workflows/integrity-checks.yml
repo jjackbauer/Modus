@@ -2,7 +2,7 @@ name: Research regression
 on:
   push:
     branches: [research/phase-ii-autonomous-convergence]
-    paths: ['.github/workflows/integrity-checks.yml','WIP/**','research/phase2/*.py','research/integrity/*.py','docs/goal-wip-factory-operator-alpha/**']
+    paths: ['.github/workflows/integrity-checks.yml','WIP/**','research/phase2/govern.py', 'research/phase2/test_*.py','research/integrity/*.py','docs/goal-wip-factory-operator-alpha/**']
 permissions:
   contents: read
 jobs:

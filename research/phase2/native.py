@@ -89,7 +89,7 @@ def probe(binary, fmt, out):
                 other=launch()
                 create(other,'prior')
                 check(b'prior' in read(),'first writer failed')
-                subprocess.run(['xdotool','search','--onlyvisible','--pid',str(app.pid),'windowactivate'],check=True,timeout=5)
+                other.kill()  # leave the original instance open with its earlier snapshot
             create(app,'ghost' if case=='denied' else 'fresh')
             visible=screen(app)
             unchanged=read()==initial
