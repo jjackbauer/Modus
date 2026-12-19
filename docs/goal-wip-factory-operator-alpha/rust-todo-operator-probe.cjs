@@ -568,8 +568,16 @@ function verifyDispatch(manifest) {
     await page.getByRole('button',{name:'Refresh status'}).click();
     const releaseOutput=await page.locator('#run-result').innerText();
     writeFileSync(path.join(dir,'release-run.json'),releaseOutput);
+    const completedRun=JSON.parse(releaseOutput);
+    assert.equal(completedRun.exitCode,0,releaseOutput);
+    const finalItems=JSON.parse(completedRun.output).workItems.filter(item=>item.WorkItemId===submission.workItemId);
+    assert.equal(finalItems.length,1,'Expected an unambiguous release result');
+    const finalItem=finalItems[0];
+    assert.ok(Number.isSafeInteger(finalItem.Version) && finalItem.Version>Number(visible[2]));
+    await row.getByRole('cell').nth(2).filter({hasText:new RegExp('^'+finalItem.Version+'$')}).waitFor();
     const terminalState=await row.getByRole('cell').allTextContents();
-    assert.equal(JSON.parse(releaseOutput).exitCode,0,releaseOutput);
+    appendFileSync(path.join(dir,'states.jsonl'),JSON.stringify({at:new Date().toISOString(),state:terminalState.join('\t')})+'\n');
+    assert.equal(terminalState[1],finalItem.State,'Terminal state inconsistent with completed run');
     assert.equal(terminalState[1],'Released',terminalState.join(' | '));
     const mergedSha=git('rev-parse','HEAD').toString().trim();
     const mergedTreeSha=git('rev-parse','HEAD^{tree}').toString().trim();

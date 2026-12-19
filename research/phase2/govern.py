@@ -10,6 +10,9 @@ ROUTES={'product':'implementation','factory':'factory-maintainer','infrastructur
         'design':'design-review','agent':'session-recovery','resource':'budget-review','provider':'provider-retry'}
 # Fixed vocabulary is also the disclosure boundary. Only product findings may reach implementation.
 RULES={
+ 'stale-feedback':('Accurate feedback after recovery','After correcting a rejected edit, clear obsolete errors on success',
+             'A prior repair displayed an obsolete validation error after committing the corrected item',
+             'Presentation state may survive a successful transition','minimal reproduction'),
  'read':('Recoverable startup','Preserve preexisting bytes and visibly block unsafe mutations',
          'An edit replaced data after a failed read','A failed read can masquerade as an empty store','minimal reproduction'),
  'write':('Atomic publication','Report failure and retain the prior committed state in the UI and on disk',
@@ -85,6 +88,16 @@ def adjudicate(key):
         data=json.loads(mutation.read_bytes())
         check(data.get('errors')=='green' or any(x['result']=='survived' for x in data['sites']),'no survivor')
         rows.append(finding(spec,'coverage',digest(mutation),'Disposable copy, production-path mutation'))
+    if 'priorQa' in spec:
+        ref=spec['priorQa']
+        path=HERE/'evidence'/ref['path']
+        qa=json.loads(path.read_bytes())
+        check(digest(path)==ref['hash'] and qa['head']==ref['candidate'] and qa['contract']=='sha256:'+spec['contract']
+              and qa['decision']=='rework' and qa['vision']['Passed'] is False and
+              any(f['state']=='created' and f['choice']=='rework' and 'footer' in f['finding'] for f in qa['vision']['Findings']),
+              'unconfirmed prior QA observation')
+        row=finding(spec,'stale-feedback',digest(path),'QA after correcting invalid entry, prior repair only')
+        rows.append(dict(row,observedRevision=qa['head'],observedRun=ref['run'],scope='regression prevention'))
     return rows
 
 def directive(spec,rows):
