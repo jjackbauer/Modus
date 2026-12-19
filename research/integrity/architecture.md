@@ -44,3 +44,26 @@ Native storage failures currently block release after merge. They do not automat
 ## Limitations and security
 
 Production tools remain confined to the candidate repository. Design files remain content pinned. Model credentials are not passed to Linux verification. The native product and the local driver still share an OS identity inside a disposable runner. Hash checking detects accidental drift and does not withstand an actively hostile process with write access to the evaluator. A separate read-only mount, process identity and externally stored signed verdict are outstanding. Never ingest arbitrary corpus instructions. The ledger chain requires an independently retained anchor and is not WORM storage.
+
+## ADR 02 · Separate build hygiene from QA judgment
+
+Run 50435597930 produced a clean tracked diff and an untracked target directory. Excluding it from staging never changed the later porcelain status. For a pre-created empty Rust tree only, create a root /target/ ignore rule with exclusive creation when absent. Preserve existing policy files. Keep the clean-worktree precondition and independent payload check intact. A future workflow should distinguish precondition failure from negative visual judgment in its user-facing reason.
+
+## ADR 03 · Inspect platform branches and retain negative results
+
+Run 50437250026 demonstrated that Linux execution alone cannot cover Windows replacement semantics. Treat a same-function remove_file followed by rename to an identical destination expression as a blocking review finding. This syntax check can overflag mutually exclusive branches and miss aliases or helper calls. Retain fault testing and mutation-sensitive witnesses. No matching rollback pattern means unmeasured behavior. Automatic acceptance based on that outcome alone is disallowed.
+
+```mermaid
+flowchart TD
+    S["Sealed candidate and receipts"] --> P["Production workflow outcome"]
+    S --> F["Native fault and restart checks"]
+    S --> M["Disposable mutation copy"]
+    S --> H["Platform-specific source review"]
+    P --> E["Experimental ledger"]
+    F --> E
+    M --> E
+    H --> E
+    E --> C["Compare qualified attempts"]
+    C --> L["Offline lesson replay"]
+    L --> R["Independent promotion review required"]
+```
