@@ -50,9 +50,9 @@ def produce(request):
             try:
                 result=broker.generate(role,SYSTEM,prefix,prompt,max_tokens=limit,retry_of=previous)
             except BrokerError as exc:
-                if 'json-' not in str(exc) and 'output-limit' not in str(exc): raise
+                if not any(k in str(exc) for k in ('json-','output-limit','record-format')): raise
                 event('reformat',reason=str(exc),session=broker.sessions)
-                result=broker.generate(role,SYSTEM,prefix,prompt+'\nYour prior serialization failed ('+str(exc)+'). Use shorter values, unique field names and flat arrays of concise strings wherever possible. No comments. Preserve all required keys.',max_tokens=min(60000,limit*2),retry_of=broker.sessions)
+                result=broker.generate(role,SYSTEM,prefix,prompt+'\nYour prior serialization failed ('+str(exc)+'). Use shorter values, one unique entry per record and preserve the requested format exactly. No extra text.',max_tokens=min(60000,limit*2),retry_of=broker.sessions)
             event('generated',role=role,session=broker.sessions,artifact=digest(enc(result)))
             return result
 
@@ -79,7 +79,7 @@ def produce(request):
                 context={k:state[k] for k in ('inventory','architecture')}
                 if attempts: context['prior']=attempts[-1]
                 design=call('designer',
-                    'Produce {system,screens:[{id,route,viewport,layout,states,controls}],accessibility}. Use strings and flat arrays of strings inside screen objects. Define a distinctive visual system with exact tokens and concrete screen designs, geometry, responsive breakpoints, hierarchy and copy for every required surface. Include loading, empty, invalid, offline, stale, denied, success and accessible recovery. Incorporate prior findings. No source files.',context,16384,last)
+                    'Plain text only. Each line must be one of these formats: system|token or rule, accessibility|rule, screen|id|route|viewport|layout|states|controls. Exactly six pipe separators on each screen line. No embedded pipes, no heading, no JSON, no markdown. Use semicolons within fields. Include all three record types. Define a distinctive visual system with exact tokens and concrete screen designs, geometry, responsive breakpoints, hierarchy and copy for every required surface. Include loading, empty, invalid, offline, stale, denied, success and accessible recovery. Incorporate prior findings. No source files. Aim for 3000 tokens. Use the exact lowercase record names.',context,16384,last)
                 last=broker.sessions
                 require(design['system'] and design['screens'] and design['accessibility'] and all(all(s[k] for k in ('id','route','viewport','layout','states','controls')) for s in design['screens']),'design shape')
                 votes={}

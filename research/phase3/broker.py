@@ -230,9 +230,13 @@ class Broker:
                 or type(max_tokens) is not int or not 1 <= max_tokens <= 65_536):
             raise BrokerError("invalid request")
         key, path = _credentials()
-        system += "\nReturn a single JSON object with no surrounding commentary."
+        framed = role in ('designer','implementation')
+        if framed:
+            system=system.replace('No prose outside JSON.','Return exactly the requested plain text records without markdown fences.')
+        else:
+            system += "\nReturn a single JSON object with no surrounding commentary."
         body = _encode(dict(model=MODEL, thinking={"type": "disabled"}, max_tokens=max_tokens,
-                            response_format={"type": "json_object"},
+                            **({} if framed else {"response_format":{"type":"json_object"}}),
                             messages=[dict(role="system", content=system),
                                       dict(role="user", content=prefix + "\n\n" + suffix)]))
         prefix_hash = _hash(_encode([system, prefix]))
@@ -277,11 +281,16 @@ class Broker:
                 stage = "json"
                 content=choices[0]["message"]["content"]
                 try:
-                    value=_json(content)
+                    if framed:
+                        from wire import decode
+                        stage="framing"
+                        value=decode(role,content)
+                    else:
+                        value=_json(content)
                 except json.JSONDecodeError as e:
                     raise BrokerError("json-syntax-at-"+str(e.pos)) from None
                 except ValueError:
-                    raise BrokerError("json-duplicate-or-invalid") from None
+                    raise BrokerError("record-format" if framed else "json-duplicate-or-invalid") from None
                 end.update(status="succeeded", result=_hash(_encode(value)))
             except BrokerError as exc:
                 end["error"] = str(exc)

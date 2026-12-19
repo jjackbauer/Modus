@@ -1,0 +1,36 @@
+"""Avoid JSON string escaping in multiline artifacts. Decode only explicitly framed records."""
+from web import require
+
+def decode(role,content):
+    if role=='designer':
+        lines=content.strip().splitlines()
+        design={'system':[], 'accessibility':[], 'screens':[]}
+        for line in lines:
+            if not line.strip(): continue
+            kind,_,value=line.partition('|')
+            if kind in ('system','accessibility') and value.strip():
+                design[kind].append(value.strip())
+            elif kind=='screen':
+                parts=[p.strip() for p in value.split('|')]
+                require(len(parts)==6 and all(parts),'screen fields')
+                design['screens'].append(dict(zip(('id','route','viewport','layout','states','controls'),parts)))
+            else: raise ValueError('unframed design')
+        require(all(design.values()),'incomplete design')
+        return design
+    require(role=='implementation','format')
+    result={}
+    current=None
+    parts=[]
+    for line in content.splitlines(keepends=True):
+        if current is None:
+            if not line.strip(): continue
+            require(line.startswith('@@FILE '),'unframed file')
+            current=line[7:].strip()
+            require(current and current not in result,'duplicate file')
+        elif line.strip()=='@@END':
+            result[current]=''.join(parts)
+            current=None
+            parts=[]
+        else: parts.append(line)
+    require(current is None and result,'incomplete file')
+    return {'files':result}
