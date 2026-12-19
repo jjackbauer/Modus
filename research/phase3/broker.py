@@ -270,6 +270,8 @@ class Broker:
                     raise BrokerError("bound-exceeded")
                 stage = "completion"
                 choices = response["choices"]
+                if len(choices)==1 and choices[0].get("finish_reason")=="length":
+                    raise BrokerError("output-limit")
                 if len(choices) != 1 or choices[0]["finish_reason"] != "stop":
                     raise ValueError
                 stage = "json"

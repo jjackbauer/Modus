@@ -58,7 +58,10 @@ def produce(request):
             return result
 
         def propose():
-            state['inventory']=call('requirements',
+            if request.get('priorInventory'):
+                require(digest(enc(request['priorInventory']))==request['inventoryPin'],'inventory drift')
+                event('restored-inventory',parent=request['parent'],pin=request['inventoryPin'])
+            state['inventory']=request.get('priorInventory') or call('requirements',
                 'Decompose into versioned milestones. Return {version,requirements:[{id,behavior,cases:[caseId],component}],milestones:[{id,requires,owner,outcome,criteria,budget,failure,recovery,commands}],routes,roleMatrix}. Cover every case ID exactly once across requirements including capability, maintain the supplied work IDs in order. Give explicit role names, budgets, observable outcomes, dependencies, failure categories, recovery and commands. Preserve deferrals. Concise.',{},7800)
             inv=state['inventory']
             require(sorted(k for r in inv['requirements'] for k in r['cases'])==sorted(c['id'] for c in cases),'inventory coverage')
@@ -66,7 +69,7 @@ def produce(request):
             for m,w in zip(inv['milestones'],work):
                 require(m['requires']==w['requires'] and all(m[k] for k in ('owner','outcome','criteria','budget','failure','recovery','commands')),'work fields')
             state['architecture']=call('strategic',
-                'Design a clean, incremental Rust/WASM implementation. Return {domain,components,decisions,protocol,storage,dependencies,validation}. Include versioned HTTP contract with exact routes, methods, request and response fields, session boundaries, concurrency, errors and controlled test interfaces. Include toolchain choices and integration ownership. Keep it concise. No code.',inv,6400)
+                'Design a clean, incremental Rust/WASM implementation. Return {domain,components,decisions,protocol,storage,dependencies,validation}. Include versioned HTTP contract with exact routes, methods, request and response fields, session boundaries, concurrency, errors and controlled test interfaces. Include toolchain choices and integration ownership. Be economical, target 4000 tokens using concise route tables. No code.',inv,16384)
             require(all(state['architecture'].get(k) for k in ('domain','components','decisions','protocol','storage','dependencies','validation')),'architecture')
             event('planned')
             design_round()
@@ -77,13 +80,13 @@ def produce(request):
                 context={k:state[k] for k in ('inventory','architecture')}
                 if attempts: context['prior']=attempts[-1]
                 design=call('designer',
-                    'Produce {system,screens:[{id,route,viewport,layout,states,controls}],accessibility}. Define a distinctive visual system with exact tokens and concrete screen designs, geometry, responsive breakpoints, hierarchy and copy for every required surface. Include loading, empty, invalid, offline, stale, denied, success and accessible recovery. Incorporate prior findings. No source files.',context,7400,last)
+                    'Produce {system,screens:[{id,route,viewport,layout,states,controls}],accessibility}. Define a distinctive visual system with exact tokens and concrete screen designs, geometry, responsive breakpoints, hierarchy and copy for every required surface. Include loading, empty, invalid, offline, stale, denied, success and accessible recovery. Incorporate prior findings. No source files.',context,16384,last)
                 last=broker.sessions
                 require(design['system'] and design['screens'] and design['accessibility'] and all(all(s[k] for k in ('id','route','viewport','layout','states','controls')) for s in design['screens']),'design shape')
                 votes={}
                 attempts.append(dict(design=design,digest=digest(enc(design)),votes=votes))
                 for role,focus in [('strategic','scope, actor boundaries and journey completeness'),('tactical','HTTP integration, implementability and state consistency'),('review','usability, responsive design, typography, localization and accessibility')]:
-                    verdict=call(role,'Independently review the exact design for '+focus+'. Return {approve:boolean,evidence:[specific design rules and observations],blockers:[concrete material contradictions with requirement and affected screen]}. Approve only if no material blockers. Avoid cosmetic preferences.',dict(architecture=state['architecture'],design=design),1800)
+                    verdict=call(role,'Independently review the exact design for '+focus+'. Return {approve:boolean,evidence:[specific design rules and observations],blockers:[concrete material contradictions with requirement and affected screen]}. Approve only if no material blockers. Avoid cosmetic preferences.',dict(architecture=state['architecture'],design=design),4200)
                     require(type(verdict['approve'])==bool and verdict['evidence'] and type(verdict['blockers'])==list and verdict['approve']==(not verdict['blockers']),'unsubstantiated review')
                     votes[role]=verdict
                 if all(v['approve'] for v in votes.values()):
