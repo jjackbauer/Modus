@@ -1,0 +1,27 @@
+name: Phase III transfer baseline
+on:
+  push:
+    branches: [research/phase-iii-fidelis-generalization]
+    paths: ['.github/workflows/phase3-baseline.yml']
+permissions:
+  contents: read
+jobs:
+  baseline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          git rev-parse HEAD HEAD^{tree}
+          python3 -m unittest discover -s research/phase2 -v
+          python3 -m unittest discover -s research/integrity -v
+          docker info --format '{{.ServerVersion}}'
+          rustup show
+          node -v
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet build WIP/Wip.Factory.Host/Wip.Factory.Host.csproj
+      - run: dotnet test WIP/Wip.Factory.Host.Tests/Wip.Factory.Host.Tests.csproj --filter "FullyQualifiedName~DesktopContract_GivenCandidateExits|FullyQualifiedName~Rework_GivenBudgetExhausted|FullyQualifiedName~Status_GivenRejectedReview"
