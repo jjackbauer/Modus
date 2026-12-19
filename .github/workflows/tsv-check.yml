@@ -1,0 +1,42 @@
+name: Frozen TSV production replay
+on:
+  push:
+    branches: [research/production-integrity-4724599]
+    paths: ['.github/workflows/tsv-check.yml','research/integrity/tsv.py']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  archived:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50432846458
+          name: native-linux-delivery-evidence
+          path: native
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify independent desktop identity
+        run: |
+          echo '1e7570fa5c33e6f0634606dd943980c11ff21682ec2e89b3ee1a99557465b6dc  native/native-executable/daymark' | sha256sum -c
+          chmod +x native/native-executable/daymark
+      - name: Install native X11 desktop and capture prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth openbox xdotool x11-utils tesseract-ocr python3-tk scrot libx11-dev libxrandr-dev libxi-dev libxcursor-dev libxinerama-dev libudev-dev libgtk-3-dev libwayland-dev libxkbcommon-dev libgl1-mesa-dri
+          python -I -m pip install --disable-pip-version-check PyAutoGUI==0.9.54 Pillow==11.3.0
+      - name: Run TSV faults
+        run: |
+          xvfb-run -a --server-args='-screen 0 1600x1000x24' sh -c 'openbox >/tmp/wm.log 2>&1 & sleep 1; exec python -I research/integrity/tsv.py native/native-executable/daymark'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tsv-evaluation
+          path: tsv-result.json

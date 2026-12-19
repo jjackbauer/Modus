@@ -12,22 +12,24 @@ import time
 DRIVER = Path(__file__).resolve().parents[2] / "WIP/Wip.Factory.Host/Factory/desktop_gui.py"
 
 
-def probe(binary):
+def probe(binary, *, legacy_tsv=False):
     driver = runpy.run_path(str(DRIVER))
     keys = driver['keys']
     keys.PAUSE = .08
     digest = hashlib.sha256(binary.read_bytes()).hexdigest()
     seed = dict(id=1, title="original", project="garden", date="2031-04-22", priority="high", done=False)
     good = json.dumps([seed]).encode()
+    if legacy_tsv:
+        good = b'1\toriginal\tgarden\t2031-04-22\thigh\t0\n'
     results = {}
     for case, initial in dict(control=good, corrupt=b'!damaged', truncated=good[:-2],
                               version=b'{"version":999,"rows":[]}', unreadable=good,
                               denied=good, interrupted=good).items():
         with tempfile.TemporaryDirectory() as home:
-            path = Path(home) / "daymark/tasks.json"
+            path = Path(home) / ("daymark/tasks.tsv" if legacy_tsv else "daymark/tasks.json")
             path.parent.mkdir()
             path.write_bytes(initial)
-            tmp = path.with_suffix(".json.tmp")
+            tmp = path.with_name(path.name+".tmp")
             if case == 'interrupted':
                 tmp.write_bytes(b'[{"id":')
             if case == 'unreadable':
@@ -73,8 +75,12 @@ def probe(binary):
                 if case == 'denied':
                     create('fresh')
                 if case in ('control','denied','interrupted'):
-                    rows = json.loads(path.read_bytes())
-                    ok = len(rows)==2 and rows[0]==seed and rows[1]['title']=='fresh'
+                    if legacy_tsv:
+                        lines = path.read_bytes().splitlines()
+                        ok = len(lines)==2 and lines[0]==good.strip() and b'\tfresh\t' in lines[1]
+                    else:
+                        rows = json.loads(path.read_bytes())
+                        ok = len(rows)==2 and rows[0]==seed and rows[1]['title']=='fresh' 
                     app.terminate()
                     app.wait(timeout=5)
                     app = launch()
@@ -89,7 +95,7 @@ def probe(binary):
                     ok &= any(w in display for w in ('could not','error','failed','unable','cannot','read-only'))
                     ok &= 'saved locally' not in display
                 results[case] = dict(passed=bool(ok), preservedAtFault=unchanged,
-                                     falseSaved='saved locally' in display, ghost='ghost' in display)
+                                     savedLabel='saved locally' in display, ghost='ghost' in display)
                 print(case, results[case], flush=True)
             finally:
                 path.parent.chmod(0o755)

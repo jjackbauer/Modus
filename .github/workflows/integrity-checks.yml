@@ -25,3 +25,9 @@ jobs:
           python3 -I docs/goal-wip-factory-operator-alpha/linux-native-verify-negative.py
           node docs/goal-wip-factory-operator-alpha/rust-todo-remediation.test.cjs
           node docs/goal-wip-factory-operator-alpha/rust-todo-operator-decision.test.cjs
+      - name: Exercise dashboard and evidence export
+        run: |
+          python3 research/integrity/dashboard.py Modus-integrity.html
+          python3 -m pip install playwright==1.51.0
+          python3 -m playwright install chromium
+          python3 research/integrity/browser.py
