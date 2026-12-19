@@ -30,6 +30,11 @@ def observations(spec,reports):
         check(set(c)<=names,'unregistered evaluator')
         if c.get('control',{}).get('passed') is not True:
             unknown.update(keys)
+            control=c.get('control',{})
+            if (control.get('incompatibleWrite') in ('object','invalid-json','non-array','non-record')
+                and control.get('passed') is False and control.get('before') and control.get('after')
+                and control['before']!=control['after'] and r.get('format')=='json'):
+                failed.add(platform+'/schema')
             continue
         for name in names:
             o=c.get(name,{})

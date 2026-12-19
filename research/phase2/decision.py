@@ -24,8 +24,8 @@ def decide(pin,paths,run,evaluator,linux_hash):
     for fail in s['D']:
         platform,name=fail.split('/')
         report=json.loads(evidence[platform].read_bytes())
-        case=report['checks'][name]
-        code=None
+        case=report['checks']['control' if name=='schema' else name]
+        code='schema' if name=='schema' else None
         if name in ('unreadable','version','truncated','corrupt') and case.get('preservedAtFault') is False:
             code='read'
         elif name in ('denied','missingTemporary','partialWrite','replaceFailure'):

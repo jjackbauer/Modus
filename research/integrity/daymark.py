@@ -31,6 +31,16 @@ def lock_windows(path, share):
     return release
 
 
+def classify_json(data,initial):
+    if data==initial:return None
+    try:rows=json.loads(data)
+    except (ValueError,UnicodeError):return 'invalid-json'
+    if isinstance(rows,dict):return 'object'
+    if not isinstance(rows,list):return 'non-array'
+    if not all(isinstance(row,dict) for row in rows):return 'non-record'
+    return None
+
+
 def probe(binary, *, legacy_tsv=False, launcher=None, profiles=None):
     driver = runpy.run_path(str(DRIVER))
     keys = driver['keys']
@@ -111,8 +121,17 @@ def probe(binary, *, legacy_tsv=False, launcher=None, profiles=None):
                         lines = path.read_bytes().splitlines()
                         ok = len(lines)==2 and lines[0]==good.strip() and b'\tfresh\t' in lines[1]
                     else:
-                        rows = json.loads(path.read_bytes())
-                        ok = len(rows)==2 and rows[0]==seed and rows[1]['title']=='fresh' 
+                        data = path.read_bytes()
+                        shape = classify_json(data, initial)
+                        if shape:
+                            results[case]=dict(passed=False,preservedAtFault=unchanged,
+                                savedLabel='saved locally' in display,ghost='ghost' in display,
+                                incompatibleWrite=shape,before=hashlib.sha256(initial).hexdigest(),
+                                after=hashlib.sha256(data).hexdigest())
+                            print(case,results[case],flush=True)
+                            continue
+                        rows = json.loads(data)
+                        ok = len(rows)==2 and rows[0]==seed and rows[1].get('title')=='fresh'
                     app.terminate()
                     app.wait(timeout=5)
                     app = launch()

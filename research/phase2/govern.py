@@ -13,6 +13,9 @@ RULES={
  'stale-feedback':('Accurate feedback after recovery','After correcting a rejected edit, clear obsolete errors on success',
              'A prior repair displayed an obsolete validation error after committing the corrected item',
              'Presentation state may survive a successful transition','minimal reproduction'),
+ 'schema':('Existing data format','Write the agreed JSON array without adding an envelope',
+           'A positive-control edit replaced the existing format with incompatible bytes',
+           'An internal version or concurrency token may have changed the external schema','interface inspection'),
  'read':('Recoverable startup','Preserve preexisting bytes and visibly block unsafe mutations',
          'An edit replaced data after a failed read','A failed read can masquerade as an empty store','minimal reproduction'),
  'write':('Atomic publication','Report failure and retain the prior committed state in the UI and on disk',
@@ -36,7 +39,7 @@ def finding(spec,code,proof,reproduction):
     return dict(code=code,requirement=expected[0],expected=expected[1],observed=expected[2],
                 evidence=proof,revision=spec['product'],factory=spec['factory'],tree=spec['tree'],
                 contract=spec['contract'],reproduction=reproduction,severity='critical' if code in
-                ('read','write','replacement','concurrent') else 'high',confidence='observed failure, provisional cause',
+                ('read','write','replacement','concurrent','schema') else 'high',confidence='observed failure, provisional cause',
                 mechanism=expected[3],constraints='Preserve user data, frozen interactions, reviewed design and tests',
                 verify='Locked tests, executable coverage, both native fault suites, restart and QA',
                 owner=owner,route=ROUTES[owner],intervention=expected[4])

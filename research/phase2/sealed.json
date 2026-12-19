@@ -17,5 +17,6 @@
   "windowsBinarySha256": "8240b4716d1dff53ffc26ba324a746b3c211738073d484c47b5ee6f9669a8086",
   "releaseRecordDigest": "sha256:401c4162dbe3ff1b0118439ecf907150fe32992842751a83084de4b4f11768fa",
   "windowsEvidence": "factory-gui-o4bt2ylk.lb0",
-  "format": "json"
+  "format": "json",
+  "schemaReplay": "50462828867"
 }

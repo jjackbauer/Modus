@@ -36,3 +36,10 @@ class Feedback(unittest.TestCase):
         self.assertNotIn('untrusted',pin(data,*args))
         with self.assertRaises(ValueError):pin(dict(data,mergedSha='x'),*args)
         with self.assertRaises(ValueError):pin(data,'json','123',data['factorySha'])
+    def test_incompatible_writes_are_observations_not_index_errors(self):
+        import runpy
+        classify=runpy.run_path(str(HERE.parent/'integrity/daymark.py'))['classify_json']
+        self.assertEqual(classify(b'{"revision":1,"tasks":[]}',b'[]'),'object')
+        self.assertEqual(classify(b'[',b'[]'),'invalid-json')
+        self.assertIsNone(classify(b'[]',b'[]'))
+        self.assertIsNone(classify(b'[{}]',b'[]'))

@@ -36,6 +36,7 @@ class Process:
         self.stderr.close()
 
 def probe(binary, fmt, out):
+    classify=runpy.run_path(str(HERE.parent/'integrity/daymark.py'))['classify_json']
     driver=runpy.run_path(str(HERE.parents[1]/'WIP/Wip.Factory.Host/Factory/desktop_gui.py'))
     keys=driver['keys']
     keys.PAUSE=.07
@@ -129,6 +130,10 @@ def probe(binary, fmt, out):
                     records=data.splitlines()
                     ok=good.strip() in records
                 else:
+                    shape=classify(data,initial)
+                    if shape:
+                        return dict(passed=False,preservedAtFault=unchanged,incompatibleWrite=shape,
+                            before=hashlib.sha256(initial).hexdigest(),after=hashlib.sha256(data).hexdigest())
                     records=json.loads(data)
                     ok=original in records and len({r['id'] for r in records})==len(records)
                 after=screen(launch())
