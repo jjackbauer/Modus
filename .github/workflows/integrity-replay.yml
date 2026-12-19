@@ -2,7 +2,7 @@ name: Integrity replay
 on:
   push:
     branches: [research/production-integrity-4724599]
-    paths: ['research/integrity/replay.yml.txt', 'research/integrity/daymark.py', 'research/integrity/mutate.py', '.github/workflows/integrity-replay.yml']
+    paths: ['research/integrity/control.py', 'research/integrity/daymark.py', 'research/integrity/mutate.py', '.github/workflows/integrity-replay.yml']
 permissions:
   contents: read
   actions: read
@@ -51,6 +51,17 @@ jobs:
         run: cd candidate && python -I ../research/integrity/mutate.py
       - name: Check falsification
         run: jq -e '.checks.control.passed and (.checks.corrupt.preservedAtFault|not) and (.checks.denied.passed|not)' faults.json
+      - name: Build counterfactual and rerun mutation suite
+        run: |
+          cd candidate
+          python -I ../research/integrity/control.py
+          cargo build --locked --release --quiet
+          mv ../mutation.json ../original-mutation.json
+          python -I ../research/integrity/mutate.py
+          jq -e 'del(.control)|all(.=="killed")' ../mutation.json
+      - name: Require successful native recovery on counterfactual
+        run: |
+          xvfb-run -a --server-args='-screen 0 1600x1000x24' sh -c 'openbox >/tmp/wm.log 2>&1 & sleep 1; exec python -I research/integrity/daymark.py candidate/target/release/daymark corrected.json'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -58,3 +69,6 @@ jobs:
           path: |
             faults.json
             mutation.json
+            original-mutation.json
+            corrected.json
+            candidate/target/release/daymark
