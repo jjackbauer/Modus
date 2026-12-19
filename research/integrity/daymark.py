@@ -1,0 +1,100 @@
+"""Independent native Linux adapter for the pinned Daymark storage contract."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import runpy
+import subprocess
+import sys
+import tempfile
+import time
+
+DRIVER = Path(__file__).resolve().parents[2] / "WIP/Wip.Factory.Host/Factory/desktop_gui.py"
+
+
+def probe(binary):
+    driver = runpy.run_path(str(DRIVER))
+    keys = driver['keys']
+    keys.PAUSE = .08
+    digest = hashlib.sha256(binary.read_bytes()).hexdigest()
+    seed = dict(id=1, title="original", project="garden", date="2031-04-22", priority="high", done=False)
+    good = json.dumps([seed]).encode()
+    results = {}
+    for case, initial in dict(control=good, corrupt=b'!damaged', truncated=good[:-2],
+                              version=b'{"version":999,"rows":[]}', unreadable=good,
+                              denied=good, interrupted=good).items():
+        with tempfile.TemporaryDirectory() as home:
+            path = Path(home) / "daymark/tasks.json"
+            path.parent.mkdir()
+            path.write_bytes(initial)
+            tmp = path.with_suffix(".json.tmp")
+            if case == 'interrupted':
+                tmp.write_bytes(b'[{"id":')
+            if case == 'unreadable':
+                path.chmod(0)
+            if case == 'denied':
+                path.parent.chmod(0o555)
+            env = dict(os.environ, HOME=home, XDG_DATA_HOME=home, XDG_CONFIG_HOME=home)
+            def launch():
+                if hashlib.sha256(binary.read_bytes()).hexdigest() != digest:
+                    raise ValueError('binary changed')
+                return subprocess.Popen([binary], cwd=home, env=env, stdin=subprocess.DEVNULL,
+                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            def create(title):
+                driver['focused'](app)
+                keys.hotkey('ctrl','n')
+                for i, field in enumerate([title, 'garden', '2031-04-22', 'high']):
+                    driver['focused'](app)
+                    if i:
+                        keys.press('tab')
+                    keys.hotkey('ctrl','a')
+                    keys.write(field, interval=.025)
+                driver['focused'](app)
+                keys.press('enter')
+                time.sleep(.45)
+            def screen():
+                bounds = driver['focused'](app)
+                buf = driver['io'].BytesIO()
+                driver['ImageGrab'].grab(bbox=bounds).save(buf, format='PNG')
+                return subprocess.check_output(['tesseract','stdin','stdout','--psm','11'],
+                    input=buf.getvalue(), timeout=10, stderr=subprocess.DEVNULL).decode().lower()
+            app = launch()
+            try:
+                create('ghost' if case == 'denied' else 'fresh')
+                display = screen()
+                path.parent.chmod(0o755)
+                path.chmod(0o600)
+                unchanged = path.read_bytes() == initial
+                if case == 'denied':
+                    keys.press('esc')
+                    create('fresh')
+                if case in ('control','denied','interrupted'):
+                    rows = json.loads(path.read_bytes())
+                    ok = len(rows)==2 and rows[0]==seed and rows[1]['title']=='fresh'
+                    app.terminate()
+                    app.wait(timeout=5)
+                    app = launch()
+                    time.sleep(.55)
+                    after = screen()
+                    ok &= 'original' in after and 'fresh' in after and 'ghost' not in after
+                    if case == 'denied':
+                        ok &= unchanged and 'ghost' not in display
+                else:
+                    ok = unchanged
+                if case not in ('control','interrupted'):
+                    ok &= any(w in display for w in ('could not','error','failed','unable','cannot','read-only'))
+                    ok &= 'saved locally' not in display
+                results[case] = dict(passed=bool(ok), preservedAtFault=unchanged,
+                                     falseSaved='saved locally' in display, ghost='ghost' in display)
+                print(case, results[case], flush=True)
+            finally:
+                path.parent.chmod(0o755)
+                app.kill()
+                app.wait()
+    return dict(binary=digest, checks=results, passed=all(r['passed'] for r in results.values()))
+
+
+if __name__ == '__main__':
+    result = probe(Path(sys.argv[1]).resolve())
+    Path(sys.argv[2]).write_text(json.dumps(result, indent=2))
+    sys.exit(int(not result['passed']))

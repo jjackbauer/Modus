@@ -1,0 +1,60 @@
+name: Integrity replay
+on:
+  push:
+    branches: [research/production-integrity-4724599]
+    paths: ['research/integrity/replay.yml.txt', 'research/integrity/daymark.py', 'research/integrity/mutate.py', '.github/workflows/integrity-replay.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  archived:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50426756911
+          name: native-linux-delivery-evidence
+          path: native
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 50426756911
+          name: operator-ui-probe-evidence
+          path: win
+      - name: Verify archived identities
+        run: |
+          echo '1a76efc56ea00558b8fbe72bae29c71505a9f4e986685f994fb6ab764a99ab05  native/native-executable/daymark' | sha256sum -c
+          echo '85b11a551c4e3a104a0478991a1a32e815735594ba135f4baf4cd0402274b715  win/delivered.bundle' | sha256sum -c
+          chmod +x native/native-executable/daymark
+          git clone -b main win/delivered.bundle candidate
+          test "$(git -C candidate rev-parse HEAD)" = f3b95467a597d7a292ee358dd2de600c2ce56c66
+          jq -c '.dispatch[] | [.AgentDefinitionId.Value,.Outcome,.InputTokens,.OutputTokens,.PromptCacheHitTokens,(.ToolNames|length),(.Summary|keys?)]' win/trial.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install native X11 desktop and capture prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth openbox xdotool x11-utils tesseract-ocr python3-tk scrot libx11-dev libxrandr-dev libxi-dev libxcursor-dev libxinerama-dev libudev-dev libgtk-3-dev libwayland-dev libxkbcommon-dev libgl1-mesa-dri
+          python -I -m pip install --disable-pip-version-check PyAutoGUI==0.9.54 Pillow==11.3.0
+      - name: Native fault replay
+        id: faults
+        run: |
+          xvfb-run -a --server-args='-screen 0 1600x1000x24' sh -c 'openbox >/tmp/wm.log 2>&1 & sleep 1; exec python -I research/integrity/daymark.py native/native-executable/daymark faults.json' || test -s faults.json
+      - name: Production mutations
+        if: always() && steps.faults.outcome != 'skipped'
+        run: cd candidate && python -I ../research/integrity/mutate.py
+      - name: Check falsification
+        run: jq -e '.checks.control.passed and (.checks.corrupt.preservedAtFault|not) and (.checks.denied.passed|not)' faults.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: integrity-results
+          path: |
+            faults.json
+            mutation.json
