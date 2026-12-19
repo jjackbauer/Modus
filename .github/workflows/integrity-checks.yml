@@ -16,7 +16,7 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 10.0.x
-      - run: dotnet test WIP/Wip.Factory.Host.Tests --filter "FullyQualifiedName~DesignLoop_GivenIdenticalVeto|FullyQualifiedName~BuildCandidate_GivenRootCargoManifest|FullyQualifiedName~RecoveryAdvice|FullyQualifiedName~RustDesktopPrompt|FullyQualifiedName~VisionReview"
+      - run: dotnet test WIP/Wip.Factory.Host.Tests --filter "FullyQualifiedName~Retrieval_GivenSameSnapshot|FullyQualifiedName~DesignLoop_GivenIdenticalVeto|FullyQualifiedName~BuildCandidate_GivenRootCargoManifest|FullyQualifiedName~RecoveryAdvice|FullyQualifiedName~RustDesktopPrompt|FullyQualifiedName~VisionReview"
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 15

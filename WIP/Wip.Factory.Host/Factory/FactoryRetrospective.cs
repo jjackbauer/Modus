@@ -9,12 +9,22 @@ using Wip.Factory.Wip.Governance;
 
 namespace Wip.Factory.Host.Factory;
 
-internal sealed class FactoryRetrospective(FactoryControlRoot control)
+internal sealed class FactoryRetrospective(FactoryControlRoot control, FactoryLessonCorpus corpus, bool retrieve)
 {
-    private readonly FactoryLessonCorpus _corpus = new(
-        Environment.GetEnvironmentVariable("WIP_FACTORY_CORPUS") is { Length: > 0 } path && Path.IsPathFullyQualified(path)
-            ? path : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "wip-factory", "shared-corpus"));
+    // Disable only historical retrieval. Recording outcomes and all acceptance checks stay active.
+    public FactoryRetrospective(FactoryControlRoot control) : this(control,
+        new FactoryLessonCorpus(
+            Environment.GetEnvironmentVariable("WIP_FACTORY_CORPUS") is { Length: > 0 } path && Path.IsPathFullyQualified(path)
+                ? path : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "wip-factory", "shared-corpus")),
+        Environment.GetEnvironmentVariable("WIP_FACTORY_RETRIEVAL") switch
+        {
+            null or "" or "enabled" => true,
+            "disabled" => false,
+            _ => throw new InvalidDataException("Invalid retrieval arm")
+        }) { }
+
+    private readonly FactoryLessonCorpus _corpus = corpus;
 
     // Never write candidate data, evidence paths, private messages or secrets to the shared view.
     internal void Record(string lesson, bool passed, string evidence)
@@ -95,6 +105,8 @@ internal sealed class FactoryRetrospective(FactoryControlRoot control)
     {
         try
         {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (!retrieve) return job;
             var reader = new AgentExecutionIdentity(job.AgentDefinitionId, job.AgentProfileVersion, job.SessionId, "implementation");
             var cases = contract?.Desktop is not null
                 ? _corpus.Cases(contract.Digest["sha256:".Length..]).ToArray() : Array.Empty<CaseReplay>();

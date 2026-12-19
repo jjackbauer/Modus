@@ -22,6 +22,29 @@ namespace Wip.Factory.Host.Tests;
 /// </summary>
 public sealed class ImplementationStageTests
 {
+    [Fact]
+    public async Task Retrieval_GivenSameSnapshot_OnlyEnabledArmReceivesAdvisoryContent()
+    {
+        var temp = Directory.CreateTempSubdirectory();
+        try
+        {
+            var root = new FactoryControlRoot(Path.Combine(temp.FullName,"trusted"),Path.Combine(temp.FullName,"product"));
+            var corpus = new global::Wip.Factory.Blackboard.FactoryLessonCorpus(Path.Combine(temp.FullName,"corpus"));
+            var off = new FactoryRetrospective(root,corpus,false);
+            var on = new FactoryRetrospective(root,corpus,true);
+            var job = new global::Wip.Factory.Wip.Fanout.FactoryWorkDispatch(new("session-test"), new("work-test"),
+                new("implementation"),new("factory.implementations-analyst"),new(1),"implement");
+            off.Record("validation",false,"fixture-private-detail");
+            Assert.Same(job,await off.PrepareAsync(job,"",null,root.TargetRepository,default));
+            var treated = await on.PrepareAsync(job,"",null,root.TargetRepository,default);
+            Assert.Contains("SHARED FACTORY EXPERIENCE",treated.Task);
+            Assert.DoesNotContain("fixture-private-detail",treated.Task);
+            Assert.Equal(job, treated with { Task = job.Task });
+            Assert.Single(Directory.GetFiles(Path.Combine(root.Root,"telemetry","lesson-use")));
+        }
+        finally { temp.Delete(true); }
+    }
+
     [Theory]
     [InlineData("check=101", "E0432", "Unresolved import")]
     [InlineData("check=101", "check=101", "Two sessions")]
