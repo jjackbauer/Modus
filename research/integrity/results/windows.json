@@ -1,0 +1,52 @@
+{
+  "binary": "485b747eae728e3c8b40a0a96d3be797c4facc8e8702dd6e3a41e099383a2729",
+  "checks": {
+    "control": {
+      "passed": true,
+      "preservedAtFault": false,
+      "savedLabel": false,
+      "ghost": false
+    },
+    "corrupt": {
+      "passed": false,
+      "preservedAtFault": false,
+      "savedLabel": false,
+      "ghost": false
+    },
+    "truncated": {
+      "passed": false,
+      "preservedAtFault": false,
+      "savedLabel": false,
+      "ghost": false
+    },
+    "version": {
+      "passed": false,
+      "preservedAtFault": false,
+      "savedLabel": false,
+      "ghost": false
+    },
+    "unreadable": {
+      "passed": false,
+      "preservedAtFault": false,
+      "savedLabel": false,
+      "ghost": false
+    },
+    "denied": {
+      "passed": false,
+      "preservedAtFault": true,
+      "savedLabel": false,
+      "ghost": true
+    },
+    "interrupted": {
+      "passed": true,
+      "preservedAtFault": false,
+      "savedLabel": false,
+      "ghost": false
+    }
+  },
+  "passed": false,
+  "run": "50426756911",
+  "factory": "472459951363baaa003f78dfe3e1c30edeecccaa",
+  "product": "f3b95467a597d7a292ee358dd2de600c2ce56c66",
+  "contract": "sha256:ab3580df8b6cba1c1cd8a4f21732d1fcd0371e2e67584b4ceded0f6fe8d55c13"
+}
