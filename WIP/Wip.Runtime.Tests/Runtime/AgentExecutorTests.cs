@@ -11,6 +11,31 @@ namespace Wip.Runtime.Tests.Runtime;
 
 public sealed class AgentExecutorTests
 {
+    [Theory]
+    [InlineData(7, 0)]
+    [InlineData(8, 1)]
+    [InlineData(12, 1)]
+    public async Task ExecuteAsync_GivenUncheckedEdits_AppendsAdviceWithoutClosingTools(int count, int expected)
+    {
+        var schema = JsonSerializer.SerializeToElement(new { });
+        var tools = new ToolDefinition[] {
+            new("factory.tool.edit", "edit", schema) { IsEdit = true },
+            new("factory.tool.verify", "verify", schema) { IsVerification = true }
+        };
+        var options = new AgentLoopOptions { LedgerWindowTokens = 100000, MaxSteps = 20,
+            MaxTotalTokens = 100000, EnforceToolAllowlist = true, ReserveVerificationTurn = true };
+        var request = new AgentExecutionRequest(new("session-test"), "work", "model", tools:tools, options:options);
+        var responses = Enumerable.Range(0,count)
+            .Select(i => Response(Assistant("",[CreateToolCall("edit-" + i, tools[0].Name,new { })])))
+            .Append(Response(Assistant("done"))).ToArray();
+        var model = new ScriptedChatModel(responses);
+        var result = await new AgentExecutor(model,new RecordingToolInvoker())
+            .ExecuteAsync(request, CreateContext(), CancellationToken.None);
+        Assert.Equal(expected,result.VerificationPrompts);
+        Assert.Equal(count,result.ToolInvocations);
+        Assert.Equal(expected,model.Requests.Last().Messages.Count(m => m.Content.Contains("edit attempts since",StringComparison.Ordinal)));
+    }
+
     [Fact]
     public async Task ExecuteAsync_GivenImmediateFinalAnswer_ExpectedCompletedWithOneStep()
     {

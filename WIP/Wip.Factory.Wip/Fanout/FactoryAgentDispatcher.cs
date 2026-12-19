@@ -263,6 +263,7 @@ public sealed class FactoryAgentDispatcher
             var errorCounts = SummarizeToolErrors(calls.Select(p => (p.First.Name, p.Second)).ToArray());
             var errorSummary = errorCounts.Length == 0 ? "" : "; toolErrorCounts=" + string.Join(",", errorCounts);
             var summary = $"Execution port returned; model identity is requested; steps={result.Steps.Count}{patchSummary}{compilerSummary}{pendingSummary}{errorSummary}; toolErrors={calls.Count(p => p.Second.IsError)}";
+            if (result.VerificationPrompts is > 0) summary += $"; verificationPrompts={result.VerificationPrompts}";
             var rejected = result.Steps.Count(step => step.ToolResults.Count == 0 &&
                 step.AssistantMessage.ToolCalls.Any(call => !names.Contains(call.Name)));
             if (rejected > 0) summary += $"; unofferedBatchesRejected={rejected}";

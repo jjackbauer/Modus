@@ -54,6 +54,8 @@ public sealed class AgentExecutor : IAgentExecutor, IStreamingAgentExecutor
         long lastContext = 0;
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
         int requests = 0, invocations = 0;
+        int editAttempts = 0, failedEdits = 0, prompts = 0;
+        bool prompted = false;
         double toolMs = 0;
 
         void Observe(ModelProviderUsage? usage)
@@ -70,6 +72,7 @@ public sealed class AgentExecutor : IAgentExecutor, IStreamingAgentExecutor
             var result = AgentExecutor.Result(status, finalMessage, history, input, output, error);
             result = result with
             {
+                VerificationPrompts = prompts,
                 ModelRequests = requests, ToolInvocations = invocations, ToolMilliseconds = toolMs,
                 LoopMilliseconds = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds
             };
@@ -265,6 +268,17 @@ public sealed class AgentExecutor : IAgentExecutor, IStreamingAgentExecutor
                     var toolStart = System.Diagnostics.Stopwatch.GetTimestamp();
                     var toolResult = await _toolInvoker.InvokeAsync(call, context, loopTimeout.Token);
                     toolMs += System.Diagnostics.Stopwatch.GetElapsedTime(toolStart).TotalMilliseconds;
+                    var definition = Array.Find(offeredTools, t => t.Name == call.Name);
+                    if (definition?.IsVerification == true && !toolResult.IsError)
+                    {
+                        editAttempts = failedEdits = 0;
+                        prompted = false;
+                    }
+                    else if (definition?.IsEdit == true)
+                    {
+                        editAttempts++;
+                        if (toolResult.IsError) failedEdits++;
+                    }
                     toolResults.Add(toolResult);
                     messages.Add(ChatMessage.Tool(call.Id, toolResult.Content, toolResult.IsError));
 
@@ -290,6 +304,18 @@ public sealed class AgentExecutor : IAgentExecutor, IStreamingAgentExecutor
                 }
 
                 steps.Add(new AgentStep(stepIndex, response.Message, toolResults));
+                // Append once per unchecked stretch. Never close a tool or end a session
+                // merely because an exploratory change touched several files.
+                if (ledger && options.ReserveVerificationTurn && options.EnforceToolAllowlist
+                    && !prompted && editAttempts >= 8 && stepIndex + 2 < options.MaxSteps
+                    && offeredTools.Any(t => t.IsVerification))
+                {
+                    messages.Add(ChatMessage.User(failedEdits >= 2
+                        ? "Several edits failed in this batch. Refresh the exact target, check one interface assumption and verify before expanding the patch."
+                        : "Eight or more edit attempts since the last check. Verify the smallest working change now and compare remaining failures before continuing."));
+                    prompted = true;
+                    prompts++;
+                }
 
                 if (options.MaxTotalTokens is > 0 && (totalInputTokens + totalOutputTokens) >= options.MaxTotalTokens.Value)
                 {

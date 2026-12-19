@@ -95,6 +95,7 @@ public sealed record AgentExecutionResult(
 {
     public bool Succeeded => Status == AgentExecutionStatus.Completed;
     public int? ModelRequests { get; init; }
+    public int? VerificationPrompts { get; init; }
     public int? ToolInvocations { get; init; }
     public double? ToolMilliseconds { get; init; }
     public double? LoopMilliseconds { get; init; }
