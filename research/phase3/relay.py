@@ -151,7 +151,12 @@ def wait_for_message(data, run, token, seconds=720):
         except (OSError, http.client.HTTPException):
             raw = None
         if raw:
-            envelope = parse(raw)
+            try:
+                envelope = parse(raw)
+            except (ValueError,UnicodeError):
+                # A partial envelope from a different run cannot authorize a call.
+                time.sleep(6)
+                continue
             if envelope.get("id") == data["id"] and envelope.get("run") == run:
                 return raw
         time.sleep(6)
