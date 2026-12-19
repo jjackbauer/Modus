@@ -40,6 +40,7 @@ def implement(work,request,out,call,event):
         scope=request['scope']
         context['scope']=scope
         task+=' For this bounded correction, fulfill the current subtask specified in scope only, honoring its path ownership. Other defects stay in the backlog for subsequent runs. Do not rewrite any file that need not change.'
+        task+=' The previous attempt was discarded because it crossed an ownership boundary. The exhaustive list of writable paths is '+str(scope['owned'])+'. Directory prefixes end with slash. Do NOT emit any other paths, including documentation, build scripts or unrelated tests. Never rename a file. If necessary, limit the proposal to the smallest safe subset that fits these boundaries.'
     result=call(target,task,context,40000)
     changes=result['files']
     fileset(changes)
@@ -49,12 +50,15 @@ def implement(work,request,out,call,event):
                     for k,s in changes.items()),'test repair scope')
     fileset(files|changes)
     if request.get('scope'):
-        require(all(any(k==s or (s.endswith('/') and k.startswith(s)) for s in scope['owned'])
-                    for k in changes),'ownership conflict')
+        foreign=[k for k in changes if not any(k==s or (s.endswith('/') and k.startswith(s)) for s in scope['owned'])]
+        if foreign:
+            event('ownership-veto',paths=foreign)
+            out['artifacts']['quarantined']=result
+            raise ValueError('ownership conflict')
     require(any(files.get(k)!=v for k,v in changes.items()),'empty edit')
     out['artifacts']['proposal']=result
     event('source-proposed',base=request['base'],files=digest(files|changes),work=item['id'])
-    review=call('delivery-review',"""Review proposed changes against the current milestone and frozen authority. Focus on unsafe lifecycle, hardcoded data, integration gaps, runnable builds, storage and false passes. Mark observations requiring a build as unverified, not material findings by themselves. Return {approve:boolean,blockers:[{path,defect,requirement}],unverified:[],evidence:[]}. Cite concrete observed defects only. You cannot approve delivery.""",dict(item=item,files=files|changes,design=design,amendments=context.get('bindingSupersedingRules')),4600)
+    review=call('delivery-review',"""Review proposed changes against the current milestone and frozen authority. Focus on unsafe lifecycle, hardcoded data, integration gaps, runnable builds, storage and false passes. Mark observations requiring a build as unverified, not material findings by themselves. Return {approve:boolean,blockers:[{path,defect,requirement}],unverified:[],evidence:[]}. Cite concrete observed defects only. Always provide all four keys and a non-empty evidence list even when rejecting. You cannot approve delivery.""",dict(item=item,files=files|changes,design=design,amendments=context.get('bindingSupersedingRules')),4600)
     out['artifacts']['review']=review
     require(type(review['approve'])==bool and type(review['blockers'])==list and
             review['approve']==(not review['blockers']) and review['evidence'],'review incomplete')
