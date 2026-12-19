@@ -62,7 +62,17 @@ class Controls(unittest.TestCase):
     def test_incomplete_observation_has_no_implementation_order(self):
         from decision import decide
         pin=json.loads((HERE/'sealed.json').read_bytes())
-        d=decide(pin,{},'absent','-','-')
+        d=decide(dict(pin,version=2),{},'absent','-','-')
         self.assertEqual(d['route'],'evaluation-review')
         self.assertEqual(len(d['state']['U']),21)
+        self.assertIsNone(d['brief'])
+    def test_mixed_version_or_identity_cannot_route_to_an_agent(self):
+        from decision import decide
+        pin=json.loads((HERE/'reaudit.json').read_bytes())
+        reports={k:HERE/'evidence'/('50461939301-'+k+'.json') for k in ['linux','windows']}
+        for version in (3,4):
+            with self.assertRaisesRegex(ValueError,'cross-run report'):
+                decide(dict(pin,version=version),reports,pin['runId'],pin['factorySha'],'ignored')
+        d=decide(pin,{},'absent','-','-')
+        self.assertEqual(len(d['state']['U']),22)
         self.assertIsNone(d['brief'])

@@ -61,6 +61,6 @@ def evaluate(spec,platform):
     check(report['passed'],'rejected by native evaluation')
 
 if __name__=='__main__':
-    spec=json.loads(os.environ.get('MODUS_PIN') or (HERE/'sealed.json').read_bytes())
+    spec=json.loads(os.environ['MODUS_PIN'])
     if sys.argv[1]=='build': build(spec)
     else: evaluate(spec,sys.argv[1])
