@@ -18,6 +18,9 @@ def main(out):
         else: raise RuntimeError('undetected '+name)
 
     def trial(w,stage,step):
+        sources={str(p.relative_to(w.root)): hashlib.sha256(p.read_bytes()).hexdigest()
+                 for p in sorted(w.root.rglob('*')) if p.is_file() and '.devcontainer' not in p.parts}
+        tree=hashlib.sha256(json.dumps(sources,sort_keys=True).encode()).hexdigest()
         hashes=w.build()
         w.start()
         result=w.probe('click',step)
@@ -27,7 +30,7 @@ def main(out):
             filename=f'{w.port}-{stage}.{ext}'
             (out/filename).write_bytes(raw)
             result[key+'Sha256']=hashlib.sha256(raw).hexdigest()
-        result.update(api=hashes[0],source=sha)
+        result.update(api=hashes[0],source=sha,workspaceDigest=tree,files=sources)
         bind(result,sha,hashes[1])
         require(result['http']==result['browser']==result['start']+step,'wrong step')
         w.kill()
@@ -61,6 +64,10 @@ def main(out):
             reject('missing_browser','/absent/chromium',lambda:a.probe('missing'))
             reject('denied_path','denied',lambda:edit(a.root,'../b/client/src/lib.rs','{ 3 }','{ 4 }'))
             reject('stale_receipt','stale_receipt',lambda:bind(report['instances'][0]['before'],sha,results[0]['wasm']))
+            extra=a.probe('click',3)
+            require(extra['http']==extra['browser']==results[0]['http']+3 and
+                    b.probe('read')['start']==results[1]['http'],'shared store')
+            report['asymmetric']=[extra['http'], results[1]['http']]
             a.kill()
             edit(a.root,'server/src/main.rs','commit(path,count);','/* discard */')
             reject('broken_write','lost_write',lambda:trial(a,'mutant',3))

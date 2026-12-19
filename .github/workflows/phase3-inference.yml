@@ -1,0 +1,52 @@
+name: Phase III confidential inference
+on:
+  push:
+    branches: [research/phase-iii-fidelis-generalization]
+    paths: ['research/phase3/dispatch.json']
+permissions:
+  contents: read
+concurrency:
+  group: phase3-single-dispatch
+  cancel-in-progress: false
+jobs:
+  relay:
+    if: github.repository == 'jjackbauer/Modus' && github.actor == 'jjackbauer' && github.run_attempt == '1' && !github.event.created && !github.event.forced
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: research/phase3
+      - name: Install transport
+        run: |
+          python3 -m venv "$RUNNER_TEMP/transport"
+          "$RUNNER_TEMP/transport/bin/python" -m pip install --only-binary=:all: PyNaCl==1.6.2
+      - id: handshake
+        name: Create an ephemeral worker key
+        run: '"$RUNNER_TEMP/transport/bin/python" -B research/phase3/relay.py handshake'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: relay-key-${{ steps.handshake.outputs.public }}
+          path: ${{ runner.temp }}/modus-dispatch/public.txt
+          if-no-files-found: error
+          retention-days: 1
+      - name: Await the encrypted request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: '"$RUNNER_TEMP/transport/bin/python" -B research/phase3/relay.py receive'
+      - name: Invoke trusted production code and seal the result
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          DEEPSEEK_BASE_URL: ${{ secrets.DEEPSEEK_BASE_URL || vars.DEEPSEEK_BASE_URL }}
+        run: '"$RUNNER_TEMP/transport/bin/python" -B research/phase3/relay.py produce'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: relay-output
+          path: ${{ runner.temp }}/modus-dispatch/response.json
+          if-no-files-found: warn
+          retention-days: 3
+      - name: Remove ephemeral files
+        if: always()
+        run: rm -f -- "$RUNNER_TEMP/modus-dispatch/worker.private" "$RUNNER_TEMP/modus-dispatch/sealed.json"

@@ -18,7 +18,7 @@ const {chromium}=require('playwright'), crypto=require('crypto');
   const wasmRequest=page.waitForResponse(url+'/client.wasm');
   await page.goto(url);
   const wasm=crypto.createHash('sha256').update(await (await wasmRequest).body()).digest('hex');
-  if(await page.locator('output').textContent()!==String(start)) await page.getByRole('button').evaluate(b=>b.disabled);
+  await page.waitForFunction(value=>!document.querySelector('button').disabled && document.querySelector('output').value===String(value),start,{timeout:5000});
   await page.getByRole('button',{name:'Record'}).click({timeout:5000});
   await page.waitForFunction(value=>document.querySelector('output').value===String(value),start+Number(expected),{timeout:5000});
   const value=Number(await page.locator('output').textContent());
