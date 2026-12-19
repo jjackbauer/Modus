@@ -388,7 +388,7 @@ function verifyDispatch(manifest) {
             assert.ok(!nativeRevisions.has(key),'Refusing replay of a previously rejected revision');
             nativeRevisions.add(key);
           }
-          const decision=remediation.next('review',fingerprint);
+          const decision=remediation.next('review',fingerprint,rejected.desktopRepair);
           recordDecision(decision,rejected.evidenceDigest);
           if(!decision.allowed)throw new Error('Review repair stopped: '+decision.reason);
           if(visualMismatch){

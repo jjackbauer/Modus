@@ -142,3 +142,15 @@ for(let i=progress.counts.review;i<LIMITS.review;i++)
   assert.equal(progress.next('review','AC-4:'+i).allowed,true);
 assert.equal(progress.next('review','AC-5:0').reason,'review-budget-exhausted');
 console.log('Classified independent recovery budgets, fresh-session admission, fail-closed history, progress and backoff checks pass.');
+for(const [signal,strategy] of [
+  [{transition:' Regression: revision a reached the next group'},'revision-differential'],
+  [{sameFrame:true},'rendering-audit'],
+  [{sameFrame:true,transition:' Form labels detected'},'input-routing'],
+  [{transition:'previously matched unchanged fields'},'state-invariants']
+]){
+  const c=new RemediationController();
+  c.next('review','AC-1:3');
+  const decision=c.next('review','AC-1:3',signal);
+  assert.equal(decision.strategy,strategy);
+  assert.ok(decision.rationale);
+}

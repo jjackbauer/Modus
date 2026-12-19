@@ -202,6 +202,9 @@ public sealed class DesktopRepairTests
         Assert.Equal(2, repair.Occurrences);
         Assert.Equal(later.ReviewedSha, repair.PassedPrefixSha);
         Assert.Contains("step 21 in AC-2", repair.Brief);
+        Assert.Equal("revision-differential", repair.Strategy);
+        Assert.Equal("rendering-audit", (repair with { PassedPrefixSha = null, SameFrame = true, Transition = "" }).Strategy);
+        Assert.Equal("state-invariants", (repair with { PassedPrefixSha = null, Transition = "previously matched unchanged fields" }).Strategy);
         Assert.DoesNotContain(RealModelImplementationRunner.NativeRepairTools(), tool => tool.Name == "factory.tool.list-files");
     }
 

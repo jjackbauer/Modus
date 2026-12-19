@@ -127,7 +127,7 @@ class RemediationController {
   // Only a verified native observation consumes an attempt for its frozen step.
   nativeAttempts=new Map();
   constructor() { this.counts={}; this.total=0; this.lastFingerprint=null; this.streak=0; }
-  next(kind, fingerprint=null) {
+  next(kind, fingerprint=null, signal={}) {
     if (!Object.hasOwn(LIMITS,kind)) return {allowed:false,reason:'unclassified'};
     if (this.total >= TOTAL_LIMIT) return {allowed:false,reason:'total-budget-exhausted'};
     const used=this.counts[kind] || 0;
@@ -139,9 +139,31 @@ class RemediationController {
     if (streak>STALL_LIMIT) return {allowed:false,reason:'repeated-diagnostic-no-observed-progress',kind,streak};
     if(native)this.nativeAttempts.set(fingerprint,streak);
     this.lastFingerprint=key; this.streak=streak; this.counts[kind]=used+1; this.total++;
-    return {allowed:true,kind,attempt:this.counts[kind],total:this.total,streak,
-      // Match the host's per-observation diagnostic, independent of implementation retries.
-      strategy:native ? NATIVE_DIAGNOSTICS[streak-1] : ['targeted','root-cause','vertical-slice-reset'][(this.total-1)%3],
+    const transition=signal?.transition||'';
+    const regression=transition.includes(' Regression: revision ');
+    const lostFields=transition.includes('previously matched unchanged fields');
+    let strategy, rationale;
+    if(native){
+      strategy=NATIVE_DIAGNOSTICS[streak-1];
+      rationale='distinct rejected revisions of the same frozen step';
+      if(streak===2){
+        if(regression){strategy='revision-differential';rationale='a prior revision reached a later observation'}
+        else if(lostFields){strategy='state-invariants';rationale='recognized edit lost previously observed fields'}
+        else if(transition.includes('Form labels detected')){strategy='input-routing';rationale='editor remained visible after submission'}
+        else if(signal?.sameFrame){strategy='rendering-audit';rationale='identical frame on different revisions'}
+      }else if(streak===3 && lostFields && !regression){strategy='input-routing';rationale='persistent loss after state inspection'}
+    }else if(kind==='transient'){
+      strategy='backoff';rationale='classified transient execution failure'
+    }else if(kind==='patch'){
+      strategy='interface inspection';rationale='accepted tool returned a patch conflict'
+    }else if(kind==='checkpoint'){
+      strategy='session replacement';rationale='bounded execution stopped before a reliable verification'
+    }else if(streak>=2){
+      strategy='subsystem isolation';rationale='same diagnostic site or named test returned'
+    }else{
+      strategy=kind==='test'?'minimal reproduction':'dependency inspection';rationale='first observed failure in this diagnostic group'
+    }
+    return {allowed:true,kind,attempt:this.counts[kind],total:this.total,streak,strategy,rationale,
       backoffMs:kind==='transient'?Math.min(30000,2000*2**used):0};
   }
 }

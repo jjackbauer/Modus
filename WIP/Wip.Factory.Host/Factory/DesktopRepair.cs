@@ -267,12 +267,23 @@ internal sealed record DesktopRepair(
         }
     }
 
-    public string Strategy => Occurrences == 1 ? "transition" : ((Occurrences - 2) % 4) switch
+    // Prefer the observed cause over the retry ordinal. Fall back to bounded exploration
+    // only when no more specific signal is available. Never authorize another attempt here.
+    public string Strategy => Occurrences switch
     {
-        0 => "input-routing",
-        1 => "state-invariants",
-        2 => "revision-differential",
-        _ => "rendering-audit"
+        1 => "transition",
+        2 when PassedPrefixSha is not null => "revision-differential",
+        2 when Transition.Contains("previously matched unchanged fields", StringComparison.Ordinal) => "state-invariants",
+        2 when Transition.Contains("Form labels detected", StringComparison.Ordinal) => "input-routing",
+        2 when SameFrame => "rendering-audit",
+        2 => "input-routing",
+        3 when Transition.Contains("previously matched unchanged fields", StringComparison.Ordinal)
+            && PassedPrefixSha is null => "input-routing",
+        3 => "state-invariants",
+        4 => "revision-differential",
+        5 => "rendering-audit",
+        _ when SameFrame && Occurrences == 6 => "revision-differential",
+        _ => "state-invariants"
     };
 
     internal string SessionPrefix => $"session-diagnose-{ReviewedSha}-{Scenario}-{Step}-";
