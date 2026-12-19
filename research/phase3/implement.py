@@ -17,11 +17,25 @@ def validate_review(review,event):
             review['approve']==(not review['blockers']),'review incomplete')
     return 'build-pending' if review['approve'] else 'review-veto'
 
+def review_spans(before,after):
+    """Bounded 1-based navigation hints. Full candidate remains authoritative."""
+    from difflib import SequenceMatcher
+    a,b=before.splitlines(keepends=True),after.splitlines(keepends=True)
+    if not a or not b or len(a)*len(b)>4000000:
+        return dict(wholeFile=True,lines=len(b))
+    spans=[]
+    for tag,i,j,k,l in SequenceMatcher(None,a,b,autojunk=False).get_opcodes():
+        if tag=='equal': continue
+        if len(spans)==32: return dict(wholeFile=True,lines=len(b))
+        spans.append(dict(start=k+1,count=l-k,removed=j-i))
+    return dict(spans=spans)
+
 def review_input(item,files,changes,design,amendments):
     # Derive the delta locally. Producer claims about scope are not evidence.
     candidate=files|changes
+    paths=sorted(k for k in changes if k not in files or files[k]!=changes[k])
     return dict(item=item,files=candidate,design=design,amendments=amendments,
-                changedPaths=sorted(k for k in changes if k not in files or files[k]!=changes[k]))
+                changedPaths=paths,changedLines={k:review_spans(files.get(k,''),candidate[k]) for k in paths})
 
 def implement(work,request,out,call,event):
     item=milestone(work,request)
@@ -89,7 +103,7 @@ def implement(work,request,out,call,event):
     require(any(files.get(k)!=v for k,v in changes.items()),'empty edit')
     out['artifacts']['proposal']=result
     event('source-proposed',base=request['base'],files=digest(files|changes),work=item['id'])
-    review=call('delivery-review',"""Review proposed changes against the current milestone and frozen authority. Inspect changedPaths first. Begin evidence with a trace of the changed behavior through its callers and a negative control. For a launcher change, check path validation before writes, process ownership, cancellation and teardown. Tie each blocker to a specific path, command or call and the observed source behavior. Check that any reported missing symbol or target really is absent across the files. Keep the review focused on this milestone and all safety concerns. Trace the actual cold command from a clean checkout through preparation, working directories, imports, path and version parsing, child socket ownership, test targets, exit status and cleanup. Cite the first concrete failing command and its cause when present. Inspect the whole candidate for unsafe lifecycle, hardcoded data, integration gaps, runnable builds, storage and false passes. Keep all safety and current milestone blockers even outside changed paths. Distinguish later milestones in unverified unless they impair current requirements or safety. Never treat a component check as end-to-end proof. Mark observations requiring a build as unverified, not material findings by themselves. Return {approve:boolean,blockers:[{path,defect,requirement}],unverified:[],evidence:[]}. Cite concrete observed defects only. Always provide all four keys and a non-empty evidence list even when rejecting. Keep evidence compact: use short plain strings for observations, group related defects by root cause, use names instead of quoted source snippets and avoid embedded quotation marks. Aim for 2500 tokens while preserving all current blockers. You cannot approve delivery.""",review_input(item,files,changes,design,context.get('bindingSupersedingRules')),8200)
+    review=call('delivery-review',"""Review proposed changes against the current milestone and frozen authority. Inspect changedPaths first. Use changedLines as 1-based navigation hints only (count zero marks a deletion boundary). Check unchanged sibling call sites for missed propagation. Before claiming a missing target or an ordering error, search for disconfirming evidence including external process tests, generated targets, enclosing control flow and lock scopes. Cite the actual consumer that requires the allegedly missing target. A different implementation strategy alone is not a defect. Begin evidence with a trace of the changed behavior through its callers and a negative control. For a launcher change, check path validation before writes, process ownership, cancellation and teardown. Tie each blocker to a specific path, command or call and the observed source behavior. Check that any reported missing symbol or target really is absent across the files. Keep the review focused on this milestone and all safety concerns. Trace the actual cold command from a clean checkout through preparation, working directories, imports, path and version parsing, child socket ownership, test targets, exit status and cleanup. Cite the first concrete failing command and its cause when present. Inspect the whole candidate for unsafe lifecycle, hardcoded data, integration gaps, runnable builds, storage and false passes. Keep all safety and current milestone blockers even outside changed paths. Distinguish later milestones in unverified unless they impair current requirements or safety. Never treat a component check as end-to-end proof. Mark observations requiring a build as unverified, not material findings by themselves. Return {approve:boolean,blockers:[{path,defect,requirement}],unverified:[],evidence:[]}. Cite concrete observed defects only. Always provide all four keys and a non-empty evidence list even when rejecting. Keep evidence compact: use short plain strings for observations, group related defects by root cause, use names instead of quoted source snippets and avoid embedded quotation marks. Aim for 2500 tokens while preserving all current blockers. You cannot approve delivery.""",review_input(item,files,changes,design,context.get('bindingSupersedingRules')),8200)
     out['artifacts']['review']=review
     out['state']=validate_review(review,event)
     event(out['state'],work=item['id'])
