@@ -18,14 +18,19 @@ def apply(req,out,run,revision,folder):
     events=out['events']
     generated=[e for e in events if e['kind']=='generated' and e['role'] in ('implementation','test-engineering')]
     source=[e for e in events if e['kind']=='source-proposed']
-    require(len(generated)==len(source)==1 and generated[0]['artifact']==digest(proposal),'model attribution')
+    original=proposal
+    if req.get('exactEdits'):
+        from edits import expand
+        original=out['artifacts']['edits']
+        require(expand(req['files'],original)==proposal,'edit mismatch')
+    require(len(generated)==len(source)==1 and generated[0]['artifact']==digest(original),'model attribution')
     rows=[json.loads(l) for l in out['ledger'].splitlines()]
     head='0'*64
     for row in rows:
         require(head==row['previous'] and digest([head,row['data']])==row['digest'],'ledger chain')
         head=row['digest']
     require(head==out['usage']['head'] and
-            rows[2*generated[0]['session']]['data']['result']==digest(proposal),'session identity')
+            rows[2*generated[0]['session']]['data']['result']==digest(original),'session identity')
     files=req['files']|proposal['files']
     fileset(files)
     require(source[0]['work']==req['work'] and source[0]['base']==req['base'] and
