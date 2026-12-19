@@ -37,7 +37,7 @@ pub enum Action {
 #[derive(Default)]
 struct Screen {
     rows:Vec<Row>, selected:Option<usize>, view:usize, counts:[usize;3],
-    editing:bool, existing:bool, message:String
+    editing:bool, existing:bool, filtered:bool, message:String
 }
 impl Screen {
     fn offset(&self)->usize {self.selected.unwrap_or(0)/PAGE*PAGE}
@@ -144,9 +144,17 @@ fn draw_screen(s:&Screen,focus:i32){
         for (x,y) in [(488,276),(620,247),(490,339)] {
             rect(x-5,y,12,2,BRAND);rect(x,y-5,2,12,BRAND);
         }
-        let empty=s.counts[0]==0;
-        text(if empty {"No tasks yet"} else {"No matching tasks"},236,378,644,36,23,INK,true,true);
-        text(if empty {"__guidance__"} else {"Try another view or clear the project filter."},236,418,644,28,BODY,MUTED,false,true);
+        let (heading,hint)=if s.counts[0]==0 {
+            ("No tasks yet","__guidance__")
+        }else if s.filtered {
+            ("No matching tasks","Clear the Project field and choose Apply.")
+        }else if s.view==1 {
+            ("No active tasks","Open All tasks to see your completed tasks.")
+        }else{
+            ("No completed tasks","Open All tasks to see your active tasks.")
+        };
+        text(heading,236,378,644,36,23,INK,true,true);
+        text(hint,236,418,644,28,BODY,MUTED,false,true);
     }else{
         for (name,x,w) in [("TASK",286,164),("PROJECT",464,125),("DUE DATE",604,130),("PRIORITY",768,100)]{
             label(name,x,181,w,META,MUTED,true);
@@ -370,10 +378,11 @@ impl Board {
     pub fn next(&self)->Option<Action>{self.rx.try_recv().ok()}
     pub fn show_list(&mut self,rows:Vec<Row>,selected:Option<usize>,view:usize,counts:[usize;3],filter:&str,message:&str){
         let selected=selected.filter(|&i|i<rows.len());
-        *self.state.borrow_mut()=Screen{rows,selected,view,counts,message:message.into(),..Screen::default()};
+        *self.state.borrow_mut()=Screen{rows,selected,view,counts,filtered:!filter.trim().is_empty(),message:message.into(),..Screen::default()};
         self.filter.set_value(filter);
         self.render();
         if let Some(i)=selected {let _=self.rows[i%PAGE].take_focus();}
+        else if self.filter.has_focus() || self.list[3].has_focus() {let _=self.list[4+view.min(2)].take_focus();}
         self.win.redraw();
     }
     pub fn show_editor(&mut self,existing:bool,fields:[String;4],message:&str){
