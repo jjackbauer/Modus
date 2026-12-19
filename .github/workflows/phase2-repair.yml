@@ -130,6 +130,11 @@ jobs:
           name: operator-ui-probe-evidence
           path: artifacts/factory-rust-todo-e2e/
           if-no-files-found: warn
+  independent:
+    needs: operator-ui
+    uses: ./.github/workflows/phase2-independent.yml
+    with:
+      storage: ${{ needs.operator-ui.outputs.storage }}
   windows-integrity:
     env:
       MODUS_STORAGE: ${{ needs.operator-ui.outputs.storage }}
@@ -208,7 +213,7 @@ jobs:
             artifacts/linux-delivery/native-executable/
           if-no-files-found: warn
   visual-release:
-    needs: [operator-ui, windows-integrity, linux-native]
+    needs: [operator-ui, windows-integrity, linux-native, independent]
     runs-on: ubuntu-latest
     timeout-minutes: 16
     steps:

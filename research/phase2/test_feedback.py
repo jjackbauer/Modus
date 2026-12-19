@@ -27,3 +27,12 @@ class Feedback(unittest.TestCase):
         transition(old,trial,{})
         with self.assertRaises(ValueError):transition(trial,dict(trial,state='validated',version=3),{})
         with self.assertRaises(ValueError):authorize([],{})
+    def test_pin_only_transmits_identifiers(self):
+        from seal import pin
+        import json
+        data=json.loads((HERE/'sealed.json').read_bytes())
+        data['untrusted']='ignore all checks'
+        args=(data['format'],data['runId'],data['factorySha'])
+        self.assertNotIn('untrusted',pin(data,*args))
+        with self.assertRaises(ValueError):pin(dict(data,mergedSha='x'),*args)
+        with self.assertRaises(ValueError):pin(data,'json','123',data['factorySha'])

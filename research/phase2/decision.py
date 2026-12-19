@@ -43,7 +43,7 @@ def decide(pin,paths,run,evaluator,linux_hash):
                 nativeRejected=bool(s['D']),independentAcceptance=None)
 
 if __name__=='__main__':
-    pin=json.loads((HERE/'sealed.json').read_bytes())
+    pin=json.loads(os.environ.get('MODUS_PIN') or (HERE/'sealed.json').read_bytes())
     pin['version']=3
     decision=decide(pin,{k:Path('evidence')/('independent-'+k)/'observations.json' for k in ['windows','linux']},
                     os.environ['GITHUB_RUN_ID'],os.environ['GITHUB_SHA'],os.environ.get('BINARY'))

@@ -1,5 +1,10 @@
 name: Independent binary diagnosis
 on:
+  workflow_call:
+    inputs:
+      storage:
+        required: true
+        type: string
   push:
     branches: [research/phase-ii-autonomous-convergence]
     paths: ['research/phase2/sealed.json']
@@ -11,13 +16,23 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       source: ${{ steps.pin.outputs.source }}
+      sealed: ${{ steps.pin.outputs.sealed }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/download-artifact@v4
+        if: inputs.storage != ''
+        with:
+          name: operator-ui-probe-evidence
+          path: incoming
       - id: pin
-        run: echo "source=$(jq -er '.runId | tonumber' research/phase2/sealed.json)" >> "$GITHUB_OUTPUT"
+        env:
+          STORAGE: ${{ inputs.storage }}
+        run: python3 research/phase2/seal.py
   windows:
+    env:
+      MODUS_PIN: ${{ needs.prepare.outputs.sealed }}
     needs: prepare
     runs-on: windows-latest
     timeout-minutes: 12
@@ -50,6 +65,8 @@ jobs:
           path: observations.json
           if-no-files-found: error
   compile:
+    env:
+      MODUS_PIN: ${{ needs.prepare.outputs.sealed }}
     needs: prepare
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -77,7 +94,9 @@ jobs:
           path: candidate/target/release/daymark
           if-no-files-found: error
   linux:
-    needs: compile
+    env:
+      MODUS_PIN: ${{ needs.prepare.outputs.sealed }}
+    needs: [compile, prepare]
     if: always() && needs.compile.outputs.binary != ''
     runs-on: ubuntu-latest
     timeout-minutes: 12
@@ -110,7 +129,9 @@ jobs:
           path: observations.json
           if-no-files-found: error
   decision:
-    needs: [windows, compile, linux]
+    env:
+      MODUS_PIN: ${{ needs.prepare.outputs.sealed }}
+    needs: [prepare, windows, compile, linux]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 4

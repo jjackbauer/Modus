@@ -28,7 +28,8 @@ def report(row,folder):
         result.update(stage='operator-import',owner='factory',implementationAttempts=0,failedImplementations=0,measuredEstimate=0)
         return result
     for a in row['artifacts']:
-        path=folder/a['name'].split('-')[0]/'archive.zip'
+        name=a['name']
+        path=folder/(name if name.startswith(('independent-','governed-','linux-rebuild')) else name.split('-')[0])/'archive.zip'
         check('sha256:'+digest(path)==a['digest'],'archive changed')
     trial=read(root/'trial.json')
     check(trial['factory']==row['sha'] and trial['run']==run and trial['attempt']==str(row['attempt']),'wrong trial')
