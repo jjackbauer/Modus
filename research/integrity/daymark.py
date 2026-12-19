@@ -38,8 +38,12 @@ def probe(binary):
             def launch():
                 if hashlib.sha256(binary.read_bytes()).hexdigest() != digest:
                     raise ValueError('binary changed')
-                return subprocess.Popen([binary], cwd=home, env=env, stdin=subprocess.DEVNULL,
+                process = subprocess.Popen([binary], cwd=home, env=env, stdin=subprocess.DEVNULL,
                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                process._factory_stderr = os.devnull
+                process._factory_index = 0
+                process._factory_streams = ()
+                return process
             def create(title):
                 driver['focused'](app)
                 keys.hotkey('ctrl','n')
@@ -55,7 +59,8 @@ def probe(binary):
             def screen():
                 bounds = driver['focused'](app)
                 buf = driver['io'].BytesIO()
-                driver['ImageGrab'].grab(bbox=bounds).save(buf, format='PNG')
+                image = driver['ImageGrab'].grab(bbox=bounds)
+                image.resize((image.width*2,image.height*2)).save(buf, format='PNG')
                 return subprocess.check_output(['tesseract','stdin','stdout','--psm','11'],
                     input=buf.getvalue(), timeout=10, stderr=subprocess.DEVNULL).decode().lower()
             app = launch()
@@ -66,16 +71,17 @@ def probe(binary):
                 path.chmod(0o600)
                 unchanged = path.read_bytes() == initial
                 if case == 'denied':
-                    keys.press('esc')
                     create('fresh')
                 if case in ('control','denied','interrupted'):
                     rows = json.loads(path.read_bytes())
+                    print(case, [r['title'] for r in rows], flush=True)
                     ok = len(rows)==2 and rows[0]==seed and rows[1]['title']=='fresh'
                     app.terminate()
                     app.wait(timeout=5)
                     app = launch()
                     time.sleep(.55)
                     after = screen()
+                    print('recognized', repr(after[:450]), flush=True)
                     ok &= 'original' in after and 'fresh' in after and 'ghost' not in after
                     if case == 'denied':
                         ok &= unchanged and 'ghost' not in display
