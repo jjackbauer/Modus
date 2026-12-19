@@ -1,0 +1,40 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1">
+<title>Modus · Independent production study</title>
+<style>
+*{box-sizing:border-box}body{font:15px/1.5 system-ui;color:#162f34;background:#f4f5f0;margin:auto;max-width:1240px;padding:3vw}header,nav,.kpis{display:flex;flex-wrap:wrap;align-items:center;gap:12px}header{justify-content:space-between;font-size:12px;font-weight:bold;letter-spacing:2px;border-bottom:1px solid #becbc8;padding:18px 0}h1{font:normal clamp(32px,4.7vw,66px)/1.06 Georgia;letter-spacing:-.04em;max-width:900px;margin:36px 0 14px}h2{font-size:20px;margin:30px 0 8px}p,small{max-width:88ch;color:#465b5c}select,button{border:1px solid #ccd7d5;color:inherit;background:white;border-radius:5px;padding:10px;cursor:pointer}button{background:#183f41;color:white}nav{margin:28px 0 16px}.kpis div{flex:1;min-width:140px;background:white;border-top:3px solid #218177;padding:16px;font-size:13px}.kpis b{display:block;font-size:26px;font-variant-numeric:tabular-nums}section{overflow-x:auto}table{width:100%;white-space:nowrap;text-align:right;font-size:14px;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{padding:10px 9px;border-bottom:1px solid #cfdbd7}th:first-child,td:first-child{text-align:left}th{font-size:12px;color:#4d6060}a{color:#07675e}tr[data-active]{background:#d7ece7}td button{padding:5px 10px}i{display:inline-block;background:#208278;height:10px;margin-right:8px}em{color:#ae381c;font-style:normal;font-weight:600}footer{margin:40px 0 20px;border-top:1px solid #becbc8;padding:18px 0}.good{color:#167369}.bad{color:#ab3717;background:#fbe9df}#identity{overflow-wrap:anywhere}summary{cursor:pointer}code{font-size:13px}
+</style>
+<header>MODUS &nbsp; / &nbsp; PRODUCTION STUDY &nbsp; 02<button id=save>Export evidence</button></header>
+<h1>Can the factory repair what it rejects?</h1>
+<p>Choose a cohort and inspect a run. Each row keeps its original workflow outcome. Independent acceptance requires separate evidence for the exact product on both platforms.</p>
+<nav><select aria-label=Cohort id=cohort><option value=current>Phase II · qualification</option><option value=pilots>Phase I · pilots</option><option value=history>Historical trajectory</option></select>
+<select aria-label=Filter id=filter><option value=all>All executions</option><option value=model>Model dispatched</option><option value=rejected>Independent rejection</option><option value=failed>Failed implementation session</option></select></nav>
+<div class=kpis id=stats></div><p id=scope></p>
+<h2>Execution ledger</h2><section id=runs></section>
+<h2 id=selected>Session evidence</h2><p id=identity></p><section id=sessions></section>
+<h2>Cost by role</h2><section id=roles></section>
+<h2>Independent native checks</h2><p>These observations span cohorts. Each column identifies the source revision and platform. A dash means no comparable observation. The Linux rebuild uses the archived source. Controlled termination does not simulate physical power loss.</p>
+<section id=checks></section>
+<footer><small>Inference estimates use the Phase I rates per million tokens. Cached input costs $0.003, uncached input $0.15 and output $0.60. CI charges, provider invoices, developer time and unrecovered usage remain unknown. Phase II seconds include queue time. Earlier time sources differ. No comparison across these cohorts identifies a causal effect.</small></footer>
+<script type=application/json id=data>PAYLOAD</script><script>
+const el=id=>document.getElementById(id),raw=JSON.parse(el('data').textContent),sum=(a,k)=>a.reduce((v,x)=>v+(x[k]??0),0),usd=n=>n==null?'—':'$'+n.toFixed(5),num=n=>n==null?'—':n.toLocaleString('en-US');
+function element(tag,str){let e=document.createElement(tag);e.textContent=str;return e}
+function table(id,keys,rows){let t=document.createElement('table');for(let [i,row] of [keys,...rows].entries()){let tr=t.insertRow();for(let v of row){let c=element(i?'td':'th','');if(v instanceof Node)c.append(v);else c.textContent=v??'—';tr.append(c)}}el(id).replaceChildren(t)}
+function show(r){
+ el('selected').textContent=r?'Sessions · '+r.run:'Session evidence';
+ el('identity').textContent=r?'Factory '+(r.revision||r.factory)+' · Product '+(r.product||r.candidate||'no delivery')+' · '+r.stage:'No matching runs';
+ table('sessions',['Role','Outcome','Steps','Requests','Input','Cache hits','Tool calls','USD'],(r?.sessions||[]).map(s=>[s.role.replace('factory.',''),s.outcome,s.steps,s.requests,num(s.input),num(s.hit),s.invocations??s.tools,usd(s.estimate)]));
+ document.querySelectorAll('#runs tr').forEach(tr=>tr.toggleAttribute('data-active',!!r&&tr.querySelector('button')?.textContent==r.run))}
+function draw(){
+ const f=el('filter').value,rows=raw[el('cohort').value].filter(r=>f=='all'||(f=='model'?r.sessions.length:f=='rejected'?r.independent===false:r.failedImplementations>0)),s=rows.flatMap(r=>r.sessions.filter(x=>x.kind=='session')),cost=sum(rows,'measuredEstimate'),wins=rows.filter(r=>r.independent===true).length;
+ el('stats').replaceChildren();for(let [k,v] of [['Executions',rows.length],['Independently accepted',wins],['Estimated inference',usd(cost)],['Cost per acceptance',wins?usd(cost/wins):'Undefined'],['Failed sessions',s.filter(x=>x.outcome=='Failed').length+' / '+s.length]]){let card=element('div',k);card.append(element('b',v));el('stats').append(card)}
+ el('scope').textContent='Selected runs used '+num(sum(s,'input'))+' input tokens. Failed sessions account for '+usd(sum(s.filter(x=>x.outcome=='Failed'),'estimate'))+'. Unmeasured acceptance stays outside the success count.';
+ table('runs',['Inspect','Starting condition','Product','Workflow','Independent','Attempts','Failed','Seconds','USD','Source'],rows.map(r=>{
+ let b=element('button',r.run);b.onclick=()=>show(r);let a=element('a','GitHub ↗');a.href='https://github.com/jjackbauer/Modus/actions/runs/'+r.run;
+ return [b,r.condition||'Historical',(r.product||r.candidate)?.slice(0,7),r.outcome,r.independent===false?element('em','Rejected'):r.independent===true?'Accepted':'Unverified',r.implementationAttempts,r.failedImplementations,Math.round(r.seconds),usd(r.measuredEstimate),a]}));
+ let roles=[...new Set(s.map(x=>x.role))].map(name=>{let g=s.filter(x=>x.role==name);return [name,g.length,sum(g,'input'),sum(g,'output'),sum(g,'estimate')]}).sort((a,b)=>b[4]-a[4]);
+ table('roles',['Role','Sessions','Input','Output','Share','USD'],roles.map(([name,n,i,o,c])=>{let bar=element('i','');bar.style.width=(cost?130*c/cost:0)+'px';return [name.slice(8),n,num(i),num(o),bar,usd(c)]}));show(rows.filter(x=>x.sessions.length).at(-1)||rows.at(-1))}
+let probes=raw.native;
+table('checks',['Probe',...probes.map(p=>p.product.slice(0,7)+' · '+p.platform)],[...new Set(probes.flatMap(p=>Object.keys(p.checks)))].map(k=>[k,...probes.map(p=>{let v=p.checks[k]?.passed,c=element('span',v==null?'—':v?'Pass':'Fail');c.className=v==null?'':v?'good':'bad';return c})]));
+el('save').onclick=()=>{let a=element('a','');a.download='Modus-Phase-II.json';a.href=URL.createObjectURL(new Blob([JSON.stringify(raw)],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)};
+el('filter').onchange=draw;el('cohort').onchange=draw;draw()
+</script></html>
