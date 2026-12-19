@@ -175,9 +175,6 @@ class BrokerTests(unittest.TestCase):
     original = staticmethod(broker._post)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 class ExactFraming(unittest.TestCase):
     def test_retry_keeps_failed_cost_and_single_valid_artifact(self):
         bad='@@FILE file\n@@SEARCH\na\n@@REPLACE\nb\n@@REPLACE\nd\n@@END\n'
@@ -197,3 +194,7 @@ class ExactFraming(unittest.TestCase):
             self.assertEqual(summary['roles']['implementation']['succeeded'],1)
             self.assertEqual(summary['failedHighUSD'],summary['retryHighUSD'])
             self.assertGreater(Decimal(summary['failedHighUSD']),0)
+
+
+if __name__ == "__main__":
+    unittest.main()
