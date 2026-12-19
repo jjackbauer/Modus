@@ -79,6 +79,31 @@ class ExactMarkers(unittest.TestCase):
             changed=dict(ctx,scope={'owned':[path]})
             self.assertIs(scoped_input('implementation',changed),changed)
 
+    def test_large_implementation_preserves_edit_targets_and_metadata(self):
+        import io,json
+        from production import role_prompt,digest
+        source='        let x = "雪";\n'*150
+        files={'a.rs':source,'tests/a.rs':source,'other.rs':source,'data':'x'*800000}
+        for owned in ([],['a.rs','tests/']):
+            ctx={'scope':{'owned':owned},'files':files,'diagnosis':{'id':4}}
+            before=digest(json.dumps(ctx))
+            stream=io.BytesIO(role_prompt('implementation','work',ctx).encode())
+            for _ in range(4): stream.readline()
+            for path in sorted(files):
+                header=json.loads(stream.readline())
+                self.assertEqual(header[0],path)
+                data=stream.read(header[1]).decode()
+                self.assertEqual(stream.read(1),b'\n')
+                if owned and path=='other.rs':
+                    self.assertEqual(header[2:],['tab=4 spaces',digest(source)])
+                    data=data.replace('\t','    ')
+                else:
+                    self.assertEqual(len(header),2)
+                self.assertEqual(data,files[path])
+            stream.readline()
+            self.assertEqual(json.loads(stream.readline()),{k:ctx[k] for k in ('scope','diagnosis')})
+            self.assertEqual(before,digest(json.dumps(ctx)))
+
     def test_large_review_frame_roundtrip_even_with_embedded_markers(self):
         import io,json
         from production import role_prompt
