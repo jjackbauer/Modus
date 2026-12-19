@@ -48,9 +48,13 @@ def replay(binary,expected,fmt):
     check(os.environ.get('RUNNER_ENVIRONMENT')=='github-hosted' and digest(binary)==expected,'runner or binary')
     user='Probe'+secrets.token_hex(4)
     password='Aa2!'+secrets.token_hex(18)
-    subprocess.run(['powershell','-NoProfile','-Command',
-        'New-LocalUser -Name '+user+' -Password (ConvertTo-SecureString ([Console]::ReadLine()) -AsPlainText -Force) | Out-Null'],
-        input=password+'\n',text=True,check=True)
+    class LocalUser(c.Structure):
+        _fields_=[('name',w.LPWSTR),('password',w.LPWSTR),('age',w.DWORD),('priv',w.DWORD),
+                  ('home',w.LPWSTR),('comment',w.LPWSTR),('flags',w.DWORD),('script',w.LPWSTR)]
+    info=LocalUser(user,password,0,1,None,None,0x201,None)
+    net=c.WinDLL('netapi32')
+    status=net.NetUserAdd(None,1,c.byref(info),None)
+    if status: raise c.WinError(status)
     try:
         acl(str(Path.cwd()),'/deny',user+':(OI)(CI)F')
         with tempfile.TemporaryDirectory(dir=os.environ['SystemDrive']+'\\') as tmp:
@@ -66,7 +70,7 @@ def replay(binary,expected,fmt):
             check(digest(exe)==expected==result['binary'],'drift')
             return result
     finally:
-        subprocess.run(['net','user',user,'/delete'],check=True)
+        check(net.NetUserDel(None,w.LPCWSTR(user))==0,'account cleanup')
 
 if __name__=='__main__':
     spec=load(sys.argv[1])
