@@ -6,7 +6,12 @@ from web import require
 
 def apply(req,out,run,revision,folder):
     require(out['run']==run and out['factory']==revision and out['contract']==req['digest'],'identity')
-    require(req['event']=='implement' and out['state'] in ('review-veto','build-pending'),'not a reviewed proposal')
+    review=out['artifacts']['review']
+    quarantined=(out['state']=='hold' and review.get('approve') is False and review.get('blockers')
+        and any(e['kind']=='generated' and e['role']=='delivery-review' and e['artifact']==digest(review)
+                for e in out['events']))
+    require(req['event']=='implement' and (quarantined or out['state'] in ('review-veto','build-pending')),'missing review')
+    require(out['accepted'] is False,'diagnostics only')
     require(digest(req['files'])==req['base'],'baseline')
     approved(req['planning']['artifacts'])
     proposal=out['artifacts']['proposal']
