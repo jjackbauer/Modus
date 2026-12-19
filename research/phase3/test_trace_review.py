@@ -11,8 +11,9 @@ class Trace(unittest.TestCase):
     def invoke(self,reply):
         def call(role,task,ctx,limit):
             self.assertEqual(role,'change-trace')
-            self.assertEqual(ctx['before'],{'p':'a\nb'})
-            self.assertEqual(ctx['after'],{'p':'a\nc'})
+            self.assertEqual(list(ctx['patches']),['p'])
+            self.assertIn('-b',ctx['patches']['p'])
+            self.assertIn('+c',ctx['patches']['p'])
             self.assertEqual(ctx['requiredOutput'],dict(evidence=[dict(self.row,trace='',negative='')]))
             return reply
         replay(self.req,self.out,call,lambda *a,**kw:None)
