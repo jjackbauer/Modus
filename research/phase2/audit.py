@@ -18,6 +18,22 @@ def overlap(bundle,revision,template):
         return dict(templateLines=len(template),productLines=len(board),equalInOrder=matched,
                     samePosition=sum(a==b for a,b in zip(template,board)))
 
+def retries(row):
+    attempts=[s for s in row['sessions'] if s['kind']=='session' and s['role']=='factory.implementations-analyst']
+    check(len(attempts)==row['implementationAttempts'],'attempt count mismatch')
+    indicators=[]
+    red=0
+    longest=0
+    for i,s in enumerate(attempts):
+        red=red+1 if s['checks'] and 0 not in s['checks'] else 0
+        longest=max(red,longest)
+        shared=sorted(set(s['errors'])&set(attempts[i-1]['errors'])) if i else []
+        indicators.append(dict(attempt=i+1,redStreak=red,sharedCompilerCodes=shared))
+    first=next((v['attempt'] for v in indicators if v['redStreak']==3),None)
+    return dict(observations=indicators,longest=longest,firstTrigger=first,
+        subsequentUSD=sum(s['estimate'] for s in attempts[first:]) if first else 0,
+        repeatedCodeTransitions=sum(bool(v['sharedCompilerCodes']) for v in indicators))
+
 def audit(data):
     report=build()
     rows=report['current']
@@ -52,15 +68,21 @@ def audit(data):
             check(digest(op/'trial.json')==row['trialHash'],'wrong trial')
             item['candidates']=[dict(head=t['head'],digest=t['sourceHash'],pending=t['pendingHash'])
                                 for t in trial['trees'] if t['head']!=t['base'] or t.get('files')]
+            item['retryEvidence']=retries(row)
             item['outcomeCounts']=dict(Counter(s['Outcome'] for s in trial['dispatch']))
             history=op/'remediation.jsonl'
             if history.exists():
                 choices=[json.loads(line) for line in history.read_bytes().splitlines()]
-                item['interventions']=[{k:c[k] for k in ('allowed','reason','strategy','streak') if k in c} for c in choices]
+                item['interventions']=[{k:c[k] for k in ('allowed','kind','rationale','strategy','streak') if k in c} for c in choices]
         details.append(item)
     total=sum(row['measuredEstimate'] for row in rows)
     wins=sum(row['independent'] is True for row in rows)
-    return dict(anchoredAt=(HERE/'execution-anchor.txt').read_text().strip(),runs=details,roles=roles,
+    bands=[r['retryEvidence'] for r in details if 'retryEvidence' in r]
+    signals=dict(triggered=sum(b['firstTrigger'] is not None for b in bands),
+        subsequentUSD=sum(b['subsequentUSD'] for b in bands),
+        repeatedCodeTransitions=sum(b['repeatedCodeTransitions'] for b in bands),
+        transitions=sum(len(b['observations'])-1 for b in bands),savings=None)
+    return dict(retrySignals=signals,anchoredAt=(HERE/'execution-anchor.txt').read_text().strip(),runs=details,roles=roles,
                 sessions=len(sessions),failed=sum(s['outcome']=='Failed' for s in sessions),
                 implementations=sum(r['implementationAttempts'] for r in rows),estimatedUSD=total,
                 failedUSD=sum(r.get('failedUSD',0) for r in rows),laterUSD=sum(r.get('laterImplementationUSD',0) for r in rows),

@@ -136,6 +136,10 @@ internal sealed record DesktopDesign(string Item, string Contract, string Head, 
         All indexes are ZERO BASED in CURRENT VISIBLE ORDER, not IDs. view 0=all 1=active 2=completed. Keep stable IDs.
         counts = [total, active, completed] across all records. Select first visible by default, newly saved when visible.
         board.show_editor(existing:bool, fields:[String;4], message:&str). Field order title, project, date, priority.
+        Render one final screen exactly once per dequeued action. A Save makes feedback available only to the
+        first show_editor call. A blank preliminary call or a repeated call consumes or clears that feedback.
+        Exercise empty-title rejection and correction through the full event-to-screen path. Preserve this path
+        when repairing storage. Keep any extra per-record properties with their original ID only.
         Exact Action enum variants: New, Edit, Save([String;4]), Cancel, Toggle(usize), Delete, Select(usize), View(usize), Filter(String).
         Edit and Delete act on the current selection. Toggle carries a visible row index, not an ID. Preserve selection when visible, else select first visible or none.
         Apply Filter using its supplied text, keep it across view changes until explicitly cleared. Empty resets.

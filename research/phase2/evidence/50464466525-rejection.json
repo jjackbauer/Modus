@@ -1,0 +1,54 @@
+{
+  "run": "50464466525",
+  "revision": "2186ef4df19d01d188a3ad5edd90a00ef5abea1d",
+  "candidate": "ab5b410b4fcdaeed00362952e1dc75616cfd246e",
+  "trial": "1918bec93b4f4b5072196f7ea0a56a78a07653541b2ba0523997e7cca70d1985",
+  "archive": "27532420b2ebcddae4137908ddbcb674532823ebee4bf31672b0c661f10adfff",
+  "pending": "63440060f1b2efe0e6e6d137cfa490894a451c9a0196577eb7ff6e228faabcbc",
+  "owner": "product",
+  "requirement": "AC-5",
+  "severity": "high",
+  "expected": "Submitting an empty title shows required feedback.",
+  "observed": "Two different Windows builds showed the same empty editor with no validation feedback.",
+  "reproduction": "Start a new task and submit it with an empty title after the prior desktop scenarios.",
+  "confidence": "Confirmed in both preserved screenshots. Mechanism from inspection of the last committed source.",
+  "mechanism": "The adapter consumes validation on the first editor render. The candidate issues a blank render and then repeats the real render.",
+  "constraints": "Preserve approved design, user data, earlier native checks and the rejected snapshots.",
+  "verify": "Run the full desktop sequence, immediate correction, cancellation and restart on both systems.",
+  "evidence": [
+    {
+      "stepRevision": "9",
+      "at": "2026-12-19T08:27:53.654Z",
+      "scenario": "AC-2",
+      "step": 12,
+      "binary": "6d61eb23408d9fa29ab213c58d9202930695abf95c6b7e484c1c7f1c0f81e147",
+      "frame": "01fff23436529a686c0d5d12968f5acb03c7c3bc80289fae3ed1cdccc5cf3876",
+      "ocr": "96a415f55146dfeac0d0cc6cb969e2bd9d06a075763406fe316d4fbab291bdef",
+      "folder": "factory-gui-o3dfswwo.xnu"
+    },
+    {
+      "stepRevision": "12",
+      "at": "2026-12-19T08:29:49.580Z",
+      "scenario": "AC-5",
+      "step": 2,
+      "binary": "c1312e7dc743277fb7d1530bbccacb02f1eee9a55a50d95e14c6af4ac708df2b",
+      "frame": "ed5871a8b336fa253343b928d4716acd57255cd487ed0ae66b969933186d17ad",
+      "ocr": "c130536e3acc88cb220a4ef2b1cdb671fa6de07514a2e4b94ec16382b00d6934",
+      "folder": "factory-gui-35sr33ba.0ay"
+    },
+    {
+      "stepRevision": "15",
+      "at": "2026-12-19T08:31:56.499Z",
+      "scenario": "AC-5",
+      "step": 2,
+      "binary": "0776a9ab7adffed0fd1fd6aade10b384c91a6c9eae3241cd9a82eaf1b4ee428b",
+      "frame": "ed5871a8b336fa253343b928d4716acd57255cd487ed0ae66b969933186d17ad",
+      "ocr": "c130536e3acc88cb220a4ef2b1cdb671fa6de07514a2e4b94ec16382b00d6934",
+      "folder": "factory-gui-ggllj5g5.5ls"
+    }
+  ],
+  "adapterBefore": "4022977e24cab536c11edb51322f96180fa7d4af5b1d441873feca50d47ef1bf",
+  "adapterAfter": "a3bc10b3acb19ed6ccbb1f47ddebcef2a0e5f5a5b2f1226d3d9750c1c29120a9",
+  "terminal": "ToolFailureLimitReached",
+  "evaluatedSource": "Last Git archive only. The partial worktree diff is a separate artifact."
+}

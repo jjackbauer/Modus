@@ -17,10 +17,17 @@ def report(row,folder):
     folder=folder/run
     jobs=[j for j in row['jobs'] if j['result']!='skipped' and j['start'] and j['end']]
     root=folder/'operator'
+    if row['workflow'].startswith('Factory'):
+        condition='Q0'
+    elif (root/'remediation.json').exists():
+        condition=read(root/'remediation.json')['product'][:7]
+    else:
+        check(row.get('preflight')=='assert-scope' and ' of ' in row['title'],'missing producer condition')
+        condition=row['title'].split(' of ')[1].split()[0]
     result=dict(run=run,revision=row['sha'],outcome=row['conclusion'],jobs=jobs,artifacts=row['artifacts'],
                 ciSeconds=sum(span(j['start'],j['end']) for j in jobs),seconds=span(row['created'],max(j['end'] for j in jobs)),
                 waitingSeconds=span(row['created'],min(j['start'] for j in jobs)),providerUSD=None,independent=None,
-                condition='Q0' if row['workflow'].startswith('Factory') else row['title'].split(' of ')[1].split()[0],
+                condition=condition,
                 autonomousAcceptance=False,product=None,measuredEstimate=None,implementationAttempts=None,
                 failedImplementations=None,sessions=[],humanProductEdits=0)
     if not (root/'trial.json').exists():

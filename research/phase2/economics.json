@@ -1,5 +1,12 @@
 {
-  "anchoredAt": "409d423cc0a65d314abe0c598c1bc6695dc0422760e13706f285b37a69ae8a87",
+  "retrySignals": {
+    "triggered": 3,
+    "subsequentUSD": 0.45101695199999997,
+    "repeatedCodeTransitions": 4,
+    "transitions": 50,
+    "savings": null
+  },
+  "anchoredAt": "5602b5a5029c528e596ff97fc86929b5ee249a753114353cd9235111b083c62a",
   "runs": [
     {
       "run": "50458402377",
@@ -32,6 +39,29 @@
           "pending": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         }
       ],
+      "retryEvidence": {
+        "observations": [
+          {
+            "attempt": 1,
+            "redStreak": 1,
+            "sharedCompilerCodes": []
+          },
+          {
+            "attempt": 2,
+            "redStreak": 2,
+            "sharedCompilerCodes": []
+          },
+          {
+            "attempt": 3,
+            "redStreak": 0,
+            "sharedCompilerCodes": []
+          }
+        ],
+        "longest": 2,
+        "firstTrigger": null,
+        "subsequentUSD": 0,
+        "repeatedCodeTransitions": 0
+      },
       "outcomeCounts": {
         "Completed": 8,
         "Failed": 2
@@ -88,6 +118,24 @@
           "pending": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         }
       ],
+      "retryEvidence": {
+        "observations": [
+          {
+            "attempt": 1,
+            "redStreak": 1,
+            "sharedCompilerCodes": []
+          },
+          {
+            "attempt": 2,
+            "redStreak": 0,
+            "sharedCompilerCodes": []
+          }
+        ],
+        "longest": 1,
+        "firstTrigger": null,
+        "subsequentUSD": 0,
+        "repeatedCodeTransitions": 0
+      },
       "outcomeCounts": {
         "Failed": 1,
         "Completed": 3
@@ -124,6 +172,24 @@
           "pending": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         }
       ],
+      "retryEvidence": {
+        "observations": [
+          {
+            "attempt": 1,
+            "redStreak": 0,
+            "sharedCompilerCodes": []
+          },
+          {
+            "attempt": 2,
+            "redStreak": 0,
+            "sharedCompilerCodes": []
+          }
+        ],
+        "longest": 0,
+        "firstTrigger": null,
+        "subsequentUSD": 0,
+        "repeatedCodeTransitions": 0
+      },
       "outcomeCounts": {
         "Failed": 1,
         "Completed": 3
@@ -147,7 +213,9 @@
       "connected": "unmapped",
       "sameLinux": [
         "50460992039",
-        "50461555974"
+        "50461555974",
+        "50463907293",
+        "50464655817"
       ],
       "candidates": [
         {
@@ -166,6 +234,19 @@
           "pending": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         }
       ],
+      "retryEvidence": {
+        "observations": [
+          {
+            "attempt": 1,
+            "redStreak": 0,
+            "sharedCompilerCodes": []
+          }
+        ],
+        "longest": 0,
+        "firstTrigger": null,
+        "subsequentUSD": 0,
+        "repeatedCodeTransitions": 0
+      },
       "outcomeCounts": {
         "Completed": 3
       }
@@ -185,6 +266,88 @@
           "pending": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         }
       ],
+      "retryEvidence": {
+        "observations": [
+          {
+            "attempt": 1,
+            "redStreak": 0,
+            "sharedCompilerCodes": []
+          },
+          {
+            "attempt": 2,
+            "redStreak": 0,
+            "sharedCompilerCodes": []
+          },
+          {
+            "attempt": 3,
+            "redStreak": 1,
+            "sharedCompilerCodes": [
+              "E0603"
+            ]
+          },
+          {
+            "attempt": 4,
+            "redStreak": 2,
+            "sharedCompilerCodes": []
+          },
+          {
+            "attempt": 5,
+            "redStreak": 3,
+            "sharedCompilerCodes": []
+          },
+          {
+            "attempt": 6,
+            "redStreak": 4,
+            "sharedCompilerCodes": [
+              "E0308",
+              "E0425",
+              "E0592",
+              "E0599"
+            ]
+          },
+          {
+            "attempt": 7,
+            "redStreak": 5,
+            "sharedCompilerCodes": []
+          },
+          {
+            "attempt": 8,
+            "redStreak": 6,
+            "sharedCompilerCodes": []
+          },
+          {
+            "attempt": 9,
+            "redStreak": 7,
+            "sharedCompilerCodes": []
+          },
+          {
+            "attempt": 10,
+            "redStreak": 8,
+            "sharedCompilerCodes": [
+              "E0308"
+            ]
+          },
+          {
+            "attempt": 11,
+            "redStreak": 9,
+            "sharedCompilerCodes": []
+          },
+          {
+            "attempt": 12,
+            "redStreak": 10,
+            "sharedCompilerCodes": []
+          },
+          {
+            "attempt": 13,
+            "redStreak": 11,
+            "sharedCompilerCodes": []
+          }
+        ],
+        "longest": 11,
+        "firstTrigger": 5,
+        "subsequentUSD": 0.175361442,
+        "repeatedCodeTransitions": 3
+      },
       "outcomeCounts": {
         "Failed": 12,
         "Completed": 3
@@ -192,21 +355,25 @@
       "interventions": [
         {
           "allowed": true,
+          "kind": "patch",
           "strategy": "targeted",
           "streak": 0
         },
         {
           "allowed": true,
+          "kind": "patch",
           "strategy": "root-cause",
           "streak": 0
         },
         {
           "allowed": true,
+          "kind": "patch",
           "strategy": "vertical-slice-reset",
           "streak": 0
         },
         {
           "allowed": true,
+          "kind": "compile",
           "strategy": "targeted",
           "streak": 0
         }
@@ -243,6 +410,34 @@
           "pending": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         }
       ],
+      "retryEvidence": {
+        "observations": [
+          {
+            "attempt": 1,
+            "redStreak": 0,
+            "sharedCompilerCodes": []
+          },
+          {
+            "attempt": 2,
+            "redStreak": 0,
+            "sharedCompilerCodes": []
+          },
+          {
+            "attempt": 3,
+            "redStreak": 0,
+            "sharedCompilerCodes": []
+          },
+          {
+            "attempt": 4,
+            "redStreak": 0,
+            "sharedCompilerCodes": []
+          }
+        ],
+        "longest": 0,
+        "firstTrigger": null,
+        "subsequentUSD": 0,
+        "repeatedCodeTransitions": 0
+      },
       "outcomeCounts": {
         "Failed": 3,
         "Completed": 3
@@ -250,6 +445,8 @@
       "interventions": [
         {
           "allowed": true,
+          "kind": "patch",
+          "rationale": "accepted tool returned a patch conflict",
           "strategy": "interface inspection",
           "streak": 0
         }
@@ -270,6 +467,34 @@
           "pending": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         }
       ],
+      "retryEvidence": {
+        "observations": [
+          {
+            "attempt": 1,
+            "redStreak": 0,
+            "sharedCompilerCodes": []
+          },
+          {
+            "attempt": 2,
+            "redStreak": 1,
+            "sharedCompilerCodes": []
+          },
+          {
+            "attempt": 3,
+            "redStreak": 0,
+            "sharedCompilerCodes": []
+          },
+          {
+            "attempt": 4,
+            "redStreak": 0,
+            "sharedCompilerCodes": []
+          }
+        ],
+        "longest": 1,
+        "firstTrigger": null,
+        "subsequentUSD": 0,
+        "repeatedCodeTransitions": 0
+      },
       "outcomeCounts": {
         "Failed": 3,
         "Completed": 3
@@ -277,6 +502,8 @@
       "interventions": [
         {
           "allowed": true,
+          "kind": "patch",
+          "rationale": "accepted tool returned a patch conflict",
           "strategy": "interface inspection",
           "streak": 0
         }
@@ -313,6 +540,101 @@
           "pending": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         }
       ],
+      "retryEvidence": {
+        "observations": [
+          {
+            "attempt": 1,
+            "redStreak": 0,
+            "sharedCompilerCodes": []
+          },
+          {
+            "attempt": 2,
+            "redStreak": 1,
+            "sharedCompilerCodes": [
+              "E0594"
+            ]
+          },
+          {
+            "attempt": 3,
+            "redStreak": 2,
+            "sharedCompilerCodes": []
+          },
+          {
+            "attempt": 4,
+            "redStreak": 3,
+            "sharedCompilerCodes": []
+          },
+          {
+            "attempt": 5,
+            "redStreak": 4,
+            "sharedCompilerCodes": []
+          },
+          {
+            "attempt": 6,
+            "redStreak": 5,
+            "sharedCompilerCodes": []
+          },
+          {
+            "attempt": 7,
+            "redStreak": 6,
+            "sharedCompilerCodes": []
+          },
+          {
+            "attempt": 8,
+            "redStreak": 0,
+            "sharedCompilerCodes": []
+          },
+          {
+            "attempt": 9,
+            "redStreak": 1,
+            "sharedCompilerCodes": []
+          },
+          {
+            "attempt": 10,
+            "redStreak": 2,
+            "sharedCompilerCodes": []
+          },
+          {
+            "attempt": 11,
+            "redStreak": 3,
+            "sharedCompilerCodes": []
+          },
+          {
+            "attempt": 12,
+            "redStreak": 0,
+            "sharedCompilerCodes": []
+          },
+          {
+            "attempt": 13,
+            "redStreak": 1,
+            "sharedCompilerCodes": []
+          },
+          {
+            "attempt": 14,
+            "redStreak": 2,
+            "sharedCompilerCodes": []
+          },
+          {
+            "attempt": 15,
+            "redStreak": 3,
+            "sharedCompilerCodes": []
+          },
+          {
+            "attempt": 16,
+            "redStreak": 4,
+            "sharedCompilerCodes": []
+          },
+          {
+            "attempt": 17,
+            "redStreak": 0,
+            "sharedCompilerCodes": []
+          }
+        ],
+        "longest": 6,
+        "firstTrigger": 4,
+        "subsequentUSD": 0.22875246,
+        "repeatedCodeTransitions": 1
+      },
       "outcomeCounts": {
         "Failed": 16,
         "Completed": 4
@@ -320,26 +642,31 @@
       "interventions": [
         {
           "allowed": true,
+          "kind": "compile",
           "strategy": "targeted",
           "streak": 1
         },
         {
           "allowed": true,
+          "kind": "patch",
           "strategy": "root-cause",
           "streak": 0
         },
         {
           "allowed": true,
+          "kind": "patch",
           "strategy": "vertical-slice-reset",
           "streak": 0
         },
         {
           "allowed": true,
+          "kind": "patch",
           "strategy": "targeted",
           "streak": 0
         },
         {
           "allowed": true,
+          "kind": "patch",
           "strategy": "root-cause",
           "streak": 0
         }
@@ -376,6 +703,39 @@
           "pending": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         }
       ],
+      "retryEvidence": {
+        "observations": [
+          {
+            "attempt": 1,
+            "redStreak": 1,
+            "sharedCompilerCodes": []
+          },
+          {
+            "attempt": 2,
+            "redStreak": 2,
+            "sharedCompilerCodes": []
+          },
+          {
+            "attempt": 3,
+            "redStreak": 3,
+            "sharedCompilerCodes": []
+          },
+          {
+            "attempt": 4,
+            "redStreak": 4,
+            "sharedCompilerCodes": []
+          },
+          {
+            "attempt": 5,
+            "redStreak": 0,
+            "sharedCompilerCodes": []
+          }
+        ],
+        "longest": 4,
+        "firstTrigger": 3,
+        "subsequentUSD": 0.046903049999999995,
+        "repeatedCodeTransitions": 0
+      },
       "outcomeCounts": {
         "Completed": 4,
         "Failed": 4
@@ -383,8 +743,109 @@
       "interventions": [
         {
           "allowed": true,
+          "kind": "patch",
+          "rationale": "accepted tool returned a patch conflict",
           "strategy": "interface inspection",
           "streak": 1
+        }
+      ]
+    },
+    {
+      "run": "50464466525",
+      "start": "6727e8a290aaa552aacb0620d5ec93ed458ee024",
+      "stage": "rust-implementation",
+      "product": null,
+      "condition": "6727e8a",
+      "independent": null,
+      "workflow": "failure",
+      "candidates": [
+        {
+          "head": "ab5b410b4fcdaeed00362952e1dc75616cfd246e",
+          "digest": "27532420b2ebcddae4137908ddbcb674532823ebee4bf31672b0c661f10adfff",
+          "pending": "63440060f1b2efe0e6e6d137cfa490894a451c9a0196577eb7ff6e228faabcbc"
+        }
+      ],
+      "retryEvidence": {
+        "observations": [
+          {
+            "attempt": 1,
+            "redStreak": 0,
+            "sharedCompilerCodes": []
+          },
+          {
+            "attempt": 2,
+            "redStreak": 0,
+            "sharedCompilerCodes": []
+          },
+          {
+            "attempt": 3,
+            "redStreak": 0,
+            "sharedCompilerCodes": []
+          },
+          {
+            "attempt": 4,
+            "redStreak": 0,
+            "sharedCompilerCodes": []
+          },
+          {
+            "attempt": 5,
+            "redStreak": 0,
+            "sharedCompilerCodes": []
+          },
+          {
+            "attempt": 6,
+            "redStreak": 0,
+            "sharedCompilerCodes": []
+          },
+          {
+            "attempt": 7,
+            "redStreak": 0,
+            "sharedCompilerCodes": []
+          },
+          {
+            "attempt": 8,
+            "redStreak": 1,
+            "sharedCompilerCodes": []
+          },
+          {
+            "attempt": 9,
+            "redStreak": 0,
+            "sharedCompilerCodes": []
+          }
+        ],
+        "longest": 1,
+        "firstTrigger": null,
+        "subsequentUSD": 0,
+        "repeatedCodeTransitions": 0
+      },
+      "outcomeCounts": {
+        "Failed": 6,
+        "Completed": 4
+      },
+      "interventions": [
+        {
+          "allowed": true,
+          "kind": "review",
+          "rationale": "distinct rejected revisions of the same frozen step",
+          "strategy": "transition",
+          "streak": 1
+        },
+        {
+          "allowed": true,
+          "kind": "review",
+          "rationale": "distinct rejected revisions of the same frozen step",
+          "strategy": "transition",
+          "streak": 1
+        },
+        {
+          "allowed": true,
+          "kind": "review",
+          "rationale": "identical frame on different revisions",
+          "strategy": "rendering-audit",
+          "streak": 2
+        },
+        {
+          "allowed": false
         }
       ]
     }
@@ -403,10 +864,10 @@
       "tokens": 74293
     },
     "factory.implementations-analyst": {
-      "sessions": 51,
-      "failed": 40,
-      "estimatedUSD": 1.072264272,
-      "tokens": 58017696
+      "sessions": 60,
+      "failed": 46,
+      "estimatedUSD": 1.227281982,
+      "tokens": 65354013
     },
     "factory.release-manager": {
       "sessions": 1,
@@ -427,24 +888,24 @@
       "tokens": 2789
     },
     "factory.ui-ux-designer": {
-      "sessions": 1,
+      "sessions": 2,
       "failed": 0,
-      "estimatedUSD": 5.639399999999999e-05,
-      "tokens": 2239
+      "estimatedUSD": 0.004394544,
+      "tokens": 29652
     }
   },
-  "sessions": 76,
-  "failed": 40,
-  "implementations": 51,
-  "estimatedUSD": 1.08455529,
-  "failedUSD": 0.896090838,
-  "laterUSD": 0.853815228,
-  "input": 58105355,
-  "output": 442575,
-  "hit": 53719680,
+  "sessions": 86,
+  "failed": 46,
+  "implementations": 60,
+  "estimatedUSD": 1.24391115,
+  "failedUSD": 1.011989928,
+  "laterUSD": 0.96402141,
+  "input": 65469085,
+  "output": 503914,
+  "hit": 60400000,
   "unpriced": 0,
-  "queueSeconds": 91.0,
-  "jobSeconds": 11138.0,
+  "queueSeconds": 100.0,
+  "jobSeconds": 12088.0,
   "acceptance": 0,
   "costPerAcceptance": null
 }

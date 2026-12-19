@@ -52,6 +52,14 @@ def export(base,old,target):
                     if not t.get(key):continue
                     check(digest(f)==t[key].removeprefix('sha256:'),'source receipt mismatch')
                     if f.stat().st_size:put(f,'production/'+run+'/'+f.name)
+            record=HERE/'evidence'/(run+'-rejection.json')
+            if record.exists():
+                for observation in json.loads(record.read_bytes())['evidence']:
+                    prefix=observation['scenario']+'-'+str(observation['step'])
+                    for ext,field in [('png','frame'),('txt','ocr')]:
+                        panel=op/'windows'/observation['folder']/(prefix+'.'+ext)
+                        check(digest(panel)==observation[field],'review evidence changed')
+                        put(panel,'production/'+run+'/review/'+observation['stepRevision']+'-'+panel.name)
             for name in ('visual/release.json','visual/linux.json','operator/delivery-qa.json','native/linux-proof.json','native/rollback-mutations.json','native/faults.json','windows/windows-faults.json'):
                 f=op.parent/name
                 if f.exists():put(f,'production/'+run+'/'+name)

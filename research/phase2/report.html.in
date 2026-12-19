@@ -27,7 +27,7 @@
 <h2>Legacy guidance</h2><p id=learning></p><section id=exposure></section>
 <h2>Context and latency</h2><p>Instrumented sessions only. Cache reuse includes repeated input. Request time includes generation, transport and provider queues.</p>
 <section id=context></section>
-<h2>Independent native checks</h2><p>These observations span cohorts. Each column identifies the source revision and platform. A dash means no comparable observation. The Linux rebuild uses the archived source. Controlled termination does not simulate physical power loss.</p>
+<h2>Independent native checks</h2><p>These observations span cohorts. A version number identifies the protocol. Columns for unreleased sources remain diagnostic only. Each column identifies the source revision and platform. A dash means no comparable observation. The Linux rebuild uses the archived source. Controlled termination does not simulate physical power loss.</p>
 <section id=checks></section>
 <footer><small>Inference estimates use the Phase I rates per million tokens. Cached input costs $0.003, uncached input $0.15 and output $0.60. CI charges, provider invoices, developer time and unrecovered usage remain unknown. Phase II seconds include queue time. Earlier time sources differ. No comparison across these cohorts identifies a causal effect.</small></footer>
 <script type=application/json id=data>PAYLOAD</script><script>
@@ -60,7 +60,7 @@ if(raw.trajectory){
    let row=element('article',''),label=element('a',s.product.slice(0,7)),bar=element('span','');
    label.href='https://github.com/jjackbauer/Modus/actions/runs/'+s.production;
    for(let k of keys){let v=s.V.includes(k)?'ok':s.D.includes(k)?'fail':'unknown',t=element('i','');t.className=v;t.title=k+' · '+v;bar.append(t)}
-   let note=['Pilot · 11 failures','Recovered denied and interrupted saves','Protected the earlier writer on both systems'][i];
+   let note=['Pilot · 11 failures','Recovered five save failure cases','Protected the earlier writer on both systems'][i];
    row.append(label,bar,element('b',s.V.length+' / 27'),element('small',note));
    el('trajectory').append(row);
  }

@@ -1,20 +1,92 @@
 {
   "schema": 1,
   "assets": [
-    {"id":"governed-repair","layer":"general","scope":["repair"]},
-    {"id":"cargo-locked","layer":"ecosystem","scope":["rust"]},
-    {"id":"four-vote-cache","layer":"component","scope":["approved-design"]},
-    {"id":"local-persistence","layer":"domain","scope":["file-storage"]},
-    {"id":"daymark-fltk","layer":"product","scope":["daymark","template"],"path":"WIP/Wip.Factory.Host/Factory/board.rs.in","sha256":"848b64523786fbf0af65e2ac209a1891ba9f6dd0d2a76a12d5f88328c232836a"},
-    {"id":"daymark-design","layer":"product","scope":["daymark","template"],"path":"WIP/Wip.Factory.Host/Factory/DesktopDesign.cs","sha256":"4022977e24cab536c11edb51322f96180fa7d4af5b1d441873feca50d47ef1bf"},
-    {"id":"native-faults","layer":"evaluation","scope":["independent"]}
+    {
+      "id": "governed-repair",
+      "layer": "general",
+      "scope": [
+        "repair"
+      ]
+    },
+    {
+      "id": "cargo-locked",
+      "layer": "ecosystem",
+      "scope": [
+        "rust"
+      ]
+    },
+    {
+      "id": "four-vote-cache",
+      "layer": "component",
+      "scope": [
+        "approved-design"
+      ]
+    },
+    {
+      "id": "local-persistence",
+      "layer": "domain",
+      "scope": [
+        "file-storage"
+      ]
+    },
+    {
+      "id": "daymark-fltk",
+      "layer": "product",
+      "scope": [
+        "daymark",
+        "template"
+      ],
+      "path": "WIP/Wip.Factory.Host/Factory/board.rs.in",
+      "sha256": "848b64523786fbf0af65e2ac209a1891ba9f6dd0d2a76a12d5f88328c232836a"
+    },
+    {
+      "id": "daymark-design",
+      "layer": "product",
+      "scope": [
+        "daymark",
+        "template"
+      ],
+      "path": "WIP/Wip.Factory.Host/Factory/DesktopDesign.cs",
+      "sha256": "a3bc10b3acb19ed6ccbb1f47ddebcef2a0e5f5a5b2f1226d3d9750c1c29120a9"
+    },
+    {
+      "id": "native-faults",
+      "layer": "evaluation",
+      "scope": [
+        "independent"
+      ]
+    }
   ],
   "conditions": {
-    "repeat-template":["rust","daymark","template","file-storage"],
-    "repeat-clean":["rust","daymark","file-storage"],
-    "historical-repair":["repair","rust","approved-design","daymark","template","file-storage"],
-    "maintenance":["rust","file-storage"],
-    "log-analysis":["rust"],
-    "migration":["rust","file-storage"]
+    "repeat-template": [
+      "rust",
+      "daymark",
+      "template",
+      "file-storage"
+    ],
+    "repeat-clean": [
+      "rust",
+      "daymark",
+      "file-storage"
+    ],
+    "historical-repair": [
+      "repair",
+      "rust",
+      "approved-design",
+      "daymark",
+      "template",
+      "file-storage"
+    ],
+    "maintenance": [
+      "rust",
+      "file-storage"
+    ],
+    "log-analysis": [
+      "rust"
+    ],
+    "migration": [
+      "rust",
+      "file-storage"
+    ]
   }
 }
