@@ -139,6 +139,6 @@ def probe(binary, *, legacy_tsv=False):
 
 
 if __name__ == '__main__':
-    result = probe(Path(sys.argv[1]).resolve())
+    result = probe(Path(sys.argv[1]).resolve(),legacy_tsv=os.environ.get('MODUS_STORAGE')=='tsv')
     Path(sys.argv[2]).write_text(json.dumps(result, indent=2))
     sys.exit(int(not result['passed']))

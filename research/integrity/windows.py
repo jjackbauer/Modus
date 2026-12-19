@@ -18,7 +18,7 @@ def evaluate(folder, output, run, sha):
         if executable.is_symlink() or hashlib.sha256(executable.read_bytes()).hexdigest()!=expected:
             raise ValueError('Windows binary changed')
     verify()
-    result=runpy.run_path(str(Path(__file__).with_name('daymark.py')))['probe'](executable.resolve())
+    result=runpy.run_path(str(Path(__file__).with_name('daymark.py')))['probe'](executable.resolve(),legacy_tsv=os.environ.get('MODUS_STORAGE')=='tsv')
     verify()
     result.update(run=run,factory=sha,product=delivery['mergedSha'],contract=delivery['contractDigest'])
     output.write_text(json.dumps(result,indent=2))

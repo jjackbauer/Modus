@@ -1,8 +1,8 @@
 name: Research regression
 on:
   push:
-    branches: [research/production-integrity-4724599]
-    paths: ['.github/workflows/integrity-checks.yml','WIP/**','research/integrity/*.py','docs/goal-wip-factory-operator-alpha/**']
+    branches: [research/phase-ii-autonomous-convergence]
+    paths: ['.github/workflows/integrity-checks.yml','WIP/**','research/phase2/*.py','research/integrity/*.py','docs/goal-wip-factory-operator-alpha/**']
 permissions:
   contents: read
 jobs:
@@ -30,6 +30,7 @@ jobs:
       - run: dotnet test WIP/Wip.Runtime.Tests --filter FullyQualifiedName~AgentExecutorTests
       - run: dotnet test WIP/Wip.Factory.Agents.Tests --filter "FullyQualifiedName~DispatcherTests"
       - run: |
+          python3 -m unittest discover -s research/phase2
           python3 -m unittest discover -s research/integrity
           python3 -I docs/goal-wip-factory-operator-alpha/test_factory_retrospective.py
           python3 -I docs/goal-wip-factory-operator-alpha/linux-native-verify-negative.py

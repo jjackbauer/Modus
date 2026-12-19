@@ -315,6 +315,10 @@ public sealed partial class RealModelImplementationRunner : IImplementationStage
             board = new DesktopDesign(request.WorkItemId, request.FrozenDesktop!.Digest, baseSha, worktree,
                 handoff.GetProperty("Receipt").GetString()!, handoff.GetProperty("Digest").GetString()!,
                 design, ReviewEvidence.Digest(source));
+            var remediation = IndependentRemediation.Read(request.FrozenDesktop.Digest,
+                (await GitAsync(worktree, cancellationToken, "rev-parse", "refs/heads/main").ConfigureAwait(false)).Trim());
+            if (remediation is not null)
+                remediation.RefreshAsset(worktree, source, baseSha);
             // Only the isolated implementation lease receives the generated view. Never overwrite an existing module.
             var module = WorkspacePaths.Resolve(worktree, DesktopDesign.Module);
             if (!File.Exists(module))
@@ -340,7 +344,7 @@ public sealed partial class RealModelImplementationRunner : IImplementationStage
                 + "Use the supplied visible indices directly, including on pages beyond the first. No test-only save paths.\n"
                 + PromptData(new { board.Digest, approvedDesign = JsonSerializer.Deserialize<JsonElement>(design) }) };
             workDispatch = await Retrospective.PrepareAsync(workDispatch, entrySource, request.FrozenDesktop, worktree, cancellationToken).ConfigureAwait(false);
-            workDispatch = workDispatch with { Task = workDispatch.Task + "\n" + DesktopDesign.Adapter };
+            workDispatch = workDispatch with { Task = workDispatch.Task + "\n" + (remediation?.Instructions() ?? DesktopDesign.Adapter) };
             if (request.RecoveryOrdinal > 0 && request.NativeRepair is null)
             {
                 var evidence = history.Where(t => t.AgentDefinitionId == workDispatch.AgentDefinitionId)

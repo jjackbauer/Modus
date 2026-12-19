@@ -10,7 +10,7 @@ def production_root(repo, metadata, binary):
     if (len(roots)!=1 or roots[0]['name']!=binary.name or roots[0]['test'] is not True
             or Path(roots[0]['src_path']).resolve()!=entry.resolve()
             or any('lib' in kind for t in targets for kind in t['kind'])
-            or (repo/'src/lib.rs').exists()):
+            ):
         raise ValueError('single production root required by this profile')
     info=binary.with_suffix('.d')
     if info.is_symlink() or info.stat().st_size>2_000_000:

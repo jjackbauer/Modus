@@ -165,11 +165,27 @@ function verifyDispatch(manifest) {
     throw new Error('Expected an authorized DeepSeek platform configuration');
   const workspace = mkdtempSync(path.join(tmpdir(), 'factory-operator-'));
   const repo = path.join(workspace, 'candidate');
-  mkdirSync(repo);
+  const repairKey=process.env.MODUS_REPAIR;
+  let repair;
   const git = (...args) => execFileSync('git', args, { cwd: repo, stdio: 'pipe' });
-  git('init', '-b', 'main');
-  git('-c', 'user.name=Factory E2E','-c','user.email=factory-e2e@example.invalid',
-      'commit', '--allow-empty', '-m', 'Empty delivery target');
+  if(repairKey){
+    const file=path.join(dir,'remediation.json');
+    execFileSync('python',['research/phase2/govern.py',repairKey,path.resolve('rejected'),repo,
+      path.join(workspace,'control'),file],{stdio:'inherit'});
+    repair=JSON.parse(readFileSync(file,'utf8'));
+    assert.equal(git('rev-parse','HEAD').toString().trim(),repair.baseline);
+    assert.equal(git('rev-parse','HEAD^{tree}').toString().trim(),repair.tree);
+    process.env.MODUS_REPAIR_BASE=repair.baseline;
+    process.env.MODUS_REPAIR_BRIEF=repair.brief;
+    process.env.MODUS_REPAIR_FORMAT=repair.format;
+    process.env.MODUS_REPAIR_CONTRACT='sha256:'+repair.contract;
+    console.log('Verified independent findings',repair.product,repair.findings.map(r=>[r.code,r.route]));
+  }else{
+    mkdirSync(repo);
+    git('init','-b','main');
+    git('-c','user.name=Factory E2E','-c','user.email=factory-e2e@example.invalid',
+      'commit','--allow-empty','-m','Empty delivery target');
+  }
   const host = path.resolve('WIP/Wip.Factory.Host/bin/Debug/net10.0/Wip.Factory.Host.dll');
   const port = 18147;
   const url = 'http://127.0.0.1:' + port;
@@ -304,7 +320,10 @@ function verifyDispatch(manifest) {
     console.log('Desktop contract approved through UI',submission.workItemId,proposal.proposalDigest);
     stage='implementation';
     const baseline=git('rev-parse','HEAD').toString().trim();
-    assert.equal(git('ls-tree','-r',baseline).length,0);
+    if(repair){
+      assert.equal(baseline,repair.baseline);
+      assert.equal(sha(contract),'sha256:'+repair.contract);
+    }else assert.equal(git('ls-tree','-r',baseline).length,0);
     const row=page.getByRole('row').filter({hasText:submission.workItemId});
     const deadline=Date.now()+85*60*1000;
     const remediation=new RemediationController();
@@ -736,7 +755,7 @@ function verifyDispatch(manifest) {
         manifest.desktop.push({folder,name,hash});
       }
     }
-    const base=git('rev-list','--max-parents=0','HEAD').toString().trim();
+    const base=repair?.baseline || git('rev-list','--max-parents=0','HEAD').toString().trim();
     const worktrees=git('worktree','list','--porcelain','-z').toString().split('\0').filter(s=>s.startsWith('worktree '));
     for(const entry of worktrees){
       const tree=entry.slice(9),index=manifest.trees.length;

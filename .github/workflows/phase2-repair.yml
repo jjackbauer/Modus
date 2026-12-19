@@ -1,0 +1,265 @@
+name: Governed production repair
+on:
+  push:
+    branches: [research/phase-ii-autonomous-convergence]
+    paths: ['research/phase2/dispatch.json']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: phase2-qualification-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  admit:
+    runs-on: ubuntu-latest
+    outputs:
+      key: ${{ steps.read.outputs.key }}
+      prior: ${{ steps.read.outputs.prior }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - id: read
+        run: |
+          python3 -m unittest discover -s research/phase2
+          python3 -m unittest discover -s research/integrity
+          python3 research/phase2/admit.py
+  operator-ui:
+    needs: admit
+    outputs:
+      storage: ${{ steps.storage.outputs.format }}
+    permissions:
+      contents: read
+      actions: read
+    runs-on: windows-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - id: storage
+        run: |
+          python -c "import json,os; s=json.load(open('research/phase2/fixtures.json'))['${{ needs.admit.outputs.key }}']; print('format='+s['format'],file=open(os.environ['GITHUB_OUTPUT'],'a'))"
+      - name: Check model credential availability without injecting secrets
+        shell: pwsh
+        env:
+          KEY_CONFIGURED: ${{ secrets.DEEPSEEK_API_KEY != '' }}
+          URL_SECRET_CONFIGURED: ${{ secrets.DEEPSEEK_BASE_URL != '' }}
+          URL_VARIABLE_CONFIGURED: ${{ vars.DEEPSEEK_BASE_URL != '' }}
+        run: |
+          $key = $env:KEY_CONFIGURED -eq 'true' -or -not [string]::IsNullOrWhiteSpace($env:DEEPSEEK_API_KEY)
+          $url = $env:URL_SECRET_CONFIGURED -eq 'true' -or $env:URL_VARIABLE_CONFIGURED -eq 'true' -or -not [string]::IsNullOrWhiteSpace($env:DEEPSEEK_BASE_URL)
+          Write-Host "DEEPSEEK_API_KEY available: $key"
+          Write-Host "DEEPSEEK_BASE_URL available: $url"
+          Write-Host "Preflight completed without reading secret values."
+      - name: Build actual factory host
+        run: dotnet build WIP/Wip.Factory.Host/Wip.Factory.Host.csproj
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Compile native design components before model execution
+        run: python -I docs/goal-wip-factory-operator-alpha/check-native-view.py
+      - name: Restore shared factory corpus
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $prior = 'artifacts/prior-corpus'
+          python -I docs/goal-wip-factory-operator-alpha/factory-retrospective.py restore $prior artifacts/factory-rust-todo-e2e/corpus
+      - name: Install native desktop input, capture and OCR
+        shell: pwsh
+        run: |
+          python -I -m pip install --disable-pip-version-check PyAutoGUI==0.9.54 Pillow==11.3.0
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          choco install tesseract --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "$env:ProgramFiles\Tesseract-OCR" >> $env:GITHUB_PATH
+      - name: Check installed desktop driver on the interactive Windows session
+        shell: pwsh
+        run: |
+          @'
+          import importlib.util, runpy, shutil, subprocess
+          print("Desktop prerequisites", {p: importlib.util.find_spec(p) is not None for p in ("PIL", "pyautogui")}, "tesseract", bool(shutil.which("tesseract")), flush=True)
+          driver = runpy.run_path("WIP/Wip.Factory.Host/bin/Debug/net10.0/Factory/desktop_gui.py")
+          subprocess.run(["tesseract", "--version"], check=True)
+          screen = driver["ImageGrab"].grab()
+          print("Desktop capture dimensions", screen.size)
+          if min(screen.size) < 1: raise RuntimeError("no interactive display")
+          '@ | python -I -
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify tool boundaries and cancellation before live model execution
+        run: dotnet test WIP/Wip.Factory.Agents.Tests/Wip.Factory.Agents.Tests.csproj --filter "FullyQualifiedName~Executor_GivenLargeToolHistory|FullyQualifiedName~ToolGateway_GivenRecursiveRustGlob|FullyQualifiedName~ToolGateway_GivenLongRustFile|FullyQualifiedName~ToolGateway_GivenCargoWorkspace|FullyQualifiedName~Executor_GivenMalformedToolBatch|FullyQualifiedName~ToolGateway_GivenUnifiedContext|FullyQualifiedName~ToolGateway_GivenApplyPatchConflict|FullyQualifiedName~DeliveryEnvironment_GivenCancelledStartup|FullyQualifiedName~Dispatcher_GivenMoreThanThreeToolErrors" --logger "console;verbosity=normal"
+      - name: Check actual locked Cargo build and test boundary
+        run: dotnet test WIP/Wip.Factory.Host.Tests/Wip.Factory.Host.Tests.csproj --filter "FullyQualifiedName~VisionReview_Given|FullyQualifiedName~BuildCandidate_GivenRootCargoManifest|FullyQualifiedName~DesktopContract_GivenCandidateExits|FullyQualifiedName~RetryImplementation_GivenQuarantinedEvent|FullyQualifiedName~RustDesktopPrompt_GivenRecoveryOrdinal|FullyQualifiedName~Rework_GivenBudgetExhausted|FullyQualifiedName~Status_GivenRejectedReview" --logger "console;verbosity=normal"
+      - name: Install browser driver
+        run: |
+          npm install --no-save --no-package-lock playwright@1.51.1
+          npx playwright install chromium
+      - name: Verify evidence-bound UI repair decisions
+        run: |
+          node docs/goal-wip-factory-operator-alpha/rust-todo-operator-decision.test.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node docs/goal-wip-factory-operator-alpha/rust-todo-remediation.test.cjs
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.admit.outputs.prior }}
+          name: operator-ui-probe-evidence
+          path: rejected
+      - name: Probe actual operator UI
+        env:
+          MODUS_REPAIR: ${{ needs.admit.outputs.key }}
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          DEEPSEEK_BASE_URL: ${{ secrets.DEEPSEEK_BASE_URL || vars.DEEPSEEK_BASE_URL }}
+        run: node docs/goal-wip-factory-operator-alpha/rust-todo-operator-probe.cjs
+      - name: Preserve probe evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: operator-ui-probe-evidence
+          path: artifacts/factory-rust-todo-e2e/
+          if-no-files-found: warn
+  windows-integrity:
+    env:
+      MODUS_STORAGE: ${{ needs.operator-ui.outputs.storage }}
+    needs: operator-ui
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: operator-ui-probe-evidence
+          path: native-windows
+      - name: Install native desktop input, capture and OCR
+        shell: pwsh
+        run: |
+          python -I -m pip install --disable-pip-version-check PyAutoGUI==0.9.54 Pillow==11.3.0
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          choco install tesseract --yes --no-progress
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "$env:ProgramFiles\Tesseract-OCR" >> $env:GITHUB_PATH
+      - name: Check durable Windows behavior
+        run: python -I research/integrity/windows.py native-windows windows-faults.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-integrity-evidence
+          path: windows-faults.json
+          if-no-files-found: error
+  linux-native:
+    env:
+      MODUS_STORAGE: ${{ needs.operator-ui.outputs.storage }}
+    needs: operator-ui
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: operator-ui-probe-evidence
+          path: artifacts/windows-delivery
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check native release proof rejection boundaries
+        run: python -I docs/goal-wip-factory-operator-alpha/linux-native-verify-negative.py
+      - name: Install native X11 desktop and capture prerequisites
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth openbox xdotool x11-utils tesseract-ocr python3-tk scrot libx11-dev libxrandr-dev libxi-dev libxcursor-dev libxinerama-dev libudev-dev libgtk-3-dev libwayland-dev libxkbcommon-dev libgl1-mesa-dri
+          python -I -m pip install --disable-pip-version-check PyAutoGUI==0.9.54 Pillow==11.3.0
+      - name: Install Rust syntax adapter
+        run: python -I -m pip install tree-sitter==0.25.2 tree-sitter-rust==0.24.0
+      - name: Check same-frame OCR behavior
+        run: python -I docs/goal-wip-factory-operator-alpha/test_desktop_observation.py
+      - name: Build and verify the exact merged revision on Linux
+        run: |
+          xvfb-run -a --server-args='-screen 0 1600x1000x24' sh -c 'openbox >/tmp/factory-openbox.log 2>&1 & sleep 1; exec python -I docs/goal-wip-factory-operator-alpha/linux-native-verify.py artifacts/windows-delivery artifacts/linux-delivery'
+      - name: Preserve native Linux release evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-linux-delivery-evidence
+          path: |
+            artifacts/linux-delivery/*.log
+            artifacts/linux-delivery/native-gui/
+            artifacts/linux-delivery/linux-proof.json
+            artifacts/linux-delivery/faults.json
+            artifacts/linux-delivery/rollback-mutations.json
+            artifacts/linux-delivery/native-executable/
+          if-no-files-found: warn
+  visual-release:
+    needs: [operator-ui, windows-integrity, linux-native]
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Build trusted visual reviewer without candidate artifacts
+        run: dotnet build WIP/Wip.Factory.Host/Wip.Factory.Host.csproj
+      - uses: actions/download-artifact@v4
+        with:
+          name: operator-ui-probe-evidence
+          path: artifacts/windows
+      - uses: actions/download-artifact@v4
+        with:
+          name: native-linux-delivery-evidence
+          path: artifacts/linux
+      - name: Require independent multimodal judgments of both released binaries
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+        run: dotnet WIP/Wip.Factory.Host/bin/Debug/net10.0/Wip.Factory.Host.dll factory vision-release artifacts/windows artifacts/linux artifacts/vision
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: visual-release-evidence
+          path: |
+            artifacts/vision/*.json
+            artifacts/vision/telemetry/session-traces.jsonl
+          if-no-files-found: error
+  retrospective:
+    if: always()
+    needs: [operator-ui, windows-integrity, linux-native, visual-release]
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts/observations
+      - name: Record delivery and recovery evidence in the shared corpus
+        env:
+          WINDOWS_RESULT: ${{ needs.operator-ui.result }}
+          LINUX_RESULT: ${{ needs.linux-native.result }}
+          VISION_RESULT: ${{ needs.visual-release.result }}
+        run: |
+          python3 -I docs/goal-wip-factory-operator-alpha/test_factory_retrospective.py
+          python3 -I docs/goal-wip-factory-operator-alpha/factory-retrospective.py finish \
+            artifacts/observations/operator-ui-probe-evidence \
+            artifacts/observations/native-linux-delivery-evidence artifacts/shared-corpus
+      - uses: actions/upload-artifact@v4
+        with:
+          name: factory-shared-corpus-${{ github.run_attempt }}
+          path: artifacts/shared-corpus/
+          if-no-files-found: error
