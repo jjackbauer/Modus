@@ -27,7 +27,7 @@ def mutate(label,statement):
         raise ValueError('mutation location drift')
     try:
         src.write_text(old.replace(statement,'// rollback removed by evaluator'))
-        test=subprocess.run(['cargo','test','--locked','--quiet'],cwd=repo,timeout=420,capture_output=True)
+        test=subprocess.run(['cargo','test','--locked'],cwd=repo,timeout=420,capture_output=True)
         result='survived' if test.returncode==0 else 'killed' if b'production_adapter_rolls_back_failed_writes_and_blocks_corruption ... FAILED' in test.stdout else 'invalid'
         print(label,result,flush=True)
         if result=='invalid':
@@ -48,7 +48,9 @@ def build():
     cmd('cargo','test','--locked','--quiet')
     before=mutate('generated','                        model = staged;')
     cmd('git','restore','src/main.rs')
-    cmd('git','apply','--index',str(here/'rollback.patch'))
+    patch=root/'normalized.patch'
+    patch.write_bytes((here/'rollback.patch').read_bytes().replace(b'\r\n',b'\n'))
+    cmd('git','apply','--index',str(patch))
     expected=(here/'control-tree.txt').read_text().strip()
     if cmd('git','write-tree')!=expected:
         raise ValueError('control tree mismatch')
