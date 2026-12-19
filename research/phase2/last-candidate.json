@@ -1,0 +1,118 @@
+{
+  "windowsComparison": {
+    "differentBytes": 20,
+    "windowsOffsets": [
+      272,
+      822036,
+      822064,
+      822092,
+      829696,
+      829697,
+      829698,
+      829699,
+      829700,
+      829701,
+      829702,
+      829703,
+      829704,
+      829705,
+      829706,
+      829707,
+      829708,
+      829709,
+      829710,
+      829711
+    ],
+    "scope": "COFF and debug timestamps and CodeView GUID"
+  },
+  "copiedNoteFingerprint": "aa55350033fb866b51fae2507a3594e1cef0cd9e1ec37c324792964b1b448014",
+  "source": {
+    "product": "ab5b410b4fcdaeed00362952e1dc75616cfd246e",
+    "tree": "48dc518bc0322b55161bb4ea17e4559d04d906e0",
+    "run": "50464466525",
+    "factory": "2186ef4df19d01d188a3ad5edd90a00ef5abea1d",
+    "input": "tree-1-ab5b410b4fcdaeed00362952e1dc75616cfd246e.tar",
+    "hash": "27532420b2ebcddae4137908ddbcb674532823ebee4bf31672b0c661f10adfff",
+    "contract": "ab3580df8b6cba1c1cd8a4f21732d1fcd0371e2e67584b4ceded0f6fe8d55c13",
+    "format": "json",
+    "version": 8
+  },
+  "protocols": {
+    "50465994998": {
+      "revision": "9b98ccaf3ebc9cfdb97d7b5dcdcfaf5734d11222",
+      "version": 7,
+      "verified": 25,
+      "failed": [
+        "linux/idLimit",
+        "windows/idLimit"
+      ],
+      "unknown": []
+    },
+    "50466134332": {
+      "revision": "0e26ac2e673ec0fed2298159984b069799e7c903",
+      "version": 8,
+      "verified": 23,
+      "failed": [
+        "linux/futureRecord",
+        "linux/idLimit",
+        "windows/futureRecord",
+        "windows/idLimit"
+      ],
+      "unknown": []
+    }
+  },
+  "binaries": {
+    "windows": [
+      "0d4b48ddace28bcedce3d0a1989fdd76cc758b15f209b7109e6fd7b63ddb0322",
+      "f099a92d5d254df27ae482ca83917de6d579651aebcde2365e4cf5af2d55ec50"
+    ],
+    "linux": [
+      "5f9255ae54a870046a2f510692bc30a61bff5dec2a162e483e11e904fdbd7a4c",
+      "5f9255ae54a870046a2f510692bc30a61bff5dec2a162e483e11e904fdbd7a4c"
+    ]
+  },
+  "sameBytes": false,
+  "findings": [
+    {
+      "code": "propagation",
+      "requirement": "Isolation of user records",
+      "expected": "Keep additional fields with their owner and do not copy them to other records",
+      "observed": "A newly created item inherited a pre-existing record\u2019s private note",
+      "evidence": "b8786ae9ceb7710c9d594ae6af0fef6ce190f2fa06295e862c451f4079d9d676",
+      "revision": "ab5b410b4fcdaeed00362952e1dc75616cfd246e",
+      "factory": "2186ef4df19d01d188a3ad5edd90a00ef5abea1d",
+      "tree": "48dc518bc0322b55161bb4ea17e4559d04d906e0",
+      "contract": "ab3580df8b6cba1c1cd8a4f21732d1fcd0371e2e67584b4ceded0f6fe8d55c13",
+      "reproduction": "windows create a separate task and reopen",
+      "severity": "critical",
+      "confidence": "observed failure, provisional cause",
+      "mechanism": "A serializer may reuse metadata from unrelated records",
+      "constraints": "Preserve user data, frozen interactions, reviewed design and tests",
+      "verify": "Locked tests, executable coverage, both native fault suites, restart and QA",
+      "owner": "product",
+      "route": "implementation",
+      "intervention": "subsystem isolation"
+    },
+    {
+      "code": "propagation",
+      "requirement": "Isolation of user records",
+      "expected": "Keep additional fields with their owner and do not copy them to other records",
+      "observed": "A newly created item inherited a pre-existing record\u2019s private note",
+      "evidence": "d19381aaad8288994fb1742d2e05802b18680270c497d8833e6b55f5d9737398",
+      "revision": "ab5b410b4fcdaeed00362952e1dc75616cfd246e",
+      "factory": "2186ef4df19d01d188a3ad5edd90a00ef5abea1d",
+      "tree": "48dc518bc0322b55161bb4ea17e4559d04d906e0",
+      "contract": "ab3580df8b6cba1c1cd8a4f21732d1fcd0371e2e67584b4ceded0f6fe8d55c13",
+      "reproduction": "linux create a separate task and reopen",
+      "severity": "critical",
+      "confidence": "observed failure, provisional cause",
+      "mechanism": "A serializer may reuse metadata from unrelated records",
+      "constraints": "Preserve user data, frozen interactions, reviewed design and tests",
+      "verify": "Locked tests, executable coverage, both native fault suites, restart and QA",
+      "owner": "product",
+      "route": "implementation",
+      "intervention": "subsystem isolation"
+    }
+  ],
+  "accepted": false
+}

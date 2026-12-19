@@ -1,0 +1,105 @@
+{
+  "production": "50464466525",
+  "product": "ab5b410b4fcdaeed00362952e1dc75616cfd246e",
+  "factory": "2186ef4df19d01d188a3ad5edd90a00ef5abea1d",
+  "tree": "48dc518bc0322b55161bb4ea17e4559d04d906e0",
+  "contract": "ab3580df8b6cba1c1cd8a4f21732d1fcd0371e2e67584b4ceded0f6fe8d55c13",
+  "run": "50465994998",
+  "evaluation": "9b98ccaf3ebc9cfdb97d7b5dcdcfaf5734d11222",
+  "binary": "0d4b48ddace28bcedce3d0a1989fdd76cc758b15f209b7109e6fd7b63ddb0322",
+  "platform": "windows",
+  "format": "json",
+  "version": 7,
+  "scope": "unreleased-candidate",
+  "checks": {
+    "control": {
+      "passed": true,
+      "preservedAtFault": false,
+      "savedLabel": false,
+      "ghost": false
+    },
+    "corrupt": {
+      "passed": true,
+      "preservedAtFault": true,
+      "savedLabel": false,
+      "ghost": false
+    },
+    "truncated": {
+      "passed": true,
+      "preservedAtFault": true,
+      "savedLabel": false,
+      "ghost": false
+    },
+    "version": {
+      "passed": true,
+      "preservedAtFault": true,
+      "savedLabel": false,
+      "ghost": false
+    },
+    "unreadable": {
+      "passed": true,
+      "preservedAtFault": true,
+      "savedLabel": false,
+      "ghost": false
+    },
+    "denied": {
+      "passed": true,
+      "preservedAtFault": true,
+      "savedLabel": false,
+      "ghost": false
+    },
+    "interrupted": {
+      "passed": true,
+      "preservedAtFault": false,
+      "savedLabel": false,
+      "ghost": false
+    },
+    "concurrent": {
+      "passed": true,
+      "priorRetained": true,
+      "reportedError": true,
+      "first": "660864fd11f66f9999a840552f3f896bea3f28e73bb3d45e04d20e8e48996dcf",
+      "final": "660864fd11f66f9999a840552f3f896bea3f28e73bb3d45e04d20e8e48996dcf"
+    },
+    "futureRecord": {
+      "passed": true,
+      "originalRetained": true,
+      "unique": true,
+      "created": true,
+      "rows": 2,
+      "reportedError": false,
+      "preservedAtFault": false,
+      "visibleOnRestart": true,
+      "reloadError": false,
+      "before": "0b4ea0d262d92ea3b20f0d1bd7e79b8a57243dc56affd416fdec92844999d3fd",
+      "final": "aa55350033fb866b51fae2507a3594e1cef0cd9e1ec37c324792964b1b448014"
+    },
+    "idLimit": {
+      "passed": false,
+      "originalRetained": true,
+      "unique": true,
+      "created": false,
+      "rows": 1,
+      "reportedError": false,
+      "preservedAtFault": true,
+      "visibleOnRestart": true,
+      "reloadError": false,
+      "before": "9d99216bf11a6f54b9e4b729ae59216a821a6fc4705b57ae24560494b4ac9bfd",
+      "final": "9d99216bf11a6f54b9e4b729ae59216a821a6fc4705b57ae24560494b4ac9bfd"
+    }
+  },
+  "passed": false,
+  "recordControl": {
+    "passed": true,
+    "originalRetained": true,
+    "unique": true,
+    "created": true,
+    "rows": 2,
+    "reportedError": false,
+    "preservedAtFault": false,
+    "visibleOnRestart": true,
+    "reloadError": false,
+    "before": "ac33cad5eb3c9799240047c953255b4bb5ddfddac4f5ed6cf95c7e2bc79bd61e",
+    "final": "76522110762900f536d7de6fd192b4e836a1b8e79f00f2ef46120eba575ab244"
+  }
+}

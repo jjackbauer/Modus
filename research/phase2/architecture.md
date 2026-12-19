@@ -60,3 +60,9 @@ The producer manifest, verifier revision and verifier run are independent identi
 The v5 holdout is diagnostic only. v6 adds its three Linux checks to the original 22. v7 also requires two Windows cases and an extra positive control. On TSV inputs the JSON-only checks do not apply. The matched replays are kept separate from the original production target and the follow-up retains its own v6 protocol. A rejected model judgment stays in evidence even if it contradicts another review. A conflict is an evaluator issue until a design discrepancy is demonstrated.
 
 The holdout path stages one additional, explicitly scoped experiment beyond the ordinary repair follow-up limit. It checks the exact archived product, OS, binary, contract, initial control, run, adapter revision and receipt digest. No inference is dispatched by the evaluator. The bounded guidance concerns external record preservation and ID capacity. The suite, reference implementation and payloads remain outside the production workspace. This extra study decision is a factory-developer intervention.
+
+## 07   Separate record preservation from record ownership
+
+An application can retain a source record perfectly and still copy another person's note into a newly created row. The v7 check established retention. The v8 check also rejects propagation to an unrelated new ID and recognizes additional explicit refusals when there is no free identifier. An unchanged file with no visible refusal still fails. Keep historical v7 runs scored under v7.
+
+A failed review snapshot with later worktree edits needs two separate identities. The diagnostic uses the last committed TAR, verified by PAX commit, SHA-256 and the reconstructed Git tree. The worktree patch remains archived but never enters that diagnosis. A Linux rebuild matching another ELF does not establish Windows identity. Keep both Windows digests even when every difference can be localized to timestamps and debug metadata.

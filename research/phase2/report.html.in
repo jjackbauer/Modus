@@ -11,6 +11,8 @@
 <p>The pilot and both repairs used the same Daymark contract. Replaying the archived binaries under one evaluator exposed two defects common to all three versions. A save could discard fields from newer records. A task at the largest possible ID could cause a duplicate.</p>
 <div id=trajectory></div>
 <p><a href="https://github.com/jjackbauer/Modus/actions/runs/50464655817">Inspect the common replay ↗</a> · Each platform counts separately. A higher count does not authorize release.</p>
+<h2>Last repair · unreleased</h2>
+<p id=last></p><section id=diagnostic></section>
 <details><summary>Review conflicts and evidence boundaries</summary>
 <p>The first repair passed production and still lost a concurrent writer’s change. The second repair’s original Linux receipt had a mismatched source identity. The native comparison excludes that receipt. Its raw record remains in the export.</p>
 <p id=supplemental></p>
@@ -29,7 +31,7 @@
 <section id=context></section>
 <h2>Independent native checks</h2><p>These observations span cohorts. A version number identifies the protocol. Columns for unreleased sources remain diagnostic only. Each column identifies the source revision and platform. A dash means no comparable observation. The Linux rebuild uses the archived source. Controlled termination does not simulate physical power loss.</p>
 <section id=checks></section>
-<footer><small>Inference estimates use the Phase I rates per million tokens. Cached input costs $0.003, uncached input $0.15 and output $0.60. CI charges, provider invoices, developer time and unrecovered usage remain unknown. Phase II seconds include queue time. Earlier time sources differ. No comparison across these cohorts identifies a causal effect.</small></footer>
+<footer><small>Ten production runs plus six supplemental reviewer calls used an estimated $1.24826. The production cards exclude the supplemental calls. The 90 workflows through the last replay used 417 summed job minutes. Inference estimates use the Phase I rates per million tokens. Cached input costs $0.003, uncached input $0.15 and output $0.60. CI charges, provider invoices, developer time and unrecovered usage remain unknown. Phase II seconds include queue time. Earlier time sources differ. No comparison across these cohorts identifies a causal effect.</small></footer>
 <script type=application/json id=data>PAYLOAD</script><script>
 const el=id=>document.getElementById(id),raw=JSON.parse(el('data').textContent),sum=(a,k)=>a.reduce((v,x)=>v+(x[k]??0),0),usd=n=>n==null?'—':'$'+n.toFixed(5),num=n=>n==null?'—':n.toLocaleString('en-US');
 function element(tag,str){let e=document.createElement(tag);e.textContent=str;return e}
@@ -45,7 +47,7 @@ function draw(){
  el('scope').textContent='Selected runs used '+num(sum(s,'input'))+' input tokens. Failed sessions account for '+usd(sum(s.filter(x=>x.outcome=='Failed'),'estimate'))+'. Unmeasured acceptance stays outside the success count.';
  table('runs',['Inspect','Starting condition','Product','Workflow','Independent','Attempts','Failed','Seconds','USD','Source'],rows.map(r=>{
  let b=element('button',r.run);b.onclick=()=>show(r);let a=element('a','GitHub ↗');a.href='https://github.com/jjackbauer/Modus/actions/runs/'+r.run;
- return [b,r.condition||'Historical',(r.product||r.candidate)?.slice(0,7),r.outcome,r.run==='50461939301'?element('em','Rejected · holdout'):r.independent===false?element('em','Rejected'):r.independent===true?'Accepted':'Unverified',r.implementationAttempts,r.failedImplementations,Math.round(r.seconds),usd(r.measuredEstimate),a]}));
+ return [b,r.condition||'Historical',(r.product||r.candidate)?.slice(0,7),r.outcome,r.run==='50464466525'?element('em','No release · review failed'):r.run==='50461939301'?element('em','Rejected · holdout'):r.independent===false?element('em','Rejected'):r.independent===true?'Accepted':'Unverified',r.implementationAttempts,r.failedImplementations,Math.round(r.seconds),usd(r.measuredEstimate),a]}));
  let roles=[...new Set(s.map(x=>x.role))].map(name=>{let g=s.filter(x=>x.role==name);return [name,g.length,sum(g,'input'),sum(g,'output'),sum(g,'estimate')]}).sort((a,b)=>b[4]-a[4]);
  table('roles',['Role','Sessions','Input','Output','Share','USD'],roles.map(([name,n,i,o,c])=>{let bar=element('i','');bar.style.width=(cost?130*c/cost:0)+'px';return [name.slice(8),n,num(i),num(o),bar,usd(c)]}));show(rows.filter(x=>x.sessions.length).at(-1)||rows.at(-1))}
 table('decisions',['Product','Evaluation','Verified','Failed','Unknown','Route','Failures'],raw.decisions.map(d=>{
@@ -54,6 +56,14 @@ table('context',['Run','Role','Treatment','Responses','First input','Last input'
  let a=c.observations;return [r.run,r.sessions.find(s=>s.id===c.session)?.role?.replace('factory.',''),c.treatment,a.length,num(a[0].Input),num(a.at(-1).Input),num(sum(a,'CacheHit')),(sum(a,'Milliseconds')/1000).toFixed(1)]})));
 el('replay').textContent='Four blinded calls on the same nine screenshots. This diagnostic adds '+usd(raw.calibration.account.measuredEstimate)+' outside the production total. It cannot change the original verdict.';
 table('panel',['Order','Review instructions','Decision','Disputed states'],raw.calibration.outcomes.map(r=>[r.ordinal,r.clarified?'Clarified':'Original',r.reason,r.findings.map(x=>x.state).join(', ')]));
+if(raw.latest){
+ let current=raw.latest;
+ el('last').textContent='The committed candidate '+current.source.product.slice(0,7)+' missed the required-title warning. It preserved the original record but copied its private note to a new task. The stricter protocol checks field ownership. This diagnostic excludes the unfinished patch. No release was authorized.';
+ table('diagnostic',['Run','Protocol','Passed','Failed','Unknown','Failed checks'],Object.entries(current.protocols).map(([run,result])=>{
+   let a=element('a',run);a.href='https://github.com/jjackbauer/Modus/actions/runs/'+run;
+   return [a,'v'+result.version,result.verified,result.failed.length,result.unknown.length,result.failed.join(', ')]
+ }))
+}
 if(raw.trajectory){
  let history=raw.trajectory.history,keys=[...history[0].V,...history[0].D,...history[0].U].sort();
  for(let [i,s] of history.entries()){

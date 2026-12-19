@@ -49,7 +49,8 @@ def build():
         r['diagnoses']=[dict(route=d['route'],failed=d['state']['D'],verified=len(d['state']['V']),unknown=len(d['state']['U'])) for d in matching]
         if any(d['nativeRejected'] for d in matching):
             r['independent']=False
-    return dict(trajectory=matched,fieldstudy=exposure,supplemental=json.loads(supplemental.read_bytes()) if supplemental.exists() else None,quarantined=quarantined,calibration=json.loads((HERE/"calibration.json").read_bytes()),current=current,pilots=pilots,history=frozen,native=native,lessons=study(),decisions=decisions)
+    last=HERE/'last-candidate.json'
+    return dict(latest=json.loads(last.read_bytes()) if last.exists() else None,trajectory=matched,fieldstudy=exposure,supplemental=json.loads(supplemental.read_bytes()) if supplemental.exists() else None,quarantined=quarantined,calibration=json.loads((HERE/"calibration.json").read_bytes()),current=current,pilots=pilots,history=frozen,native=native,lessons=study(),decisions=decisions)
 
 if __name__=='__main__':
     data=json.dumps(build(),separators=(',',':')).replace('<',r'\u003c')
