@@ -1,0 +1,45 @@
+name: Isolated native counterexamples
+on:
+  push:
+    branches: [research/phase-ii-autonomous-convergence]
+    paths: ['.github/workflows/phase2-replay.yml', 'research/phase2/native.py']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  archived:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {key: f3b9546, run: 50426756911}
+          - {key: e8f432b, run: 50432846458}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ matrix.run }}
+          name: native-linux-delivery-evidence
+          path: sealed
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Prepare dedicated desktop
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y bubblewrap xvfb xauth openbox xdotool x11-utils tesseract-ocr python3-tk scrot libx11-dev libxrandr-dev libxi-dev libxcursor-dev libxinerama-dev libudev-dev libgtk-3-dev libwayland-dev libxkbcommon-dev libgl1-mesa-dri
+          python -m pip install PyAutoGUI==0.9.54 Pillow==11.3.0
+      - name: Check untouched release under separate identity
+        run: |
+          sudo env PATH="$PATH" LD_LIBRARY_PATH="$LD_LIBRARY_PATH" GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_SHA="$GITHUB_SHA" xvfb-run -a --server-args='-screen 0 1600x1000x24' sh -c 'openbox >/tmp/wm.log 2>&1 & sleep 1; exec python research/phase2/native.py ${{ matrix.key }} sealed/native-executable/daymark'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: isolated-${{ matrix.key }}
+          path: observations.json
+          if-no-files-found: error
