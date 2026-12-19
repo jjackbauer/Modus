@@ -1,0 +1,21 @@
+{
+  "factorySha": "1eb44f3d820f8a2eeb654b5e8071a6fe6cb8bf6a",
+  "runId": "50458402377",
+  "attempt": "1",
+  "workItemId": "WORK-404d4d02",
+  "baseSha": "bd4eb0869201e09b46e8779da5ce006a198d4691",
+  "designDigest": "sha256:647e96b758ec549984e9ab9e7ae31377ae1629f22e5e566c65a59ff1a2533c36",
+  "qaDigest": "ee8df59ee04a2c50afe61d41796e1c643216497429434ea4bad5e1b731a4f819",
+  "visualDigest": "a93d7ffa12f1fdeba1cd15528c8060f1b40fc377965eaa2db4119b2c1e3526bb",
+  "reviewedSha": "ce10d5a9e40c9583d4c900cf58c2eb611fc62739",
+  "mergedSha": "0ce659dc2e32169e395f234acbd209ab41a3afd9",
+  "mergedTreeSha": "2445d53c7647e25d37b4c061aedebb34b8369686",
+  "contractDigest": "sha256:ab3580df8b6cba1c1cd8a4f21732d1fcd0371e2e67584b4ceded0f6fe8d55c13",
+  "reviewDigest": "sha256:ae14b9778a37127064098818ecaa054fb4c19175834c172274b05a61dab9bd31",
+  "bundleSha256": "621ddbf4868104ed611ec8443751fff0f3a3ef8c490a6ba2cfca65d68cf9619e",
+  "windowsBinary": "daymark.exe",
+  "windowsBinarySha256": "984e71cc65cab6d7e35d239eb88e3d5c15df0a79c1adf864555b50e6e124f037",
+  "releaseRecordDigest": "sha256:fb4faa5dd2c874c50e9f61632cc8acf9abba2940621576cce780ea64c8c63084",
+  "windowsEvidence": "factory-gui-ckmjwuhz.i44",
+  "format": "json"
+}
