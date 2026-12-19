@@ -238,6 +238,10 @@ public sealed class ImplementationStageTests
         var plan = RealModelImplementationRunner.InteractionPlan(contract);
         Assert.EndsWith("type(v1) enter see(v1) delete ctrl+1 absent(v1)\nrestart absent(v1) see(v2)", plan);
         Assert.DoesNotContain("private", plan);
+        var data = RealModelImplementationRunner.PromptData(new { interactions = plan });
+        var task = RealModelImplementationRunner.DesignDispatch(new("work-test"),data).Task;
+        Assert.Contains("ctrl+1",task);
+        Assert.DoesNotContain(@"\u002B",task);
         Assert.DoesNotContain("other", plan);
         Assert.Empty(RealModelImplementationRunner.InteractionPlan(null));
         var staticLabels = contract with { Desktop = [new DesktopScenario("AC-1", ["see:Tasks", "key:enter", "see:Required"])] };
