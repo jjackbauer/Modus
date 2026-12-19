@@ -40,7 +40,7 @@ def implement(work,request,out,call,event):
         scope=request['scope']
         context['scope']=scope
         task+=' For this bounded correction, fulfill the current subtask specified in scope only, honoring its path ownership. Other defects stay in the backlog for subsequent runs. Do not rewrite any file that need not change.'
-        task+=' The previous attempt was discarded because it crossed an ownership boundary. The exhaustive list of writable paths is '+str(scope['owned'])+'. Directory prefixes end with slash. Do NOT emit any other paths, including documentation, build scripts or unrelated tests. Never rename a file. If necessary, limit the proposal to the smallest safe subset that fits these boundaries.'
+        task+=' An ownership violation discards the whole proposal. The exhaustive list of writable paths is '+str(scope['owned'])+'. Directory prefixes end with slash. Do NOT emit any other paths, including documentation, build scripts or unrelated tests. Never rename a file. If necessary, limit the proposal to the smallest safe subset that fits these boundaries.'
     result=call(target,task,context,40000)
     changes=result['files']
     fileset(changes)
