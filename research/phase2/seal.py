@@ -16,7 +16,7 @@ if __name__=='__main__':
     fmt=os.environ.get('STORAGE')
     if fmt:
         delivery=json.loads(Path('incoming/delivery.json').read_bytes())
-        data=dict(pin(delivery,fmt,os.environ['GITHUB_RUN_ID'],os.environ['GITHUB_SHA']),version=6 if fmt=='json' else 4)
+        data=dict(pin(delivery,fmt,os.environ['GITHUB_RUN_ID'],os.environ['GITHUB_SHA']),version=7 if fmt=='json' else 4)
     else:
         data=json.loads((HERE/'sealed.json').read_bytes())
     check(re.fullmatch('[0-9]+',data['runId']),'bad source')

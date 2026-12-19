@@ -1,0 +1,114 @@
+{
+  "state": {
+    "block": "50459891960",
+    "contract": "ab3580df8b6cba1c1cd8a4f21732d1fcd0371e2e67584b4ceded0f6fe8d55c13",
+    "product": "71a4ba20e7687a0d7ca4f5d06baa4c9232a1531a",
+    "tree": "2d1b46cba94fdd2a33549535f1d49e73fac0828b",
+    "D": [
+      "linux/concurrent",
+      "windows/concurrent"
+    ],
+    "V": [
+      "linux/afterReplace",
+      "linux/beforeReplace",
+      "linux/control",
+      "linux/corrupt",
+      "linux/denied",
+      "linux/missingTemporary",
+      "linux/partialWrite",
+      "linux/replaceFailure",
+      "linux/stale",
+      "linux/truncated",
+      "linux/unreadable",
+      "linux/version",
+      "linux/writeDeath",
+      "windows/control",
+      "windows/corrupt",
+      "windows/denied",
+      "windows/interrupted",
+      "windows/truncated",
+      "windows/unreadable",
+      "windows/version"
+    ],
+    "U": [],
+    "evidence": {
+      "linux": {
+        "digest": "82a85023d2c6b1c16c96c43ce1481a486ec818f2b3bb3969241faaf6ea7ec36b",
+        "binary": "67f410602e18d019c85edc5b2db38f9f5a7dc685f9b025a10a409635a2e2c631",
+        "evaluation": "22d0e1906849515bc19c5cec19f1ccc3fcfcded1"
+      },
+      "windows": {
+        "digest": "8162284d5818ef5bb36fb4ca5b4ce5e0c5fcaa20f2d07906198399afcb3d09a0",
+        "binary": "72b581f534d9e79f73e7f40212b503ced920c71857dd061f20b7330a352ae544",
+        "evaluation": "22d0e1906849515bc19c5cec19f1ccc3fcfcded1"
+      }
+    },
+    "H": {
+      "active": [],
+      "rejected": {}
+    },
+    "R": [],
+    "C": null,
+    "eliminated": [],
+    "information": [],
+    "newlyObserved": [],
+    "equivalent": [],
+    "oscillation": false,
+    "repeatedHypotheses": [],
+    "frontier": [
+      0
+    ],
+    "superior": [],
+    "decision": [
+      "interface inspection",
+      "stale update across two processes"
+    ]
+  },
+  "findings": [
+    {
+      "code": "concurrent",
+      "requirement": "Concurrent updates",
+      "expected": "Preserve committed changes made by another instance or surface a conflict",
+      "observed": "The earlier committed record disappeared",
+      "evidence": "82a85023d2c6b1c16c96c43ce1481a486ec818f2b3bb3969241faaf6ea7ec36b",
+      "revision": "71a4ba20e7687a0d7ca4f5d06baa4c9232a1531a",
+      "factory": "f8de4069e4986b7703768e87eb07ef6be1ab89d0",
+      "tree": "2d1b46cba94fdd2a33549535f1d49e73fac0828b",
+      "contract": "ab3580df8b6cba1c1cd8a4f21732d1fcd0371e2e67584b4ceded0f6fe8d55c13",
+      "reproduction": "linux/concurrent",
+      "severity": "critical",
+      "confidence": "observed failure, provisional cause",
+      "mechanism": "An old snapshot may overwrite newer user data",
+      "constraints": "Preserve user data, frozen interactions, reviewed design and tests",
+      "verify": "Locked tests, executable coverage, both native fault suites, restart and QA",
+      "owner": "product",
+      "route": "implementation",
+      "intervention": "interface inspection"
+    },
+    {
+      "code": "concurrent",
+      "requirement": "Concurrent updates",
+      "expected": "Preserve committed changes made by another instance or surface a conflict",
+      "observed": "The earlier committed record disappeared",
+      "evidence": "8162284d5818ef5bb36fb4ca5b4ce5e0c5fcaa20f2d07906198399afcb3d09a0",
+      "revision": "71a4ba20e7687a0d7ca4f5d06baa4c9232a1531a",
+      "factory": "f8de4069e4986b7703768e87eb07ef6be1ab89d0",
+      "tree": "2d1b46cba94fdd2a33549535f1d49e73fac0828b",
+      "contract": "ab3580df8b6cba1c1cd8a4f21732d1fcd0371e2e67584b4ceded0f6fe8d55c13",
+      "reproduction": "windows/concurrent",
+      "severity": "critical",
+      "confidence": "observed failure, provisional cause",
+      "mechanism": "An old snapshot may overwrite newer user data",
+      "constraints": "Preserve user data, frozen interactions, reviewed design and tests",
+      "verify": "Locked tests, executable coverage, both native fault suites, restart and QA",
+      "owner": "product",
+      "route": "implementation",
+      "intervention": "interface inspection"
+    }
+  ],
+  "route": "implementation",
+  "unresolved": [],
+  "brief": "Concurrent updates / Preserve committed changes made by another instance or surface a conflict / The earlier committed record disappeared / An old snapshot may overwrite newer user data / interface inspection",
+  "nativeRejected": true,
+  "independentAcceptance": null
+}

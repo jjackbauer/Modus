@@ -1,0 +1,153 @@
+{
+  "platform": "linux",
+  "factorySha": "7406a33f5a78556cced123871a971d9d057e5e73",
+  "runId": "50461939301",
+  "mergedSha": "6727e8a290aaa552aacb0620d5ec93ed458ee024",
+  "mergedTreeSha": "c1d70539937b1c65c88be036548f731702a035e4",
+  "contractDigest": "sha256:ab3580df8b6cba1c1cd8a4f21732d1fcd0371e2e67584b4ceded0f6fe8d55c13",
+  "windowsBinarySha256": "d3a4c5b64407775efc8a3f530c8882a016c985990ee412ed010f1dc551aba895",
+  "binary": "daymark",
+  "binarySha256": "319d5bb74cbf085d3c26c3ce22d9ed49f87a94e1ff30becce83b374648412eb7",
+  "cargoPassedTests": 14,
+  "binaryTests": 14,
+  "faultDigest": "10e0cd892207d31cf24eb2c6c74946519e01042330f8ff0de016252129057d2d",
+  "scenarios": [
+    "AC-1",
+    "AC-2",
+    "AC-3",
+    "AC-4",
+    "AC-5",
+    "AC-6"
+  ],
+  "observations": [
+    {
+      "scenario": "AC-1",
+      "frame": "AC-1-0.png",
+      "sha256": "4d584384bb715634a09a993eefa8c18c068a11285a747fb54feebb75bd64b1c7"
+    },
+    {
+      "scenario": "AC-2",
+      "frame": "AC-2-12.png",
+      "sha256": "7c8096bdeb9d909182fe72d4681612523cbaed6afc1980bdd8bd13e2e721fa83"
+    },
+    {
+      "scenario": "AC-2",
+      "frame": "AC-2-21.png",
+      "sha256": "4748f23cb8b34ea3f3456c9a5fd957f94067cefacf7653606dd6703ed3d37421"
+    },
+    {
+      "scenario": "AC-2",
+      "frame": "AC-2-24.png",
+      "sha256": "435d23051179d133b85d4388c55ce03785f3543d9a536a0506c6f49ce2da8aaf"
+    },
+    {
+      "scenario": "AC-2",
+      "frame": "AC-2-27.png",
+      "sha256": "6aee84bbd9a9cc47be385627b370f9bb8f02bdfd727f659ea6dbd58d145c0b33"
+    },
+    {
+      "scenario": "AC-2",
+      "frame": "AC-2-31.png",
+      "sha256": "9999bebf6e3b8fe72baf36bab41b5369ae0384c526fcbc550274fd2a07995d58"
+    },
+    {
+      "scenario": "AC-2",
+      "frame": "AC-2-35.png",
+      "sha256": "4d584384bb715634a09a993eefa8c18c068a11285a747fb54feebb75bd64b1c7"
+    },
+    {
+      "scenario": "AC-3",
+      "frame": "AC-3-12.png",
+      "sha256": "8d688da6f1566e1ed6fae4d1cf07375c291003bb72ea229d07fcbf66f36bc6b8"
+    },
+    {
+      "scenario": "AC-3",
+      "frame": "AC-3-25.png",
+      "sha256": "4b700a9cb8f1156adebb32d22ec99348cee5bf45b13d3deb6ec9f2b839e870f2"
+    },
+    {
+      "scenario": "AC-3",
+      "frame": "AC-3-30.png",
+      "sha256": "d458abaca53b899c0dbf75a1800660077112a2c8d9e88050983e6d361abd363b"
+    },
+    {
+      "scenario": "AC-3",
+      "frame": "AC-3-36.png",
+      "sha256": "c44f5528df74657eff65fb4c198550a022dd67893172307305915559b9e31946"
+    },
+    {
+      "scenario": "AC-3",
+      "frame": "AC-3-40.png",
+      "sha256": "024751e0ec25fa7fa0a81ac22424b38966e618836c24b002a03f75f221e3152c"
+    },
+    {
+      "scenario": "AC-3",
+      "frame": "AC-3-42.png",
+      "sha256": "ed5a03aad31e26e99ae170e69ea146255a19cefa88c6a70b90359ece2d194d86"
+    },
+    {
+      "scenario": "AC-3",
+      "frame": "AC-3-49.png",
+      "sha256": "048c9f96d34892ca650dfad88a9357085405dd0b6a329d1643b8289c3c299e3a"
+    },
+    {
+      "scenario": "AC-4",
+      "frame": "AC-4-6.png",
+      "sha256": "aba4d1267c82e09d238d5e3b9dd0eb29b6a9d88bbbc36bf947b52e185c328a71"
+    },
+    {
+      "scenario": "AC-4",
+      "frame": "AC-4-12.png",
+      "sha256": "c64a1357508c5602505d83c148309d2773a8b76d3041c65727f8bb3fd5322f7c"
+    },
+    {
+      "scenario": "AC-4",
+      "frame": "AC-4-16.png",
+      "sha256": "af35da78d7ae74f1dfc10dd4b046456acf3edf5fd62c2e8769e3c3df5005b4ff"
+    },
+    {
+      "scenario": "AC-5",
+      "frame": "AC-5-2.png",
+      "sha256": "2ab9c3c3af4cbc2e82127d26c690c358561a4ac979c521302c2e7b271f869438"
+    },
+    {
+      "scenario": "AC-5",
+      "frame": "AC-5-6.png",
+      "sha256": "aba4d1267c82e09d238d5e3b9dd0eb29b6a9d88bbbc36bf947b52e185c328a71"
+    },
+    {
+      "scenario": "AC-6",
+      "frame": "AC-6-5.png",
+      "sha256": "aba4d1267c82e09d238d5e3b9dd0eb29b6a9d88bbbc36bf947b52e185c328a71"
+    }
+  ],
+  "integrity": {
+    "contract": "ab3580df8b6cba1c1cd8a4f21732d1fcd0371e2e67584b4ceded0f6fe8d55c13",
+    "tree": "c1d70539937b1c65c88be036548f731702a035e4",
+    "binary": "319d5bb74cbf085d3c26c3ce22d9ed49f87a94e1ff30becce83b374648412eb7",
+    "adapter": "a2a99773768c607a767b9d41f94162a61b883aafa383bafd4028b6f2287d622c",
+    "targetTests": 14,
+    "observations": [
+      "control",
+      "corrupt",
+      "denied",
+      "interrupted",
+      "truncated",
+      "unreadable",
+      "version"
+    ],
+    "sources": [
+      "src/daymark.rs",
+      "src/main.rs"
+    ],
+    "entry": "src/main.rs",
+    "target": "daymark",
+    "rollback": "killed",
+    "mutationDigest": "6078f9adf2595118190b62387bb97b3a96a5706f8d6429190141062474e9d0a4"
+  },
+  "designDigest": "sha256:647e96b758ec549984e9ab9e7ae31377ae1629f22e5e566c65a59ff1a2533c36",
+  "visualDigest": "d5bb67266dd3953f43331a37c792c7588fc19d0136935ab62fced3db7b434eb7",
+  "pointer": true,
+  "verifierRun": "50463774404",
+  "verifierSha": "753d8f3c34278a54181bf0058a47143282072a65"
+}

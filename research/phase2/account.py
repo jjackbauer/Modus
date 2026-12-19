@@ -104,7 +104,8 @@ def report(row,folder):
                                    ('independent-windows','independent-windows'),('independent-linux','independent-linux'),
                                    ('governed-decision','governed-decision')]:
                     (root/name).symlink_to((folder/short).resolve(),target_is_directory=True)
-                joint=qualify(root,run,row['sha'],read(root/'operator-ui-probe-evidence/remediation.json')['format'])
+                version=6 if row['sha']=='2186ef4df19d01d188a3ad5edd90a00ef5abea1d' else None
+                joint=qualify(root,run,row['sha'],read(root/'operator-ui-probe-evidence/remediation.json')['format'],version=version)
             for phase,platform in [('release','windows'),('linux','linux')]:
                 review=read(folder/'visual'/(phase+'.json'))
                 v=review['verdict']

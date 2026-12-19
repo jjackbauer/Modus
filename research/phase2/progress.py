@@ -13,9 +13,11 @@ def observations(spec,reports):
     passed,failed,unknown=set(),set(),set()
     sources={}
     for platform,names in SCOPE.items():
-        if platform=='windows' and spec.get('version',2) in (3,4,6):
+        if platform=='windows' and spec.get('version',2) in (3,4,6,7):
             names=names|{'concurrent'}
-        if platform=='linux' and spec.get('version')==6:
+        if platform=='windows' and spec.get('version')==7:
+            names=names|{'futureRecord','idLimit'}
+        if platform=='linux' and spec.get('version') in (6,7):
             names=names|{'readOnlyStartup','idLimit','futureRecord'}
         keys={platform+'/'+n for n in names}
         if platform not in reports:
@@ -30,6 +32,8 @@ def observations(spec,reports):
         sources[platform]=binding
         c=r['checks']
         check(set(c)<=names,'unregistered evaluator')
+        if platform=='windows' and spec.get('version')==7:
+            check(r.get('recordControl',{}).get('passed') is True,'secondary control missing')
         if c.get('control',{}).get('passed') is not True:
             unknown.update(keys)
             control=c.get('control',{})

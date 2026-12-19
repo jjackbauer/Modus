@@ -1,0 +1,106 @@
+{
+  "run": "50463774404",
+  "revision": "753d8f3c34278a54181bf0058a47143282072a65",
+  "product": "6727e8a290aaa552aacb0620d5ec93ed458ee024",
+  "production": "50461939301",
+  "identities": {
+    "run": "50463774404",
+    "revision": "753d8f3c34278a54181bf0058a47143282072a65",
+    "product": "6727e8a290aaa552aacb0620d5ec93ed458ee024",
+    "linux": "319d5bb74cbf085d3c26c3ce22d9ed49f87a94e1ff30becce83b374648412eb7",
+    "windows": "d3a4c5b64407775efc8a3f530c8882a016c985990ee412ed010f1dc551aba895",
+    "route": "visual-review"
+  },
+  "files": {
+    "50463774404-supplement-linux-proof.json": "3c6dc96a16a3f2fad3b3b69e7483244023f10cb22095bf9c5bbc862d33898b3a",
+    "50463774404-supplement-rollback-mutations.json": "6078f9adf2595118190b62387bb97b3a96a5706f8d6429190141062474e9d0a4",
+    "50463774404-supplement-faults.json": "10e0cd892207d31cf24eb2c6c74946519e01042330f8ff0de016252129057d2d",
+    "50463774404-supplement-release.json": "15380b93540c99708e2867811671c85e184a6b21da4d5c0093ab80b5c3688a86",
+    "50463774404-supplement-linux.json": "f4983033fec402f37d3d3a03bcbbf25c1a92b96c528304c30477e057f4af9e4c"
+  },
+  "account": {
+    "sessions": [
+      {
+        "id": "session-delivery-qa-a0b5d8c90419453ba068b42d445f1890",
+        "role": "factory.delivery-qa",
+        "model": "deepseek-flash",
+        "input": 5163,
+        "hit": 256,
+        "miss": 4907,
+        "output": 367,
+        "estimate": 0.000957018,
+        "outcome": "Completed",
+        "steps": 1,
+        "tools": 0,
+        "checks": [],
+        "errors": [],
+        "recorded": "2026-12-19T08:15:53.3909538+00:00",
+        "requests": 1,
+        "invocations": 0,
+        "toolMs": 0,
+        "loopMs": 2891.6145,
+        "dispatchOrdinal": 1,
+        "kind": "session"
+      },
+      {
+        "id": "session-delivery-qa-63ee2dcdfa1a4be9bde4bbb909d55814",
+        "role": "factory.delivery-qa",
+        "model": "deepseek-flash",
+        "input": 5163,
+        "hit": 256,
+        "miss": 4907,
+        "output": 395,
+        "estimate": 0.000973818,
+        "outcome": "Completed",
+        "steps": 1,
+        "tools": 0,
+        "checks": [],
+        "errors": [],
+        "recorded": "2026-12-19T08:15:56.1149957+00:00",
+        "requests": 1,
+        "invocations": 0,
+        "toolMs": 0,
+        "loopMs": 2672.4717,
+        "dispatchOrdinal": 2,
+        "kind": "session"
+      }
+    ],
+    "uniqueSessionIds": 2,
+    "repeatedIds": 0,
+    "implementationDispatches": 0,
+    "implementationAttempts": 0,
+    "failedImplementations": 0,
+    "designRejections": 0,
+    "designRounds": 0,
+    "unpriced": 0,
+    "measuredEstimate": 0.001930836,
+    "estimateBasis": {
+      "hit": 0.003,
+      "miss": 0.15,
+      "output": 0.6
+    },
+    "providerUSD": null,
+    "humanInterventions": null,
+    "independent": null,
+    "ciSeconds": null,
+    "waitingSeconds": null,
+    "activeSeconds": null
+  },
+  "native": 22,
+  "controlRun": "50463907293",
+  "visual": {
+    "windows": false,
+    "linux": true
+  },
+  "invalidState": "Rejected empty title shows a Required badge (error #AD223C text on pale pink #FFF1F2) beside the red Title label, plus a corrective sentence in the inline strip. Badge and message clear on nonblank title. Keep the accent focus border. Invalid ISO date or priority outside high/low shows inline error text. Keep all fields, focus indication, store and selection. Do not write invalid data. Esc still cancels.",
+  "earlier": {
+    "hash": "sha256:409f8152a5066c3d40b9611017f4209681ee647a6bc9dabf38941449b1586ed9",
+    "choice": "pass",
+    "finding": "Empty Title shows the pale pink Required badge beside the red label and the inline sentence Enter a title to save this task while retaining the accent focus border and all fields.",
+    "strip": 607,
+    "badge": 144
+  },
+  "route": "evaluation-review",
+  "independentAcceptance": false,
+  "summary": "Supplemental replay of 6727e8a passed 22 of 22 native checks. Five tests caught the publication mutation. The Windows reviewer vetoed a caret on a frame previously approved byte for byte. The design requires visible focus. The veto stands pending adjudication. Two review calls add $0.001931 outside production."
+}

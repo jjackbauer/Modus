@@ -1,0 +1,72 @@
+{
+  "state": {
+    "block": "50461939301",
+    "contract": "ab3580df8b6cba1c1cd8a4f21732d1fcd0371e2e67584b4ceded0f6fe8d55c13",
+    "product": "6727e8a290aaa552aacb0620d5ec93ed458ee024",
+    "tree": "c1d70539937b1c65c88be036548f731702a035e4",
+    "D": [],
+    "V": [
+      "linux/afterReplace",
+      "linux/beforeReplace",
+      "linux/concurrent",
+      "linux/control",
+      "linux/corrupt",
+      "linux/denied",
+      "linux/missingTemporary",
+      "linux/partialWrite",
+      "linux/replaceFailure",
+      "linux/stale",
+      "linux/truncated",
+      "linux/unreadable",
+      "linux/version",
+      "linux/writeDeath",
+      "windows/concurrent",
+      "windows/control",
+      "windows/corrupt",
+      "windows/denied",
+      "windows/interrupted",
+      "windows/truncated",
+      "windows/unreadable",
+      "windows/version"
+    ],
+    "U": [],
+    "evidence": {
+      "linux": {
+        "digest": "302900fb2a1c7f75633ac1695ee83cbc1e9711de0ee576fea9d29773bf390523",
+        "binary": "319d5bb74cbf085d3c26c3ce22d9ed49f87a94e1ff30becce83b374648412eb7",
+        "evaluation": "753d8f3c34278a54181bf0058a47143282072a65"
+      },
+      "windows": {
+        "digest": "cdf8852f2a87a89080b2c80ce0a2370feeda3068c2124ffb89fcd7511a35f112",
+        "binary": "d3a4c5b64407775efc8a3f530c8882a016c985990ee412ed010f1dc551aba895",
+        "evaluation": "753d8f3c34278a54181bf0058a47143282072a65"
+      }
+    },
+    "H": {
+      "active": [],
+      "rejected": {}
+    },
+    "R": [],
+    "C": null,
+    "eliminated": [],
+    "information": [],
+    "newlyObserved": [],
+    "equivalent": [],
+    "oscillation": false,
+    "repeatedHypotheses": [],
+    "frontier": [
+      0
+    ],
+    "superior": [],
+    "decision": [
+      "independent QA",
+      "native checks alone cannot authorize delivery"
+    ]
+  },
+  "findings": [],
+  "route": "remaining-release-gates",
+  "unresolved": [],
+  "brief": null,
+  "nativeRejected": false,
+  "independentAcceptance": null
+}

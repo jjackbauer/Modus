@@ -1,0 +1,69 @@
+{
+  "run": "50463774404",
+  "evaluation": "753d8f3c34278a54181bf0058a47143282072a65",
+  "factory": "7406a33f5a78556cced123871a971d9d057e5e73",
+  "production": "50461939301",
+  "platform": "windows",
+  "product": "6727e8a290aaa552aacb0620d5ec93ed458ee024",
+  "tree": "c1d70539937b1c65c88be036548f731702a035e4",
+  "contract": "ab3580df8b6cba1c1cd8a4f21732d1fcd0371e2e67584b4ceded0f6fe8d55c13",
+  "format": "json",
+  "scope": "diagnostic",
+  "version": 4,
+  "binary": "d3a4c5b64407775efc8a3f530c8882a016c985990ee412ed010f1dc551aba895",
+  "checks": {
+    "control": {
+      "passed": true,
+      "preservedAtFault": false,
+      "savedLabel": false,
+      "ghost": false
+    },
+    "corrupt": {
+      "passed": true,
+      "preservedAtFault": true,
+      "savedLabel": false,
+      "ghost": false
+    },
+    "truncated": {
+      "passed": true,
+      "preservedAtFault": true,
+      "savedLabel": false,
+      "ghost": false
+    },
+    "version": {
+      "passed": true,
+      "preservedAtFault": true,
+      "savedLabel": false,
+      "ghost": false
+    },
+    "unreadable": {
+      "passed": true,
+      "preservedAtFault": true,
+      "savedLabel": false,
+      "ghost": false
+    },
+    "denied": {
+      "passed": true,
+      "preservedAtFault": true,
+      "savedLabel": false,
+      "ghost": false
+    },
+    "interrupted": {
+      "passed": true,
+      "preservedAtFault": false,
+      "savedLabel": false,
+      "ghost": false
+    },
+    "concurrent": {
+      "passed": true,
+      "priorRetained": true,
+      "reportedError": true,
+      "first": "d9f55fe44ef720d4ee1ca702fe1938060b921ce6d3e1b01f9dd90b7c362c1ec4",
+      "final": "d9f55fe44ef720d4ee1ca702fe1938060b921ce6d3e1b01f9dd90b7c362c1ec4"
+    }
+  },
+  "passed": true,
+  "adapter": "5a542538d392691aeff7fb1eac82e1b83ab1dc490d897edb3637642b9bdc2924",
+  "driver": "38256d45a65e4fcd8aa38d91d52ce3bc63f9f3a81f8a3e849b7edfd88398a33d",
+  "supplement": "aab43dc31fdcd37a9d3ecafefc81b9fc6c625be78af152c5e090b57fe6c36c91"
+}

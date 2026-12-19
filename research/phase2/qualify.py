@@ -7,7 +7,7 @@ from decision import decide
 
 def read(path): return json.loads(path.read_bytes())
 
-def qualify(root,run,sha,fmt):
+def qualify(root,run,sha,fmt,*,version=None):
     source=root/'operator-ui-probe-evidence'
     linux=root/'native-linux-delivery-evidence'
     replay=os.environ.get('MODUS_REAUDIT_SHA256')
@@ -18,7 +18,7 @@ def qualify(root,run,sha,fmt):
         check(spec==dict(expected,version=4),'pin mismatch')
     else:
         spec=pin(read(source/'delivery.json'),fmt,run,sha)
-        spec['version']=6 if fmt=='json' else 4
+        spec['version']=version if version is not None else (7 if fmt=='json' else 4)
     proof=read(linux/'linux-proof.json')
     check(proof['runId']==spec['runId'] and proof['verifierSha']==sha and proof['verifierRun']==run and
           all(proof[k]==spec[k] for k in ('factorySha','mergedSha','mergedTreeSha','contractDigest','windowsBinarySha256')),

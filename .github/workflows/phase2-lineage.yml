@@ -1,0 +1,109 @@
+name: Matched replay of three sealed products
+permissions:
+  actions: read
+  contents: read
+jobs:
+  windows:
+    env:
+      KEY: ${{ matrix.key }}
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        persist-credentials: false
+    - name: Load immutable identity
+      shell: bash
+      run: |
+        set -eu
+        echo "MODUS_PIN=$(jq -c --arg k "$KEY" '.[$k].pin' research/phase2/lineage.json)" >> "$GITHUB_ENV"
+        echo "EXPECTED_BINARY=$(jq -r --arg k "$KEY" '.[$k].linux' research/phase2/lineage.json)" >> "$GITHUB_ENV"
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - uses: actions/download-artifact@v4
+      with:
+        name: operator-ui-probe-evidence
+        path: incoming
+        github-token: ${{ github.token }}
+        run-id: ${{ matrix.source }}
+    - name: Install native desktop input, capture and OCR
+      shell: pwsh
+      run: |
+        python -I -m pip install --disable-pip-version-check PyAutoGUI==0.9.54 Pillow==11.3.0
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        choco install tesseract --yes --no-progress
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        "$env:ProgramFiles\Tesseract-OCR" >> $env:GITHUB_PATH
+    - run: python research/phase2/independent.py windows
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: ${{ matrix.key }}-windows
+        path: observations.json
+        if-no-files-found: error
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - key: 0ce659d
+          source: '50458402377'
+        - key: 71a4ba2
+          source: '50459891960'
+        - key: 6727e8a
+          source: '50461939301'
+  linux:
+    env:
+      KEY: ${{ matrix.key }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        persist-credentials: false
+    - name: Load immutable identity
+      shell: bash
+      run: |
+        set -eu
+        echo "MODUS_PIN=$(jq -c --arg k "$KEY" '.[$k].pin' research/phase2/lineage.json)" >> "$GITHUB_ENV"
+        echo "EXPECTED_BINARY=$(jq -r --arg k "$KEY" '.[$k].linux' research/phase2/lineage.json)" >> "$GITHUB_ENV"
+    - uses: actions/download-artifact@v4
+      with:
+        name: linux-rebuild
+        path: release
+        github-token: ${{ github.token }}
+        run-id: ${{ matrix.source }}
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - name: Prepare dedicated desktop
+      run: |
+        sudo apt-get update -q
+        sudo apt-get install -y xvfb xauth openbox xdotool x11-utils tesseract-ocr python3-tk scrot libx11-dev libxrandr-dev libxi-dev libxcursor-dev libxinerama-dev libudev-dev libgtk-3-dev libwayland-dev libxkbcommon-dev libgl1-mesa-dri
+        python -m pip install PyAutoGUI==0.9.54 Pillow==11.3.0
+    - name: Check sealed rebuild under separate identity
+      run: |
+        gcc -fPIC -shared -Wall -Werror research/phase2/faults.c -o research/phase2/faults.so
+        sudo env MODUS_PIN="$MODUS_PIN" EXPECTED_BINARY="$EXPECTED_BINARY" PATH="$PATH" LD_LIBRARY_PATH="$LD_LIBRARY_PATH" GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_SHA="$GITHUB_SHA" xvfb-run -a --server-args='-screen 0 1600x1000x24' sh -c 'openbox >/tmp/wm.log 2>&1 & sleep 1; exec python research/phase2/independent.py linux'
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: ${{ matrix.key }}-linux
+        path: observations.json
+        if-no-files-found: error
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - key: 0ce659d
+          source: '50460010035'
+        - key: 71a4ba2
+          source: '50463907293'
+        - key: 6727e8a
+          source: '50463774404'
+'on':
+  push:
+    branches:
+    - research/phase-ii-autonomous-convergence
+    paths:
+    - research/phase2/lineage.json

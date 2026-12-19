@@ -1,0 +1,21 @@
+{
+  "operator": "remove-error-branch-snapshot-restore",
+  "green": 14,
+  "sites": [
+    {
+      "file": "src/main.rs",
+      "line": 375,
+      "result": "killed",
+      "mutation": "ignore-publication-error",
+      "witnesses": [
+        "tests::file_save_failure_keeps_committed_bytes_and_restart_ignores_failed_edit",
+        "tests::same_instance_cannot_leak_a_stale_snapshot_after_another_writer_commits",
+        "tests::save_failure_during_toggle_does_not_publish_or_change_selection",
+        "tests::save_failure_rolls_back_and_failed_edit_never_leaks",
+        "tests::stale_writer_reports_conflict_and_preserves_the_newer_commit"
+      ]
+    }
+  ],
+  "deleteBeforeReplace": [],
+  "outcome": "killed"
+}
