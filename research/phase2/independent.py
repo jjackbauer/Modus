@@ -33,7 +33,7 @@ def evaluate(spec,platform):
     report=dict(run=os.environ['GITHUB_RUN_ID'],evaluation=os.environ['GITHUB_SHA'],
                 factory=spec['factorySha'],production=spec['runId'],platform=platform,
                 product=spec['mergedSha'],tree=spec['mergedTreeSha'],contract=spec['contractDigest'][7:],
-                format=spec['format'],scope='diagnostic',version=3)
+                format=spec['format'],scope='diagnostic',version=spec.get('version',3))
     if platform=='windows':
         from windows_user import replay
         report.update(replay(validate(spec),spec['windowsBinarySha256'],spec['format'],extended=True))
@@ -48,7 +48,7 @@ def evaluate(spec,platform):
         os.chmod(os.environ['XAUTHORITY'],0o644)
         report.update(binary=digest(binary),checks={},uid=UID,adapter=digest(HERE/'native.py'),
                       shim=digest(HERE/'faults.so'),isolation=digest(HERE/'jail.py'))
-        probe(binary,spec['format'],report)
+        probe(binary,spec['format'],report,explicit_conflict=report['version']==4)
         check(digest(binary)==report['binary'],'binary changed')
         required=8+len(INJECT)
     else:

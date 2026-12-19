@@ -63,8 +63,12 @@ def main():
     delivered = json.loads((incoming / "delivery.json").read_text(encoding="utf-8"))
     bundle = incoming / "delivered.bundle"
     contract = incoming / "contract.json"
-    require(delivered["factorySha"] == os.environ["GITHUB_SHA"], "Factory revision mismatch")
-    require(delivered["runId"] == os.environ["GITHUB_RUN_ID"], "trial identity mismatch")
+    replay = os.environ.get("MODUS_REAUDIT_SHA256")
+    if replay:
+        require(digest(incoming / "delivery.json")==replay, "unbound supplemental delivery")
+    else:
+        require(delivered["factorySha"] == os.environ["GITHUB_SHA"], "Factory revision mismatch")
+        require(delivered["runId"] == os.environ["GITHUB_RUN_ID"], "trial identity mismatch")
     require(delivered["bundleSha256"] == digest(bundle), "source bundle mismatch")
     require(delivered["contractDigest"] == "sha256:" + digest(contract), "contract digest mismatch")
     plan = json.loads(contract.read_text(encoding="utf-8"))["desktop"]

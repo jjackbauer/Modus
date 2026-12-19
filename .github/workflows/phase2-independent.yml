@@ -121,7 +121,7 @@ jobs:
           EXPECTED_BINARY: ${{ needs.compile.outputs.binary }}
         run: |
           gcc -fPIC -shared -Wall -Werror research/phase2/faults.c -o research/phase2/faults.so
-          sudo env EXPECTED_BINARY="$EXPECTED_BINARY" PATH="$PATH" LD_LIBRARY_PATH="$LD_LIBRARY_PATH" GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_SHA="$GITHUB_SHA" xvfb-run -a --server-args='-screen 0 1600x1000x24' sh -c 'openbox >/tmp/wm.log 2>&1 & sleep 1; exec python research/phase2/independent.py linux'
+          sudo env MODUS_PIN="$MODUS_PIN" EXPECTED_BINARY="$EXPECTED_BINARY" PATH="$PATH" LD_LIBRARY_PATH="$LD_LIBRARY_PATH" GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_SHA="$GITHUB_SHA" xvfb-run -a --server-args='-screen 0 1600x1000x24' sh -c 'openbox >/tmp/wm.log 2>&1 & sleep 1; exec python research/phase2/independent.py linux'
       - uses: actions/upload-artifact@v4
         if: always()
         with:

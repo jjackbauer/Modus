@@ -1,0 +1,266 @@
+name: Supplemental qualification of sealed repair
+permissions:
+  actions: read
+  contents: read
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      source: ${{ steps.pin.outputs.source }}
+      sealed: ${{ steps.pin.outputs.sealed }}
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        persist-credentials: false
+    - id: pin
+      run: |
+        echo "source=50461939301" >> "$GITHUB_OUTPUT"
+        echo "sealed=$(jq -c . research/phase2/reaudit.json)" >> "$GITHUB_OUTPUT"
+  windows:
+    env:
+      MODUS_PIN: ${{ needs.prepare.outputs.sealed }}
+    needs: prepare
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        persist-credentials: false
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - uses: actions/download-artifact@v4
+      with:
+        name: operator-ui-probe-evidence
+        path: incoming
+        github-token: ${{ github.token }}
+        run-id: ${{ needs.prepare.outputs.source }}
+    - name: Install native desktop input, capture and OCR
+      shell: pwsh
+      run: |
+        python -I -m pip install --disable-pip-version-check PyAutoGUI==0.9.54 Pillow==11.3.0
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        choco install tesseract --yes --no-progress
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        "$env:ProgramFiles\Tesseract-OCR" >> $env:GITHUB_PATH
+    - run: python research/phase2/independent.py windows
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: independent-windows
+        path: observations.json
+        if-no-files-found: error
+  compile:
+    env:
+      MODUS_PIN: ${{ needs.prepare.outputs.sealed }}
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      binary: ${{ steps.build.outputs.binary }}
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        persist-credentials: false
+    - uses: actions/download-artifact@v4
+      with:
+        github-token: ${{ github.token }}
+        run-id: ${{ needs.prepare.outputs.source }}
+        name: operator-ui-probe-evidence
+        path: incoming
+    - run: |
+        sudo apt-get update -q
+        sudo apt-get install -y libx11-dev libxrandr-dev libxi-dev libxcursor-dev libxinerama-dev libudev-dev libgtk-3-dev libwayland-dev libxkbcommon-dev libgl1-mesa-dri
+    - id: build
+      run: python3 research/phase2/independent.py build
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: linux-rebuild
+        path: candidate/target/release/daymark
+        if-no-files-found: error
+  linux:
+    env:
+      MODUS_PIN: ${{ needs.prepare.outputs.sealed }}
+    needs:
+    - compile
+    - prepare
+    if: always() && needs.compile.outputs.binary != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        persist-credentials: false
+    - uses: actions/download-artifact@v4
+      with:
+        name: linux-rebuild
+        path: release
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - name: Prepare dedicated desktop
+      run: |
+        sudo apt-get update -q
+        sudo apt-get install -y xvfb xauth openbox xdotool x11-utils tesseract-ocr python3-tk scrot libx11-dev libxrandr-dev libxi-dev libxcursor-dev libxinerama-dev libudev-dev libgtk-3-dev libwayland-dev libxkbcommon-dev libgl1-mesa-dri
+        python -m pip install PyAutoGUI==0.9.54 Pillow==11.3.0
+    - name: Check sealed rebuild under separate identity
+      env:
+        EXPECTED_BINARY: ${{ needs.compile.outputs.binary }}
+      run: |
+        gcc -fPIC -shared -Wall -Werror research/phase2/faults.c -o research/phase2/faults.so
+        sudo env MODUS_PIN="$MODUS_PIN" EXPECTED_BINARY="$EXPECTED_BINARY" PATH="$PATH" LD_LIBRARY_PATH="$LD_LIBRARY_PATH" GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_SHA="$GITHUB_SHA" xvfb-run -a --server-args='-screen 0 1600x1000x24' sh -c 'openbox >/tmp/wm.log 2>&1 & sleep 1; exec python research/phase2/independent.py linux'
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: independent-linux
+        path: observations.json
+        if-no-files-found: error
+  decision:
+    env:
+      MODUS_PIN: ${{ needs.prepare.outputs.sealed }}
+    needs:
+    - prepare
+    - windows
+    - compile
+    - linux
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        persist-credentials: false
+    - uses: actions/download-artifact@v4
+      with:
+        pattern: independent-*
+        path: evidence
+    - env:
+        BINARY: ${{ needs.compile.outputs.binary }}
+      run: python3 research/phase2/decision.py
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: governed-decision
+        path: decision.json
+        if-no-files-found: error
+  linux-native:
+    env:
+      MODUS_REAUDIT_SHA256: 66cc73868687290261423e7e7a687e6df44d6d8967cb8432150dbf7661940872
+      MODUS_STORAGE: json
+      MODUS_PUBLICATION: '1'
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        persist-credentials: false
+    - uses: actions/download-artifact@v4
+      with:
+        name: operator-ui-probe-evidence
+        path: artifacts/windows-delivery
+        github-token: ${{ github.token }}
+        run-id: 50461939301
+    - uses: actions/setup-python@v5
+      with:
+        python-version: '3.12'
+    - name: Check native release proof rejection boundaries
+      run: python -I docs/goal-wip-factory-operator-alpha/linux-native-verify-negative.py
+      env:
+        MODUS_REAUDIT_SHA256: ''
+    - name: Install native X11 desktop and capture prerequisites
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y xvfb xauth openbox xdotool x11-utils tesseract-ocr python3-tk scrot libx11-dev libxrandr-dev libxi-dev libxcursor-dev libxinerama-dev libudev-dev libgtk-3-dev libwayland-dev libxkbcommon-dev libgl1-mesa-dri
+        python -I -m pip install --disable-pip-version-check PyAutoGUI==0.9.54 Pillow==11.3.0
+    - name: Install Rust syntax adapter
+      run: python -I -m pip install tree-sitter==0.25.2 tree-sitter-rust==0.24.0
+    - name: Check same-frame OCR behavior
+      run: python -I docs/goal-wip-factory-operator-alpha/test_desktop_observation.py
+    - name: Build and verify the exact merged revision on Linux
+      run: |
+        xvfb-run -a --server-args='-screen 0 1600x1000x24' sh -c 'openbox >/tmp/factory-openbox.log 2>&1 & sleep 1; exec python -I docs/goal-wip-factory-operator-alpha/linux-native-verify.py artifacts/windows-delivery artifacts/linux-delivery'
+    - name: Preserve native Linux release evidence
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: native-linux-delivery-evidence
+        path: |
+          artifacts/linux-delivery/*.log
+          artifacts/linux-delivery/native-gui/
+          artifacts/linux-delivery/linux-proof.json
+          artifacts/linux-delivery/faults.json
+          artifacts/linux-delivery/rollback-mutations.json
+          artifacts/linux-delivery/native-executable/
+        if-no-files-found: warn
+  correlate:
+    needs:
+    - windows
+    - compile
+    - linux
+    - decision
+    - linux-native
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        persist-credentials: false
+    - uses: actions/download-artifact@v4
+      with:
+        name: operator-ui-probe-evidence
+        path: qualification/operator-ui-probe-evidence
+        github-token: ${{ github.token }}
+        run-id: 50461939301
+    - uses: actions/download-artifact@v4
+      with:
+        path: qualification
+    - env:
+        STORAGE: json
+      run: python3 research/phase2/qualify.py
+    env:
+      MODUS_REAUDIT_SHA256: 66cc73868687290261423e7e7a687e6df44d6d8967cb8432150dbf7661940872
+  visual-release:
+    needs: correlate
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        persist-credentials: false
+    - uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: 10.0.x
+    - name: Build trusted visual reviewer without candidate artifacts
+      run: dotnet build WIP/Wip.Factory.Host/Wip.Factory.Host.csproj
+    - uses: actions/download-artifact@v4
+      with:
+        name: operator-ui-probe-evidence
+        path: artifacts/windows
+        github-token: ${{ github.token }}
+        run-id: 50461939301
+    - uses: actions/download-artifact@v4
+      with:
+        name: native-linux-delivery-evidence
+        path: artifacts/linux
+    - name: Require independent multimodal judgments of both released binaries
+      env:
+        DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+      run: dotnet WIP/Wip.Factory.Host/bin/Debug/net10.0/Wip.Factory.Host.dll factory vision-release artifacts/windows artifacts/linux artifacts/vision
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: visual-release-evidence
+        path: |
+          artifacts/vision/*.json
+          artifacts/vision/telemetry/session-traces.jsonl
+        if-no-files-found: error
+    env:
+      MODUS_REAUDIT_SHA256: 66cc73868687290261423e7e7a687e6df44d6d8967cb8432150dbf7661940872
+'on':
+  push:
+    branches:
+    - research/phase-ii-autonomous-convergence
+    paths:
+    - research/phase2/reaudit.json

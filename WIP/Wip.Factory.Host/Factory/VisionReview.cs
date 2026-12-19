@@ -146,8 +146,13 @@ internal static class VisionReview
         var qa=Read(win,"delivery-qa.json");
         var key=Environment.GetEnvironmentVariable("DEEPSEEK_API_KEY");
         var url=new Uri("https://api.deepseek.com/");
-        Require(!string.IsNullOrWhiteSpace(key) && S(d,"runId")==Environment.GetEnvironmentVariable("GITHUB_RUN_ID")
-            && S(d,"factorySha")==Environment.GetEnvironmentVariable("GITHUB_SHA"), "unbound-run");
+        var replay=Environment.GetEnvironmentVariable("MODUS_REAUDIT_SHA256");
+        var verifierRun=Environment.GetEnvironmentVariable("GITHUB_RUN_ID");
+        var verifierSha=Environment.GetEnvironmentVariable("GITHUB_SHA");
+        Require(!string.IsNullOrWhiteSpace(key) && S(proof,"verifierRun")==verifierRun
+            && S(proof,"verifierSha")==verifierSha && (string.IsNullOrEmpty(replay)
+                ? S(d,"runId")==verifierRun && S(d,"factorySha")==verifierSha
+                : Hash(File.ReadAllBytes(Path.Combine(win,"delivery.json")))==replay), "unbound-run");
         foreach (var field in new[]{"factorySha","runId","mergedSha","mergedTreeSha","designDigest","contractDigest","windowsBinarySha256"})
             Require(S(proof,field)==S(d,field),"cross-platform-mismatch");
         var folder=S(d,"windowsEvidence");
@@ -173,7 +178,7 @@ internal static class VisionReview
                 && S(visual,"binary")== (windows ? S(d,"windowsBinarySha256") : S(proof,"binarySha256"))
                 && S(visual,"contract")==S(d,"contractDigest") && TextDigest(design)==S(d,"designDigest"),"release-evidence-mismatch");
             var verdict=await JudgeAsync(output,url,key!,item,design,path,visual,scenarios,CancellationToken.None);
-            var receipt=new { runId=S(d,"runId"), factorySha=S(d,"factorySha"), mergedSha=S(d,"mergedSha"), verdict };
+            var receipt=new { runId=S(d,"runId"), factorySha=S(d,"factorySha"), mergedSha=S(d,"mergedSha"), verifierRun, verifierSha, verdict };
             await File.WriteAllTextAsync(Path.Combine(output,phase+".json"),JsonSerializer.Serialize(receipt));
             Console.WriteLine($"Visual QA {phase}: {verdict.Reason}, {verdict.Images.Count} images");
             ok &= verdict.Passed;

@@ -10,10 +10,17 @@ def read(path): return json.loads(path.read_bytes())
 def qualify(root,run,sha,fmt):
     source=root/'operator-ui-probe-evidence'
     linux=root/'native-linux-delivery-evidence'
-    spec=pin(read(source/'delivery.json'),fmt,run,sha)
-    spec['version']=3
+    replay=os.environ.get('MODUS_REAUDIT_SHA256')
+    if replay:
+        check(digest(source/'delivery.json')==replay,'unbound supplemental delivery')
+        spec=read(Path(__file__).with_name('reaudit.json'))
+        expected=pin(read(source/'delivery.json'),fmt,spec['runId'],spec['factorySha'])
+        check(spec==dict(expected,version=4),'pin mismatch')
+    else:
+        spec=pin(read(source/'delivery.json'),fmt,run,sha)
+        spec['version']=3
     proof=read(linux/'linux-proof.json')
-    check(proof['runId']==run and proof['verifierSha']==sha and proof['verifierRun']==run and
+    check(proof['runId']==spec['runId'] and proof['verifierSha']==sha and proof['verifierRun']==run and
           all(proof[k]==spec[k] for k in ('factorySha','mergedSha','mergedTreeSha','contractDigest','windowsBinarySha256')),
           'inconsistent release identity')
     elf=digest(linux/'native-executable/daymark')

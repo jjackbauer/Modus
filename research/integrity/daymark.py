@@ -66,8 +66,6 @@ def probe(binary, *, legacy_tsv=False, launcher=None, profiles=None):
                 unlock = lock_windows(path,0 if case=='unreadable' else 1)
             elif case == 'unreadable':
                 path.chmod(0)
-            elif case == 'denied':
-                path.parent.chmod(0o555)
             env = dict(os.environ, HOME=home, XDG_DATA_HOME=home, XDG_CONFIG_HOME=home,
                        APPDATA=home, LOCALAPPDATA=home, USERPROFILE=home)
             if sys.platform != 'win32':
@@ -105,6 +103,13 @@ def probe(binary, *, legacy_tsv=False, launcher=None, profiles=None):
             app = None
             try:
                 app = launch()
+                if sys.platform!='win32' and case=='denied':
+                    # Deny the save only after a confirmed successful read.
+                    driver['focused'](app)
+                    time.sleep(.55)
+                    if 'original' not in screen():
+                        raise ValueError('uncalibrated initial read before write denial')
+                    path.parent.chmod(0o555)
                 if sys.platform=='win32' and case=='unreadable':
                     driver['focused'](app)
                     unlock()  # storage becomes available after the failed startup read
