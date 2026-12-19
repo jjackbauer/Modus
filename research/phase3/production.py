@@ -60,9 +60,9 @@ def scoped_input(role,context):
                 omittedReadOnlyFiles=omitted)
 
 def review_frame(path,body,changed):
-    # Reversible transport for unchanged, tab-free Rust only. Never touch
-    # candidate files, indentation-sensitive scripts or the actual delta.
-    if path.endswith('.rs') and path not in changed and '\t' not in body:
+    # Reversible transport for unchanged, tab-free Rust and Python only. Never touch
+    # candidate files, unmarked files or the actual delta.
+    if path.endswith(('.rs','.py')) and path not in changed and '\t' not in body:
         compact=re.sub(r'(?m)^(?:    )+',lambda m:'\t'*(len(m[0])//4),body)
         if len(body)-len(compact)>256:
             require(compact.replace('\t','    ')==body,'review frame mismatch')

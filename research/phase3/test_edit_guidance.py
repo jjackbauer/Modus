@@ -104,7 +104,7 @@ class ExactMarkers(unittest.TestCase):
         from production import review_frame,digest
         text='        let x = "雪";\n'*150
         for path,body,changed,packed in [('x.rs',text,[],True),('x.rs',text,['x.rs'],False),
-                                         ('x.py',text,[],False),('a.rs',text+'\t',[],False)]:
+                                         ('x.py',text,[],True),('x.py',text,['x.py'],False),('x.py',text+'\t',[],False),('a.rs',text+'\t',[],False)]:
             hdr,raw=review_frame(path,body,changed).split('\n',1)
             fields=json.loads(hdr)
             self.assertEqual(fields[:2],[path,len(raw[:-1].encode())])
