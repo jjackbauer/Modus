@@ -17,7 +17,7 @@ jobs:
         with:
           dotnet-version: 10.0.x
       - run: dotnet test WIP/Wip.Runtime.Tests --filter FullyQualifiedName~AgentExecutorTests
-      - run: dotnet test WIP/Wip.Factory.Host.Tests --filter "FullyQualifiedName~RecoveryAdvice|FullyQualifiedName~RustDesktopPrompt|FullyQualifiedName~VisionReview"
+      - run: dotnet test WIP/Wip.Factory.Host.Tests --filter "FullyQualifiedName~DesignLoop_GivenIdenticalVeto|FullyQualifiedName~BuildCandidate_GivenRootCargoManifest|FullyQualifiedName~RecoveryAdvice|FullyQualifiedName~RustDesktopPrompt|FullyQualifiedName~VisionReview"
       - run: dotnet test WIP/Wip.Factory.Agents.Tests --filter "FullyQualifiedName~DispatcherTests"
       - run: |
           python3 -m unittest discover -s research/integrity

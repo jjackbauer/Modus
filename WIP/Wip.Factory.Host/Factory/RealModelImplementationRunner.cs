@@ -1514,9 +1514,10 @@ internal static class DesktopDesignLoop
         Func<FactoryWorkDispatch, Task<string?>> invoke, CancellationToken ct, bool native = false)
     {
         Directory.CreateDirectory(directory);
-        var key = ReviewEvidence.Digest(JsonSerializer.Serialize(new { item.Value, requirements, native, version = 13 }))[7..];
+        var key = ReviewEvidence.Digest(JsonSerializer.Serialize(new { item.Value, requirements, native, version = 14 }))[7..];
         var reviewers = FactoryRolePack.DesignReviewers;
         var feedback = "";
+        var vetoed = new Dictionary<string,string>(StringComparer.Ordinal);
         for (int i = 1; i <= 4; ++i)
         {
             ct.ThrowIfCancellationRequested();
@@ -1536,7 +1537,9 @@ internal static class DesktopDesignLoop
                 var design = native ? DesktopDesign.Expand(Clean(output)) : Clean(output);
                 var digest = ReviewEvidence.Digest(design);
                 var votes = new List<Vote>();
-                if (Valid(design) && (!native || DesktopDesign.Defect(design) is null))
+                // Replaying an identical vetoed design cannot resolve a defect. Keep the
+                // attempt receipt, but do not spend four calls rerolling the same vote.
+                if (!vetoed.ContainsKey(digest) && Valid(design) && (!native || DesktopDesign.Defect(design) is null))
                 {
                     using var parsed = JsonDocument.Parse(design);
                     if (!ValidSystem(parsed.RootElement.GetProperty("designSystem"), out var measuredContrast)) return null;
@@ -1580,6 +1583,11 @@ internal static class DesktopDesignLoop
             }
             if (round is null || round.Key != key || round.Number != i || round.Design is null ||
                 round.Digest != ReviewEvidence.Digest(round.Design) || round.Votes is null) return null;
+            if (vetoed.TryGetValue(round.Digest, out var outstanding))
+            {
+                feedback = "\nUnchanged rejected design. Resolve the prior blockers before resubmission. " + outstanding;
+                continue;
+            }
             if ((native ? DesktopDesign.Defect(round.Design) : Defect(round.Design)) is { } defect)
             {
                 feedback = native ? " Return a valid six-choice JSON object. All values, including sizes, are strings. " : "\nHost validation: " + defect +
@@ -1595,7 +1603,13 @@ internal static class DesktopDesignLoop
             if (round.Votes.All(v => v.SystemDecision == "approve" && v.ScreenDecision == "approve"))
                 return JsonSerializer.Serialize(new { round.Digest, round.Number, round.Design, Receipt = Path.GetFileName(path) });
             feedback = "\nCorrect the specific defects in the prior draft within the fixed schema. Preserve accepted details. Replace, do not append. Keep the result compact and omit the history. " +
-                JsonSerializer.Serialize(new { round.Design, Reviews = round.Votes.Select(v => new { v.Role, v.SystemDecision, v.ScreenDecision, v.Finding }) });
+                RealModelImplementationRunner.PromptData(new { round.Design,
+                    Reviews = round.Votes.Where(v => v.SystemDecision != "approve" || v.ScreenDecision != "approve")
+                        .Select(v => new { v.Role, v.SystemDecision, v.ScreenDecision, v.Finding,
+                            severity = v.SystemDecision == "invalid" ? "review-format" : "mandatory" }) });
+            // Malformed reviewer responses are not evidence of a product defect.
+            if (round.Votes.Any(v => v.SystemDecision == "revise" || v.ScreenDecision == "revise"))
+                vetoed.Add(round.Digest, feedback);
         }
         return null;
     }

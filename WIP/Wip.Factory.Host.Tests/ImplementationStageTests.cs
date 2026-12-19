@@ -309,6 +309,32 @@ public sealed class ImplementationStageTests
     }
 
     [Fact]
+    public async Task DesignLoop_GivenIdenticalVeto_DoesNotRerollApprovalOnReplay()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            int drafts = 0, reviews = 0;
+            Task<string?> Run(global::Wip.Factory.Wip.Fanout.FactoryWorkDispatch job)
+            {
+                if (job.AgentDefinitionId.Value == "factory.ui-ux-designer")
+                {
+                    if (drafts++ > 0) Assert.Contains("fix contrast", job.Task);
+                    return Task.FromResult<string?>(SampleDesign("palette-1"));
+                }
+                return Task.FromResult<string?>(++reviews == 1
+                    ? """{"system":"revise","screens":"approve","finding":"fix contrast"}"""
+                    : """{"system":"approve","screens":"approve","finding":"consistent"}""");
+            }
+            for (int run = 0; run < 2; run++)
+                Assert.Null(await DesktopDesignLoop.RunAsync(root.FullName, new("work-test"), "request", Run, default));
+            Assert.Equal(4, drafts);
+            Assert.Equal(4, reviews);
+        }
+        finally { root.Delete(true); }
+    }
+
+    [Fact]
     public void BuildCandidate_GivenRootCargoManifest_RejectsUnboundLayoutAndUntrustedQa()
     {
         var prior = SampleDesign("palette");
