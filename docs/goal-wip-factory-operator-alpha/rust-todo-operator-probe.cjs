@@ -692,8 +692,8 @@ function verifyDispatch(manifest) {
     const ledger=path.join(control,'telemetry','session-traces.jsonl');
     if(existsSync(ledger)){
       for(const line of readFileSync(ledger,'utf8').split(/\r?\n/).filter(Boolean)){
-        const {SessionId,WorkItemId,AgentDefinitionId,ModelId,InputTokens,OutputTokens,PromptCacheHitTokens,PromptCacheMissTokens,LedgerWindowTokens,ModelRequests,ToolInvocations,ToolMilliseconds,LoopMilliseconds,Outcome,FailureCategory,ToolNames,Summary,RecordedAtUtc}=JSON.parse(line);
-        manifest.dispatch.push({SessionId,WorkItemId,AgentDefinitionId,ModelId,InputTokens,OutputTokens,PromptCacheHitTokens,PromptCacheMissTokens,LedgerWindowTokens,ModelRequests,ToolInvocations,ToolMilliseconds,LoopMilliseconds,Outcome,FailureCategory,ToolNames,Summary,RecordedAtUtc});
+        const {SessionId,WorkItemId,AgentDefinitionId,ModelId,InputTokens,OutputTokens,PromptCacheHitTokens,PromptCacheMissTokens,LedgerWindowTokens,Treatment,Requests,ModelRequests,ToolInvocations,ToolMilliseconds,LoopMilliseconds,Outcome,FailureCategory,ToolNames,Summary,RecordedAtUtc}=JSON.parse(line);
+        manifest.dispatch.push({SessionId,WorkItemId,AgentDefinitionId,ModelId,InputTokens,OutputTokens,PromptCacheHitTokens,PromptCacheMissTokens,LedgerWindowTokens,Treatment,Requests,ModelRequests,ToolInvocations,ToolMilliseconds,LoopMilliseconds,Outcome,FailureCategory,ToolNames,Summary,RecordedAtUtc});
       }
     }
     const digest=buf=>createHash('sha256').update(buf).digest('hex');

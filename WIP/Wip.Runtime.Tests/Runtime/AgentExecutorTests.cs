@@ -12,6 +12,30 @@ namespace Wip.Runtime.Tests.Runtime;
 public sealed class AgentExecutorTests
 {
     [Theory]
+    [InlineData(HistoryTreatment.Immutable, 3)]
+    [InlineData(HistoryTreatment.Diagnostic, 1)]
+    [InlineData(HistoryTreatment.Selective, 2)]
+    [InlineData(HistoryTreatment.Hybrid, 3)]
+    public async Task ExecuteAsync_GivenLongObservations_KeepsLedgerAndProjectsWholeBatches(HistoryTreatment policy, int kept)
+    {
+        var tool = new ToolDefinition("factory.tool.read-file", "read", JsonSerializer.SerializeToElement(new { }));
+        var options = new AgentLoopOptions { LedgerWindowTokens = 100000, MaxSteps = 8, MaxTotalTokens = 100000,
+            EnforceToolAllowlist = true, Treatment = policy };
+        var request = new AgentExecutionRequest(new("session-test"), "work", "model", tools:[tool], options:options);
+        var model = new ScriptedChatModel(Enumerable.Range(0,3).Select(i =>
+            Response(Assistant("",[CreateToolCall("r"+i,tool.Name,new { path = i==1 ? "b.rs" : "a.rs", line=i })]),
+                new ModelProviderUsage(100+i,4))).Append(Response(Assistant("done"),new ModelProviderUsage(103,5))).ToArray());
+        var result = await new AgentExecutor(model,new RecordingToolInvoker(length:7000)).ExecuteAsync(request, CreateContext(), CancellationToken.None);
+        Assert.True(result.Succeeded);
+        Assert.Equal(4,result.Steps.Count);
+        Assert.Equal(406,result.Usage!.InputTokens);
+        Assert.Equal(4,result.Requests!.Count);
+        Assert.Equal(kept,result.Requests!.Last().ToolResults);
+        Assert.Equal(kept,model.Requests.Last().Messages.Sum(m=>m.ToolCalls.Count));
+        Assert.All(result.Requests!,x=>Assert.True(x.Milliseconds>=0));
+    }
+
+    [Theory]
     [InlineData(7, 0)]
     [InlineData(8, 1)]
     [InlineData(12, 1)]
@@ -237,7 +261,7 @@ public sealed class AgentExecutorTests
             => throw new NotSupportedException();
     }
 
-    private sealed class RecordingToolInvoker(ToolResult? result = null) : IToolInvoker
+    private sealed class RecordingToolInvoker(ToolResult? result = null, int length = 0) : IToolInvoker
     {
         public int CallCount { get; private set; }
 
@@ -247,7 +271,7 @@ public sealed class AgentExecutorTests
             CancellationToken cancellationToken)
         {
             CallCount++;
-            return ValueTask.FromResult(result ?? ToolResult.Success(call.Id, "ok"));
+            return ValueTask.FromResult(result ?? ToolResult.Success(call.Id, length==0 ? "ok" : new string('a',length)));
         }
     }
 

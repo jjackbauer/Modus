@@ -22,6 +22,10 @@ public sealed record AgentSessionTrace(
     public int? PromptCacheHitTokens { get; init; }
     public int? PromptCacheMissTokens { get; init; }
     public int? LedgerWindowTokens { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<global::Wip.Abstractions.Agents.RequestObservation>? Requests { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? Treatment { get; init; }
     public int? ModelRequests { get; init; }
     public int? ToolInvocations { get; init; }
     public double? ToolMilliseconds { get; init; }

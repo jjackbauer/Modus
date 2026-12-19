@@ -4,11 +4,17 @@ using Wip.Abstractions.Identifiers;
 
 namespace Wip.Abstractions.Agents;
 
+public enum HistoryTreatment { Immutable, Diagnostic, Selective, Hybrid }
+
+public sealed record RequestObservation(int Ordinal, int LedgerMessages, int ActiveMessages,
+    int? Input, int? Output, int? CacheHit, int? CacheMiss, double Milliseconds, int ToolResults);
+
 public sealed record AgentLoopOptions
 {
     public int MaxSteps { get; init; } = 8;
 
     /// <summary>Opt into append-only request history with a separate per-call context window.</summary>
+    public HistoryTreatment Treatment { get; init; } = HistoryTreatment.Immutable;
     public int? LedgerWindowTokens { get; init; }
 
     public int? MaxTotalTokens { get; init; }
@@ -94,6 +100,7 @@ public sealed record AgentExecutionResult(
     string? Error)
 {
     public bool Succeeded => Status == AgentExecutionStatus.Completed;
+    public IReadOnlyList<RequestObservation>? Requests { get; init; }
     public int? ModelRequests { get; init; }
     public int? VerificationPrompts { get; init; }
     public int? ToolInvocations { get; init; }

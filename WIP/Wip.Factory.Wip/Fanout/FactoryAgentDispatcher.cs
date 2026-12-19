@@ -188,6 +188,14 @@ public sealed class FactoryAgentDispatcher
             initialMessages: null,
             new AgentLoopOptions
             {
+                Treatment = dispatch.ReserveVerificationTurn ? Environment.GetEnvironmentVariable("MODUS_HISTORY") switch
+                {
+                    null or "A" => HistoryTreatment.Immutable,
+                    "B" => HistoryTreatment.Diagnostic,
+                    "C" => HistoryTreatment.Selective,
+                    "D" => HistoryTreatment.Hybrid,
+                    _ => throw new InvalidOperationException("Unknown history treatment")
+                } : HistoryTreatment.Immutable,
                 MaxSteps = executionPolicy.MaxSteps,
                 LedgerWindowTokens = profile.Draft.Model.PreferredModel == "deepseek-flash"
                     ? profile.Draft.ContextPolicy.MaxContextTokens : null,
@@ -328,6 +336,8 @@ public sealed class FactoryAgentDispatcher
             {
                 PromptCacheHitTokens = result.Usage?.PromptCacheHitTokens,
                 PromptCacheMissTokens = result.Usage?.PromptCacheMissTokens,
+                Requests = result.Requests,
+                Treatment = request.Options.Treatment.ToString(),
                 ModelRequests = result.ModelRequests,
                 ToolInvocations = result.ToolInvocations,
                 ToolMilliseconds = result.ToolMilliseconds,

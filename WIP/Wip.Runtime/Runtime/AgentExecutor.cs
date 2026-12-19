@@ -58,9 +58,15 @@ public sealed class AgentExecutor : IAgentExecutor, IStreamingAgentExecutor
         bool prompted = false;
         double toolMs = 0;
 
+        var observations = new List<RequestObservation>();
+        long sent = 0;
+        int activeCount = 0, activeResults = 0;
         void Observe(ModelProviderUsage? usage)
         {
             // Missing counters invalidate the aggregate. Never infer a hit from a matching prefix.
+            observations.Add(new RequestObservation(requests, messages.Count, activeCount, usage?.InputTokens,
+                usage?.OutputTokens, usage?.PromptCacheHitTokens, usage?.PromptCacheMissTokens,
+                System.Diagnostics.Stopwatch.GetElapsedTime(sent).TotalMilliseconds, activeResults));
             hits += usage?.PromptCacheHitTokens;
             misses += usage?.PromptCacheMissTokens;
             lastContext = (long)(usage?.InputTokens ?? 0) + (usage?.OutputTokens ?? 0);
@@ -72,6 +78,7 @@ public sealed class AgentExecutor : IAgentExecutor, IStreamingAgentExecutor
             var result = AgentExecutor.Result(status, finalMessage, history, input, output, error);
             result = result with
             {
+                Requests = observations.ToArray(),
                 VerificationPrompts = prompts,
                 ModelRequests = requests, ToolInvocations = invocations, ToolMilliseconds = toolMs,
                 LoopMilliseconds = System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds
@@ -151,9 +158,17 @@ public sealed class AgentExecutor : IAgentExecutor, IStreamingAgentExecutor
                         if (!ReferenceEquals(outbound, messages)) messages.Add(outbound[^1]);
                         outbound = messages;
                     }
+                    // Change only the active request. All permission, budget and verification decisions above
+                    // use the immutable session ledger. Never split a tool batch.
+                    var projected = ledger && options.Treatment != HistoryTreatment.Immutable;
+                    if (projected)
+                        outbound = ProjectToolHistory(messages, steps, offeredTools, out _, out _, false, options.Treatment);
+                    activeCount = outbound.Count;
+                    activeResults = outbound.Count(m => m.Role == ChatRole.Tool);
+                    sent = System.Diagnostics.Stopwatch.GetTimestamp();
                     requests++;
                     response = await _chatModel.CompleteAsync(
-                        new ChatRequest(request.ModelId, outbound, verificationTurn ? [] : turnTools) { AppendOnlyHistory = ledger },
+                        new ChatRequest(request.ModelId, outbound, verificationTurn ? [] : turnTools) { AppendOnlyHistory = ledger && !projected },
                         context,
                         loopTimeout.Token);
                 }
@@ -336,13 +351,19 @@ public sealed class AgentExecutor : IAgentExecutor, IStreamingAgentExecutor
     // Only project the outbound context. Original messages, execution evidence and usage
     // accounting stay intact. Never split a provider call batch from its matching results.
     private static IReadOnlyList<ChatMessage> ProjectToolHistory(List<ChatMessage> messages, List<AgentStep> steps, ToolDefinition[] tools,
-        out bool repeatedInspection, out bool verified, bool ledger)
+        out bool repeatedInspection, out bool verified, bool ledger,
+        HistoryTreatment treatment = HistoryTreatment.Immutable)
     {
         repeatedInspection = false;
         var inspected = new HashSet<(string Tool, string Arguments)>();
         var inspectionCount = 0;
         verified = false;
-        const int replayCharacters = 6000;
+        int replayCharacters = treatment switch
+        {
+            HistoryTreatment.Diagnostic => 0,
+            HistoryTreatment.Hybrid => 24000,
+            _ => 6000
+        };
         const int maxInspectionsWithoutAction = 12;
         var batches = new List<(int Start, int Count, long Size)>();
         int lastVerification = -1;
@@ -423,6 +444,17 @@ public sealed class AgentExecutor : IAgentExecutor, IStreamingAgentExecutor
             older.Clear();
         }
 
+        static string? PathOf(ChatMessage m)
+        {
+            if (m.ToolCalls.Count != 1) return null;
+            var args = m.ToolCalls[0].Arguments;
+            return args.ValueKind == System.Text.Json.JsonValueKind.Object && args.TryGetProperty("path", out var v)
+                && v.ValueKind == System.Text.Json.JsonValueKind.String ? v.GetString() : null;
+        }
+        var focus = PathOf(messages[batches[^1].Start]);
+        int relevant = treatment == HistoryTreatment.Selective && !string.IsNullOrEmpty(focus)
+            ? batches.Take(keep).Where(b => b.Size <= 10000 && PathOf(messages[b.Start]) == focus)
+                .Select(b => b.Start).DefaultIfEmpty(-1).Last() : -1;
         int cursor = 0;
         foreach (var batch in batches.Take(keep))
         {
@@ -431,7 +463,7 @@ public sealed class AgentExecutor : IAgentExecutor, IStreamingAgentExecutor
             while (cursor < batch.Start) projected.Add(messages[cursor++]);
             // A large source read must not replace the compiler's feedback with a "returned"
             // receipt. Keep at most one bounded batch in its original untrusted tool role.
-            if (batch.Start == lastVerification && batch.Size <= 10000)
+            if ((batch.Start == lastVerification || batch.Start == relevant) && batch.Size <= 10000)
             {
                 FlushMetadata();
                 projected.AddRange(messages.GetRange(batch.Start, batch.Count));
