@@ -113,6 +113,10 @@ jobs:
           run-id: ${{ needs.admit.outputs.prior }}
           name: operator-ui-probe-evidence
           path: rejected
+      - name: Verify snapshot import before injecting provider credentials
+        env:
+          MODUS_REPAIR: ${{ needs.admit.outputs.key }}
+        run: node research/phase2/import.test.cjs
       - name: Probe actual operator UI
         env:
           MODUS_REPAIR: ${{ needs.admit.outputs.key }}

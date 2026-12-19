@@ -35,7 +35,7 @@ class Child:
     def kill(self):
         if self.poll() is None: self.kernel.TerminateProcess(self.handle,1)
     terminate=kill
-    def wait(self,timeout):
+    def wait(self,timeout=5):
         if self.kernel.WaitForSingleObject(self.handle,int(timeout*1000))!=0: raise TimeoutError()
         return self.poll()
     def __del__(self):
@@ -57,7 +57,7 @@ def replay(binary,expected,fmt):
     if status: raise c.WinError(status)
     try:
         acl(str(Path.cwd()),'/deny',user+':(OI)(CI)F')
-        with tempfile.TemporaryDirectory(dir=os.environ['SystemDrive']+'\\') as tmp:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True,dir=os.environ['SystemDrive']+'\\') as tmp:
             folder=Path(tmp)
             exe=folder/'program.exe'
             shutil.copyfile(binary,exe)

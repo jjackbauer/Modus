@@ -165,6 +165,7 @@ function verifyDispatch(manifest) {
     throw new Error('Expected an authorized DeepSeek platform configuration');
   const workspace = mkdtempSync(path.join(tmpdir(), 'factory-operator-'));
   const repo = path.join(workspace, 'candidate');
+  const assert=require('node:assert/strict');
   const repairKey=process.env.MODUS_REPAIR;
   let repair;
   const git = (...args) => execFileSync('git', args, { cwd: repo, stdio: 'pipe' });
@@ -175,6 +176,7 @@ function verifyDispatch(manifest) {
     repair=JSON.parse(readFileSync(file,'utf8'));
     assert.equal(git('rev-parse','HEAD').toString().trim(),repair.baseline);
     assert.equal(git('rev-parse','HEAD^{tree}').toString().trim(),repair.tree);
+    process.env.MODUS_DESIGN_KEY=repair.design.slice(7,71);
     process.env.MODUS_REPAIR_BASE=repair.baseline;
     process.env.MODUS_REPAIR_BRIEF=repair.brief;
     process.env.MODUS_REPAIR_FORMAT=repair.format;
@@ -297,7 +299,6 @@ function verifyDispatch(manifest) {
     console.log('Inspected desktop contract: '+proposalText);
     const proposal=JSON.parse(proposalText);
     if(!proposal.executable) throw new Error('Executable desktop contract absent; stopped before approval: '+proposalText);
-    const assert=require('node:assert/strict');
     const sha=s=>'sha256:'+require('node:crypto').createHash('sha256').update(s).digest('hex');
     const expectations=requirement.split('\n').filter(l=>l.startsWith('- ')).map(l=>l.slice(2));
     assert.equal(submission.state,'Proposed');

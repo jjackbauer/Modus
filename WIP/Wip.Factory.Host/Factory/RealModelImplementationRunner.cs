@@ -1531,6 +1531,15 @@ internal static class DesktopDesignLoop
     {
         Directory.CreateDirectory(directory);
         var key = ReviewEvidence.Digest(JsonSerializer.Serialize(new { item.Value, requirements, native, version = 14 }))[7..];
+        // Recompute the archived key from the current requirements. Never relabel prior votes.
+        if (native && Environment.GetEnvironmentVariable("MODUS_REPAIR_BASE") is not null)
+        {
+            var requested = Environment.GetEnvironmentVariable("MODUS_DESIGN_KEY");
+            var previous = ReviewEvidence.Digest(JsonSerializer.Serialize(new { item.Value, requirements, native, version = 13 }))[7..];
+            if (requested != key && requested != previous) return null;
+            key = requested;
+            if (!File.Exists(Path.Combine(directory, $"{key}-1.json"))) return null;
+        }
         var reviewers = FactoryRolePack.DesignReviewers;
         var feedback = "";
         var vetoed = new Dictionary<string,string>(StringComparer.Ordinal);
