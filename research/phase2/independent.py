@@ -48,9 +48,10 @@ def evaluate(spec,platform):
         os.chmod(os.environ['XAUTHORITY'],0o644)
         report.update(binary=digest(binary),checks={},uid=UID,adapter=digest(HERE/'native.py'),
                       shim=digest(HERE/'faults.so'),isolation=digest(HERE/'jail.py'))
-        probe(binary,spec['format'],report,explicit_conflict=report['version']==4)
+        extended=report['version']==6
+        probe(binary,spec['format'],report,explicit_conflict=report['version'] in (4,6),extended=extended)
         check(digest(binary)==report['binary'],'binary changed')
-        required=8+len(INJECT)
+        required=8+len(INJECT)+(3 if extended else 0)
     else:
         raise ValueError('platform')
     checks=report['checks']

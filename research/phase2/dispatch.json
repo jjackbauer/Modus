@@ -1,9 +1,10 @@
 {
-  "key": "71a4ba2",
+  "key": "6727e8a",
   "contract": "ab3580df8b6cba1c1cd8a4f21732d1fcd0371e2e67584b4ceded0f6fe8d55c13",
-  "source": "71a4ba20e7687a0d7ca4f5d06baa4c9232a1531a",
+  "source": "6727e8a290aaa552aacb0620d5ec93ed458ee024",
   "ordinal": 1,
   "family": "B",
   "kind": "qualification",
-  "budget": "one operator run, 55 min cap, original dispatch limits"
+  "budget": "one production run under existing limits, no automatic repeat",
+  "reason": "First independent data-shape and identifier holdout. Preserve the existing 22 checks and recheck the three additional Linux cases."
 }

@@ -10,6 +10,12 @@ ROUTES={'product':'implementation','factory':'factory-maintainer','infrastructur
         'design':'design-review','agent':'session-recovery','resource':'budget-review','provider':'provider-retry'}
 # Fixed vocabulary is also the disclosure boundary. Only product findings may reach implementation.
 RULES={
+ 'futureRecord':('Preserve unknown record data','Retain every field or visibly refuse changes without writing',
+          'Creating another item silently removed additional properties on an existing record',
+          'Decoding into an older type can discard future fields','interface inspection'),
+ 'idLimit':('Stable unique identifiers','New IDs must be unique even at numeric exhaustion. Fail visibly and safely if no ID is available',
+          'A new item duplicated the largest representable ID and the store no longer opened',
+          'Saturating allocation may return an occupied value','minimal reproduction'),
  'stale-feedback':('Accurate feedback after recovery','After correcting a rejected edit, clear obsolete errors on success',
              'A prior repair displayed an obsolete validation error after committing the corrected item',
              'Presentation state may survive a successful transition','minimal reproduction'),
@@ -39,7 +45,7 @@ def finding(spec,code,proof,reproduction):
     return dict(code=code,requirement=expected[0],expected=expected[1],observed=expected[2],
                 evidence=proof,revision=spec['product'],factory=spec['factory'],tree=spec['tree'],
                 contract=spec['contract'],reproduction=reproduction,severity='critical' if code in
-                ('read','write','replacement','concurrent','schema') else 'high',confidence='observed failure, provisional cause',
+                ('read','write','replacement','concurrent','schema','futureRecord','idLimit') else 'high',confidence='observed failure, provisional cause',
                 mechanism=expected[3],constraints='Preserve user data, frozen interactions, reviewed design and tests',
                 verify='Locked tests, executable coverage, both native fault suites, restart and QA',
                 owner=owner,route=ROUTES[owner],intervention=expected[4])
@@ -61,6 +67,19 @@ def diagnose(spec,receipt,proof):
 
 def adjudicate(key):
     spec=load(key)
+    if 'holdout' in spec:
+        ref=spec['holdout']
+        path=HERE/'evidence'/ref['path']
+        receipt=json.loads(path.read_bytes())
+        check(digest(path)==ref['digest'] and receipt['evaluation']==ref['revision'] and receipt['run']==ref['run']
+              and receipt['version']==5 and receipt['platform']=='linux' and receipt['production']==spec['run']
+              and receipt['binary']==spec['linux'] and receipt['checks']['control']['passed'] is True
+              and all(receipt[k]==spec[k] for k in ['product','tree','contract','factory','format']),'unbound holdout')
+        c=receipt['checks']
+        check(c['futureRecord']['originalRetained'] is False and c['idLimit']['unique'] is False
+              and c['idLimit']['reloadError'] is True,'invalid holdout diagnosis')
+        return [finding(spec,k,ref['digest'],'Linux create and reopen existing data / '+k)
+                for k in ['futureRecord','idLimit'] if c[k]['passed'] is False]
     if 'evaluation' in spec:
         from feedback import bind
         return bind(spec,HERE/'evidence')
@@ -121,7 +140,7 @@ if __name__=='__main__':
     delay=time.monotonic()-start
     spec=recover(key,*map(Path,sys.argv[2:5]))
     spec.update(findings=rows,brief=directive(spec,rows),diagnosisSeconds=delay,
-                source='independent feedback' if 'evaluation' in spec else 'historical adjudication',assets=repair_assets())
+                source='independent feedback' if 'evaluation' in spec or 'holdout' in spec else 'historical adjudication',assets=repair_assets())
     if 'evaluation' in spec and any(r['code']=='concurrent' for r in rows):
         spec['brief']+='\nPrioritize the unresolved conflict. Test two independent readers across an external commit and a stale save. Assert a visible conflict or successful merge and verify durable records after restart. Address races between validation and publication.'
     Path(sys.argv[5]).write_text(json.dumps(spec,indent=2),encoding='utf8')

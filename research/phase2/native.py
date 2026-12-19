@@ -35,7 +35,7 @@ class Process:
         self.root.cleanup()
         self.stderr.close()
 
-def probe(binary, fmt, out, *, explicit_conflict=False, stress=False):
+def probe(binary, fmt, out, *, explicit_conflict=False, stress=False, extended=False):
     classify=runpy.run_path(str(HERE.parent/'integrity/daymark.py'))['classify_json']
     driver=runpy.run_path(str(HERE.parents[1]/'WIP/Wip.Factory.Host/Factory/desktop_gui.py'))
     keys=driver['keys']
@@ -200,9 +200,10 @@ def probe(binary, fmt, out, *, explicit_conflict=False, stress=False):
     cases=dict(control=good,corrupt=b'!damaged',truncated=good[:-2],version=b'{"version":999,"rows":[]}',
                unreadable=good,denied=good,stale=good,concurrent=good)
     cases.update({k:good for k in sorted(INJECT)})
-    if stress:
+    if stress or extended:
         check(not tsv,'JSON contract required')
-        cases=dict(control=good,readOnlyStartup=good,
+        if stress: cases=dict(control=good)
+        cases.update(readOnlyStartup=good,
             futureRecord=json.dumps([dict(original,notes='retain this user note',schemaVersion=2)]).encode(),
             idLimit=json.dumps([dict(original,id=2**64-1)]).encode())
     for case,initial in cases.items():

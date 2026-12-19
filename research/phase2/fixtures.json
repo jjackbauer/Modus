@@ -131,5 +131,26 @@
       "revision": "bcadf7c07664d007eac1506f08c5ceb400c01e95",
       "digest": "dddbfe26c612dc7ab370630ae95e0120b435931e9909b1424a3ee45c166c6418"
     }
+  },
+  "6727e8a": {
+    "product": "6727e8a290aaa552aacb0620d5ec93ed458ee024",
+    "tree": "c1d70539937b1c65c88be036548f731702a035e4",
+    "input": "delivered.bundle",
+    "hash": "7dd9d02eea169c49f40c8017f82bf6df5e06270259d987f1c630dec9cb12fcf8",
+    "factory": "7406a33f5a78556cced123871a971d9d057e5e73",
+    "contract": "ab3580df8b6cba1c1cd8a4f21732d1fcd0371e2e67584b4ceded0f6fe8d55c13",
+    "design": "design-1bef253f3c6ab18e0e87d787fecc2a46ae1bd4b4366d309da753507e6c862dde-1.json",
+    "approval": "628bc471ac8f78892ac986c3507e4d623e971a677bf7612697ca5d69e18db25a",
+    "run": "50461939301",
+    "format": "json",
+    "windows": "d3a4c5b64407775efc8a3f530c8882a016c985990ee412ed010f1dc551aba895",
+    "linux": "319d5bb74cbf085d3c26c3ce22d9ed49f87a94e1ff30becce83b374648412eb7",
+    "ancestor": "71a4ba20e7687a0d7ca4f5d06baa4c9232a1531a",
+    "holdout": {
+      "path": "50464280871-linux.json",
+      "digest": "c6a78216471e502e79419c10afb17743103f6c0c7061a36a67d8e71205306ac6",
+      "revision": "34e10a70c57f5a79477e90995e92183460a09df9",
+      "run": "50464280871"
+    }
   }
 }

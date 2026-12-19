@@ -102,7 +102,7 @@ internal static class VisionReview
         var answer = await RealModelImplementationRunner.AskQaAsync(root,url,key,item,Prompt + (clarify ?
             "\nApply state-specific layout rules literally. A region reserved for feedback can be blank while no error is active. " +
             "Check the parent region and visibility condition specified by the design before alleging a missing or misplaced element. " +
-            "Never invent a separate panel. Continue to reject clipping, collisions, missing validation and all concrete discrepancies." : ""),
+            "A native caret can remain visible in an editable field with focus. Identify a conflicting design clause for a focus veto. Never invent a separate panel. Continue to reject clipping, collisions, missing validation and all concrete discrepancies." : ""),
             new { phase, states=States, approvedDesign=JsonSerializer.Deserialize<JsonElement>(design), passedScenarios=scenarios },images,ct);
         var result = Evaluate(answer,S(visual,"witness"));
         return new VisionVerdict(result.Passed,result.Reason,result.Findings,phase,digest,S(visual,"binary"),
