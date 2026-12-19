@@ -12,6 +12,10 @@
 <h2>Execution ledger</h2><section id=runs></section>
 <h2 id=selected>Session evidence</h2><p id=identity></p><section id=sessions></section>
 <h2>Cost by role</h2><section id=roles></section>
+<h2>Independent decisions</h2><p>Each row is one evaluation. A failed positive control invalidates that platform. The remaining measurements still stand. A native pass leaves the other release criteria open.</p>
+<section id=decisions></section>
+<h2>Context and latency</h2><p>Instrumented sessions only. Cache reuse includes repeated input. Request time includes generation, transport and provider queues.</p>
+<section id=context></section>
 <h2>Independent native checks</h2><p>These observations span cohorts. Each column identifies the source revision and platform. A dash means no comparable observation. The Linux rebuild uses the archived source. Controlled termination does not simulate physical power loss.</p>
 <section id=checks></section>
 <footer><small>Inference estimates use the Phase I rates per million tokens. Cached input costs $0.003, uncached input $0.15 and output $0.60. CI charges, provider invoices, developer time and unrecovered usage remain unknown. Phase II seconds include queue time. Earlier time sources differ. No comparison across these cohorts identifies a causal effect.</small></footer>
@@ -33,8 +37,12 @@ function draw(){
  return [b,r.condition||'Historical',(r.product||r.candidate)?.slice(0,7),r.outcome,r.independent===false?element('em','Rejected'):r.independent===true?'Accepted':'Unverified',r.implementationAttempts,r.failedImplementations,Math.round(r.seconds),usd(r.measuredEstimate),a]}));
  let roles=[...new Set(s.map(x=>x.role))].map(name=>{let g=s.filter(x=>x.role==name);return [name,g.length,sum(g,'input'),sum(g,'output'),sum(g,'estimate')]}).sort((a,b)=>b[4]-a[4]);
  table('roles',['Role','Sessions','Input','Output','Share','USD'],roles.map(([name,n,i,o,c])=>{let bar=element('i','');bar.style.width=(cost?130*c/cost:0)+'px';return [name.slice(8),n,num(i),num(o),bar,usd(c)]}));show(rows.filter(x=>x.sessions.length).at(-1)||rows.at(-1))}
+table('decisions',['Product','Evaluation','Verified','Failed','Unknown','Route','Failures'],raw.decisions.map(d=>{
+ let s=d.state;return [s.product.slice(0,7),Object.values(s.evidence)[0]?.evaluation.slice(0,7),s.V.length,s.D.length,s.U.length,d.route,s.D.join(', ')]}));
+table('context',['Run','Role','Treatment','Responses','First input','Last input','Cache hits','Request seconds'],raw.current.flatMap(r=>(r.context||[]).map(c=>{
+ let a=c.observations;return [r.run,r.sessions.find(s=>s.id===c.session)?.role?.replace('factory.',''),c.treatment,a.length,num(a[0].Input),num(a.at(-1).Input),num(sum(a,'CacheHit')),(sum(a,'Milliseconds')/1000).toFixed(1)]})));
 let probes=raw.native;
-table('checks',['Probe',...probes.map(p=>p.product.slice(0,7)+' · '+p.platform)],[...new Set(probes.flatMap(p=>Object.keys(p.checks)))].map(k=>[k,...probes.map(p=>{let v=p.checks[k]?.passed,c=element('span',v==null?'—':v?'Pass':'Fail');c.className=v==null?'':v?'good':'bad';return c})]));
+table('checks',['Probe',...probes.map(p=>p.product.slice(0,7)+' · '+p.platform+' · '+p.run.slice(-5))],[...new Set(probes.flatMap(p=>Object.keys(p.checks)))].map(k=>[k,...probes.map(p=>{let v=p.checks.control?.passed===true?p.checks[k]?.passed:null,c=element('span',v==null?'—':v?'Pass':'Fail');c.className=v==null?'':v?'good':'bad';return c})]));
 el('save').onclick=()=>{let a=element('a','');a.download='Modus-Phase-II.json';a.href=URL.createObjectURL(new Blob([JSON.stringify(raw)],{type:'application/json'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)};
 el('filter').onchange=draw;el('cohort').onchange=draw;draw()
 </script></html>

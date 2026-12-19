@@ -3,6 +3,7 @@ from pathlib import Path
 import json, sys
 from recover import HERE
 from account import verify
+from learning import study
 
 def cohort(path,anchor):
     records=[json.loads(line) for line in path.read_bytes().splitlines()]
@@ -18,10 +19,14 @@ def build():
         r.setdefault('condition',{'50432846458':'Frozen','50433461327':'Intervention'}.get(r['run'],'Single implementer'))
     observed=[json.loads(p.read_bytes()) for p in sorted((HERE/'evidence').glob('*.json'))]
     native=[s for s in observed if 'platform' in s and 'checks' in s]
+    decisions=[d for d in observed if 'state' in d and isinstance(d['state'],dict) and 'nativeRejected' in d]
     for r in current:
-        if any(x['product']==r['product'] and x.get('passed') is False for x in native):
+        matching=[d for d in decisions if d['state']['product']==r['product'] and d['state']['tree']==r.get('tree')
+                  and d['state']['contract']==r.get('contract') and d['state']['block']==r['run']]
+        r['diagnoses']=[dict(route=d['route'],failed=d['state']['D'],verified=len(d['state']['V']),unknown=len(d['state']['U'])) for d in matching]
+        if any(d['nativeRejected'] for d in matching):
             r['independent']=False
-    return dict(current=current,pilots=pilots,history=frozen,native=native)
+    return dict(current=current,pilots=pilots,history=frozen,native=native,lessons=study(),decisions=decisions)
 
 if __name__=='__main__':
     data=json.dumps(build(),separators=(',',':')).replace('<',r'\u003c')

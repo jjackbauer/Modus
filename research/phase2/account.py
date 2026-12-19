@@ -47,6 +47,16 @@ def report(row,folder):
             trace=json.loads(line)
             check(trace['WorkItemId']['Value']==d['workItemId'] and trace['AgentDefinitionId']['Value']=='factory.delivery-qa','vision scope')
             traces.append(trace)
+    samples=[]
+    for t in traces:
+        if not t.get('Requests'): continue
+        points=t['Requests']
+        fields=['Ordinal','LedgerMessages','ActiveMessages','Input','Output','CacheHit','CacheMiss','Milliseconds','ToolResults']
+        points=[{k:o.get(k) for k in fields} for o in points]
+        check(all(o['Ordinal']>=1 and o['Milliseconds']>=0 for o in points),'malformed telemetry')
+        samples.append(dict(session=t['SessionId']['Value'],treatment=t['Treatment'],observations=points))
+    if samples:
+        result['context']=samples
     cost=measure(trial,traces)
     for key in ['sessions','implementationAttempts','failedImplementations','measuredEstimate','unpriced','designRounds']:
         result[key]=cost[key]
