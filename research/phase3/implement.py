@@ -59,7 +59,7 @@ def implement(work,request,out,call,event):
         from edits import expand
         require(target=='implementation' and request.get('scope'),'edit scope')
         task=task.replace('followed by literal unescaped full file content','followed by one or more exact replacement blocks').replace('Every file complete, compilable and raw text.','')
-        task+=' EXACT EDIT MODE. Do not return whole files. Inside each @@FILE header, emit one or more blocks each consisting of a standalone @@SEARCH line, the exact full old lines including indentation, a standalone @@REPLACE line, and the new full lines. Then another @@SEARCH or a single @@END to close that file. No blank lines between blocks unless part of replacement. Each old block must be unique in the original file. Include adjacent unchanged lines on both sides when necessary for uniqueness. No ellipses. No overlapping blocks. Only existing files.'
+        task+=' EXACT EDIT MODE. Do not return whole files. Inside each @@FILE header, emit one or more blocks each consisting of a standalone @@SEARCH line, the exact full old lines including indentation, a standalone @@REPLACE line, and the new full lines. Then another @@SEARCH or a single @@END to close that file. No blank lines between blocks unless part of replacement. Each old block must be unique in the original file. Include adjacent unchanged lines on both sides when necessary for uniqueness. No ellipses. No overlapping blocks. Omit unchanged blocks. A search and replacement that are identical will reject every change in this response. Only existing files.'
         raw=call(target,task,context,12000)
         out['artifacts']['edits']=raw
         result=expand(files,raw)

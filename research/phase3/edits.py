@@ -12,7 +12,8 @@ def expand(base,raw):
         for part in body.split('@@SEARCH\n')[1:]:
             require(part.count('@@REPLACE\n')==1,'missing replacement')
             old,new=part.split('@@REPLACE\n')
-            require(old.strip() and old!=new and old.endswith('\n') and original.count(old)==1,
+            require(old!=new,'identical search and replacement '+path)
+            require(old.strip() and old.endswith('\n') and original.count(old)==1,
                     'ambiguous or stale edit '+path)
             start=original.index(old)
             spans.append((start,start+len(old),new))

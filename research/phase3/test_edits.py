@@ -11,3 +11,7 @@ class Changes(unittest.TestCase):
             self.assertRaises(ValueError,self.run_edit,'@@SEARCH\n'+old+'\n@@REPLACE\nx\n')
         self.assertRaises(ValueError,self.run_edit,'@@SEARCH\nb\n@@REPLACE\nx\n','y')
         self.assertRaises(ValueError,self.run_edit,'x')
+
+    def test_identity_is_not_a_stale_match(self):
+        with self.assertRaisesRegex(ValueError,'identical search'):
+            self.run_edit('@@SEARCH\nb\n@@REPLACE\nb\n')
