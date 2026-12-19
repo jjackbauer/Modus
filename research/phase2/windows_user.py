@@ -44,7 +44,7 @@ class Child:
 def acl(path,*args):
     subprocess.run(['icacls',path,*args],check=True,stdout=subprocess.DEVNULL)
 
-def replay(binary,expected,fmt,extended=False):
+def replay(binary,expected,fmt,extended=False,records=None):
     check(os.environ.get('RUNNER_ENVIRONMENT')=='github-hosted' and digest(binary)==expected,'runner or binary')
     user='Probe'+secrets.token_hex(4)
     password='Aa2!'+secrets.token_hex(18)
@@ -86,6 +86,11 @@ def replay(binary,expected,fmt,extended=False):
                     app.kill()
                     app.wait()
                     raise
+            if records:
+                driver=runpy.run_path(str(HERE.parents[1]/'WIP/Wip.Factory.Host/Factory/desktop_gui.py'))
+                checks=records(driver,launch,folder)
+                check(digest(exe)==expected,'record probe drift')
+                return dict(binary=expected,checks=checks)
             probe=runpy.run_path(str(HERE.parent/'integrity/daymark.py'))['probe']
             result=probe(exe,legacy_tsv=fmt=='tsv',launcher=launch,profiles=folder)
             if extended:
