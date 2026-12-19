@@ -2,14 +2,19 @@
 <title>Modus · Independent production study</title>
 <style>
 *{box-sizing:border-box}body{font:15px/1.5 system-ui;color:#162f34;background:#f4f5f0;margin:auto;max-width:1240px;padding:3vw}header,nav,.kpis{display:flex;flex-wrap:wrap;align-items:center;gap:12px}header{justify-content:space-between;font-size:12px;font-weight:bold;letter-spacing:2px;border-bottom:1px solid #becbc8;padding:18px 0}h1{font:normal clamp(32px,4.7vw,66px)/1.06 Georgia;letter-spacing:-.04em;max-width:900px;margin:36px 0 14px}h2{font-size:20px;margin:30px 0 8px}p,small{max-width:88ch;color:#465b5c}select,button{border:1px solid #ccd7d5;color:inherit;background:white;border-radius:5px;padding:10px;cursor:pointer}button{background:#183f41;color:white}nav{margin:28px 0 16px}.kpis div{flex:1;min-width:140px;background:white;border-top:3px solid #218177;padding:16px;font-size:13px}.kpis b{display:block;font-size:26px;font-variant-numeric:tabular-nums}section{overflow-x:auto}table{width:100%;white-space:nowrap;text-align:right;font-size:14px;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{padding:10px 9px;border-bottom:1px solid #cfdbd7}th:first-child,td:first-child{text-align:left}th{font-size:12px;color:#4d6060}a{color:#07675e}tr[data-active]{background:#d7ece7}td button{padding:5px 10px}i{display:inline-block;background:#208278;height:10px;margin-right:8px}em{color:#ae381c;font-style:normal;font-weight:600}footer{margin:40px 0 20px;border-top:1px solid #becbc8;padding:18px 0}.good{color:#167369}.bad{color:#ab3717;background:#fbe9df}#identity{overflow-wrap:anywhere}summary{cursor:pointer}code{font-size:13px}
+#trajectory article{display:grid;grid-template-columns:90px minmax(80px,1fr) 62px minmax(190px,1fr);gap:12px;align-items:center;background:#fff;border-bottom:1px solid #dbe4df;padding:12px}#trajectory a{font:15px monospace}#trajectory span{display:flex;gap:2px;height:22px}#trajectory b{text-align:right}#trajectory i{flex:1;background:#d9e4df;margin:0;height:auto}#trajectory i.ok{background:#217b73}#trajectory i.fail{background:#c05439}#trajectory small{font-size:13px}@media(max-width:650px){#trajectory article{grid-template-columns:70px 1fr 54px;gap:6px}#trajectory small{grid-column:1/4}}
 </style>
 <header>MODUS &nbsp; / &nbsp; PRODUCTION STUDY &nbsp; 02<button id=save>Export evidence</button></header>
 <h1>Can the factory repair what it rejects?</h1>
 <p>Choose a cohort and inspect a run. Each row keeps its original workflow outcome. Independent acceptance requires separate evidence for the exact product on both platforms.</p>
-<details open><summary>What the qualification runs established</summary>
-<p>The combined pilot failed six of 21 native checks. Its first repair cleared five on the original scope and still lost a concurrent writer’s changes. The second repair’s Linux receipt had a mismatched source identity. The table excludes that receipt. Its raw record remains in the export.</p>
+<h2>Same 27 checks on three generations</h2>
+<p>The pilot and both repairs used the same Daymark contract. Replaying the archived binaries under one evaluator exposed two defects common to all three versions. A save could discard fields from newer records. A task at the largest possible ID could cause a duplicate.</p>
+<div id=trajectory></div>
+<p><a href="https://github.com/jjackbauer/Modus/actions/runs/50464655817">Inspect the common replay ↗</a> · Each platform counts separately. A higher count does not authorize release.</p>
+<details><summary>Review conflicts and evidence boundaries</summary>
+<p>The first repair passed production and still lost a concurrent writer’s change. The second repair’s original Linux receipt had a mismatched source identity. The native comparison excludes that receipt. Its raw record remains in the export.</p>
 <p id=supplemental></p>
-<p>All four Phase I inputs entered production. None reached independent acceptance. Six merged products reused 409 of 426 lines of the Daymark view. These runs cannot establish template independence or a cost advantage over a single implementer.</p></details>
+<p>All four Phase I inputs entered production. None reached independent acceptance. The merged qualification products reused the Daymark view. These runs cannot establish template independence or a cost advantage over a single implementer.</p></details>
 <nav><select aria-label=Cohort id=cohort><option value=current>Phase II · qualification</option><option value=pilots>Phase I · pilots</option><option value=history>Historical trajectory</option></select>
 <select aria-label=Filter id=filter><option value=all>All executions</option><option value=model>Model dispatched</option><option value=rejected>Independent rejection</option><option value=failed>Failed implementation session</option></select></nav>
 <div class=kpis id=stats></div><p id=scope></p>
@@ -19,6 +24,7 @@
 <h2>Independent decisions</h2><p>Each row is one evaluation. A failed positive control invalidates that platform. The remaining measurements still stand. A native pass leaves the other release criteria open.</p>
 <section id=decisions></section>
 <h2>Review consistency</h2><p id=replay></p><section id=panel></section>
+<h2>Legacy guidance</h2><p id=learning></p><section id=exposure></section>
 <h2>Context and latency</h2><p>Instrumented sessions only. Cache reuse includes repeated input. Request time includes generation, transport and provider queues.</p>
 <section id=context></section>
 <h2>Independent native checks</h2><p>These observations span cohorts. Each column identifies the source revision and platform. A dash means no comparable observation. The Linux rebuild uses the archived source. Controlled termination does not simulate physical power loss.</p>
@@ -39,7 +45,7 @@ function draw(){
  el('scope').textContent='Selected runs used '+num(sum(s,'input'))+' input tokens. Failed sessions account for '+usd(sum(s.filter(x=>x.outcome=='Failed'),'estimate'))+'. Unmeasured acceptance stays outside the success count.';
  table('runs',['Inspect','Starting condition','Product','Workflow','Independent','Attempts','Failed','Seconds','USD','Source'],rows.map(r=>{
  let b=element('button',r.run);b.onclick=()=>show(r);let a=element('a','GitHub ↗');a.href='https://github.com/jjackbauer/Modus/actions/runs/'+r.run;
- return [b,r.condition||'Historical',(r.product||r.candidate)?.slice(0,7),r.outcome,r.run==='50461939301'?element('em','Blocked · evaluator'):r.independent===false?element('em','Rejected'):r.independent===true?'Accepted':'Unverified',r.implementationAttempts,r.failedImplementations,Math.round(r.seconds),usd(r.measuredEstimate),a]}));
+ return [b,r.condition||'Historical',(r.product||r.candidate)?.slice(0,7),r.outcome,r.run==='50461939301'?element('em','Rejected · holdout'):r.independent===false?element('em','Rejected'):r.independent===true?'Accepted':'Unverified',r.implementationAttempts,r.failedImplementations,Math.round(r.seconds),usd(r.measuredEstimate),a]}));
  let roles=[...new Set(s.map(x=>x.role))].map(name=>{let g=s.filter(x=>x.role==name);return [name,g.length,sum(g,'input'),sum(g,'output'),sum(g,'estimate')]}).sort((a,b)=>b[4]-a[4]);
  table('roles',['Role','Sessions','Input','Output','Share','USD'],roles.map(([name,n,i,o,c])=>{let bar=element('i','');bar.style.width=(cost?130*c/cost:0)+'px';return [name.slice(8),n,num(i),num(o),bar,usd(c)]}));show(rows.filter(x=>x.sessions.length).at(-1)||rows.at(-1))}
 table('decisions',['Product','Evaluation','Verified','Failed','Unknown','Route','Failures'],raw.decisions.map(d=>{
@@ -48,6 +54,21 @@ table('context',['Run','Role','Treatment','Responses','First input','Last input'
  let a=c.observations;return [r.run,r.sessions.find(s=>s.id===c.session)?.role?.replace('factory.',''),c.treatment,a.length,num(a[0].Input),num(a.at(-1).Input),num(sum(a,'CacheHit')),(sum(a,'Milliseconds')/1000).toFixed(1)]})));
 el('replay').textContent='Four blinded calls on the same nine screenshots. This diagnostic adds '+usd(raw.calibration.account.measuredEstimate)+' outside the production total. It cannot change the original verdict.';
 table('panel',['Order','Review instructions','Decision','Disputed states'],raw.calibration.outcomes.map(r=>[r.ordinal,r.clarified?'Clarified':'Original',r.reason,r.findings.map(x=>x.state).join(', ')]));
+if(raw.trajectory){
+ let history=raw.trajectory.history,keys=[...history[0].V,...history[0].D,...history[0].U].sort();
+ for(let [i,s] of history.entries()){
+   let row=element('article',''),label=element('a',s.product.slice(0,7)),bar=element('span','');
+   label.href='https://github.com/jjackbauer/Modus/actions/runs/'+s.production;
+   for(let k of keys){let v=s.V.includes(k)?'ok':s.D.includes(k)?'fail':'unknown',t=element('i','');t.className=v;t.title=k+' · '+v;bar.append(t)}
+   let note=['Pilot · 11 failures','Recovered denied and interrupted saves','Protected the earlier writer on both systems'][i];
+   row.append(label,bar,element('b',s.V.length+' / 27'),element('small',note));
+   el('trajectory').append(row);
+ }
+}
+if(raw.fieldstudy){
+ let f=raw.fieldstudy;el('learning').textContent=f.withLegacyContext+' of '+f.sessionCount+' implementation sessions received legacy guidance. A location match means a heuristic found a source location. It does not demonstrate use or positive transfer. '+Object.values(raw.lessons).length+' Phase II proposals remain outside production retrieval.';
+ table('exposure',['Legacy lesson','Injected','Location matches','Prior scripts'],Object.entries(f.legacyExposure).map(([k,v])=>[k,v.injected,v.located,v.scripts]))
+}
 let sup=raw.supplemental;
 if(sup){let box=el('supplemental');box.textContent=sup.summary+' ';let link=element('a','Supplemental workflow ↗');link.href='https://github.com/jjackbauer/Modus/actions/runs/'+sup.run;box.append(link)}
 let probes=raw.native;

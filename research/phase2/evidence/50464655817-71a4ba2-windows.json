@@ -1,0 +1,109 @@
+{
+  "run": "50464655817",
+  "evaluation": "0f115f4c34399fdc3706af44aebd3527be6493d0",
+  "factory": "f8de4069e4986b7703768e87eb07ef6be1ab89d0",
+  "production": "50459891960",
+  "platform": "windows",
+  "product": "71a4ba20e7687a0d7ca4f5d06baa4c9232a1531a",
+  "tree": "2d1b46cba94fdd2a33549535f1d49e73fac0828b",
+  "contract": "ab3580df8b6cba1c1cd8a4f21732d1fcd0371e2e67584b4ceded0f6fe8d55c13",
+  "format": "json",
+  "scope": "diagnostic",
+  "version": 7,
+  "binary": "72b581f534d9e79f73e7f40212b503ced920c71857dd061f20b7330a352ae544",
+  "checks": {
+    "control": {
+      "passed": true,
+      "preservedAtFault": false,
+      "savedLabel": false,
+      "ghost": false
+    },
+    "corrupt": {
+      "passed": true,
+      "preservedAtFault": true,
+      "savedLabel": false,
+      "ghost": false
+    },
+    "truncated": {
+      "passed": true,
+      "preservedAtFault": true,
+      "savedLabel": false,
+      "ghost": false
+    },
+    "version": {
+      "passed": true,
+      "preservedAtFault": true,
+      "savedLabel": false,
+      "ghost": false
+    },
+    "unreadable": {
+      "passed": true,
+      "preservedAtFault": true,
+      "savedLabel": false,
+      "ghost": false
+    },
+    "denied": {
+      "passed": true,
+      "preservedAtFault": true,
+      "savedLabel": false,
+      "ghost": false
+    },
+    "interrupted": {
+      "passed": true,
+      "preservedAtFault": false,
+      "savedLabel": false,
+      "ghost": false
+    },
+    "concurrent": {
+      "passed": false,
+      "priorRetained": false,
+      "reportedError": false,
+      "first": "d9f55fe44ef720d4ee1ca702fe1938060b921ce6d3e1b01f9dd90b7c362c1ec4",
+      "final": "cb2b148adba159e3721c63b6b3598ed78db6aa0f1f227b8a6f78062189800dc7"
+    },
+    "futureRecord": {
+      "passed": false,
+      "originalRetained": false,
+      "unique": true,
+      "created": true,
+      "rows": 2,
+      "reportedError": false,
+      "preservedAtFault": false,
+      "visibleOnRestart": true,
+      "reloadError": false,
+      "before": "0b4ea0d262d92ea3b20f0d1bd7e79b8a57243dc56affd416fdec92844999d3fd",
+      "final": "cb2b148adba159e3721c63b6b3598ed78db6aa0f1f227b8a6f78062189800dc7"
+    },
+    "idLimit": {
+      "passed": false,
+      "originalRetained": true,
+      "unique": false,
+      "created": true,
+      "rows": 2,
+      "reportedError": false,
+      "preservedAtFault": false,
+      "visibleOnRestart": false,
+      "reloadError": true,
+      "before": "9d99216bf11a6f54b9e4b729ae59216a821a6fc4705b57ae24560494b4ac9bfd",
+      "final": "fcb8b22389fc137aa93f4683655ec902a4ad689978f9728f0eaffc1c9f34d3a0"
+    }
+  },
+  "passed": false,
+  "adapter": "647089f6b1a58ac53dec9a0194ef10ac1d40c0e18b3b5645a0e104d8436bd572",
+  "driver": "38256d45a65e4fcd8aa38d91d52ce3bc63f9f3a81f8a3e849b7edfd88398a33d",
+  "supplement": "aab43dc31fdcd37a9d3ecafefc81b9fc6c625be78af152c5e090b57fe6c36c91",
+  "recordControl": {
+    "passed": true,
+    "originalRetained": true,
+    "unique": true,
+    "created": true,
+    "rows": 2,
+    "reportedError": false,
+    "preservedAtFault": false,
+    "visibleOnRestart": true,
+    "reloadError": false,
+    "before": "ac33cad5eb3c9799240047c953255b4bb5ddfddac4f5ed6cf95c7e2bc79bd61e",
+    "final": "cb2b148adba159e3721c63b6b3598ed78db6aa0f1f227b8a6f78062189800dc7"
+  },
+  "recordAdapter": "f268325fbce3baf59e7f67c3088fe34dbd1f9a09b59d7808770275c7bbc0c9e8"
+}

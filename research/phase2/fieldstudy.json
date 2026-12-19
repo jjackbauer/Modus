@@ -1,0 +1,1941 @@
+{
+  "legacyExposure": {
+    "delivery": {
+      "injected": 51,
+      "located": 49,
+      "scripts": 0
+    },
+    "edit": {
+      "injected": 51,
+      "located": 0,
+      "scripts": 51
+    },
+    "layout": {
+      "injected": 51,
+      "located": 0,
+      "scripts": 51
+    },
+    "shutdown": {
+      "injected": 51,
+      "located": 24,
+      "scripts": 51
+    }
+  },
+  "context": {
+    "Immutable/Failed": {
+      "sessions": 9,
+      "requests": 347,
+      "firstMedian": 7610,
+      "lastMedian": 41907,
+      "requestSeconds": 488.394865
+    },
+    "Immutable/Completed": {
+      "sessions": 4,
+      "requests": 113,
+      "firstMedian": 7674.5,
+      "lastMedian": 33617.0,
+      "requestSeconds": 173.952878
+    }
+  },
+  "sessionCount": 51,
+  "withLegacyContext": 51,
+  "usageIsNotEstablished": true,
+  "causalTransfer": null,
+  "interventions": [
+    {
+      "run": "50459884022",
+      "allowed": true,
+      "kind": "patch",
+      "attempt": 1,
+      "strategy": "targeted",
+      "rationale": null,
+      "streak": 0
+    },
+    {
+      "run": "50459884022",
+      "allowed": true,
+      "kind": "patch",
+      "attempt": 2,
+      "strategy": "root-cause",
+      "rationale": null,
+      "streak": 0
+    },
+    {
+      "run": "50459884022",
+      "allowed": true,
+      "kind": "patch",
+      "attempt": 3,
+      "strategy": "vertical-slice-reset",
+      "rationale": null,
+      "streak": 0
+    },
+    {
+      "run": "50459884022",
+      "allowed": true,
+      "kind": "compile",
+      "attempt": 1,
+      "strategy": "targeted",
+      "rationale": null,
+      "streak": 0
+    },
+    {
+      "run": "50461225182",
+      "allowed": true,
+      "kind": "patch",
+      "attempt": 1,
+      "strategy": "interface inspection",
+      "rationale": "accepted tool returned a patch conflict",
+      "streak": 0
+    },
+    {
+      "run": "50461436440",
+      "allowed": true,
+      "kind": "patch",
+      "attempt": 1,
+      "strategy": "interface inspection",
+      "rationale": "accepted tool returned a patch conflict",
+      "streak": 0
+    },
+    {
+      "run": "50459888986",
+      "allowed": true,
+      "kind": "compile",
+      "attempt": 1,
+      "strategy": "targeted",
+      "rationale": null,
+      "streak": 1
+    },
+    {
+      "run": "50459888986",
+      "allowed": true,
+      "kind": "patch",
+      "attempt": 1,
+      "strategy": "root-cause",
+      "rationale": null,
+      "streak": 0
+    },
+    {
+      "run": "50459888986",
+      "allowed": true,
+      "kind": "patch",
+      "attempt": 2,
+      "strategy": "vertical-slice-reset",
+      "rationale": null,
+      "streak": 0
+    },
+    {
+      "run": "50459888986",
+      "allowed": true,
+      "kind": "patch",
+      "attempt": 3,
+      "strategy": "targeted",
+      "rationale": null,
+      "streak": 0
+    },
+    {
+      "run": "50459888986",
+      "allowed": true,
+      "kind": "patch",
+      "attempt": 4,
+      "strategy": "root-cause",
+      "rationale": null,
+      "streak": 0
+    },
+    {
+      "run": "50461939301",
+      "allowed": true,
+      "kind": "patch",
+      "attempt": 1,
+      "strategy": "interface inspection",
+      "rationale": "accepted tool returned a patch conflict",
+      "streak": 1
+    }
+  ],
+  "sessions": [
+    {
+      "run": "50458402377",
+      "session": "72cd81aa49943c4074f7113f7363c396955223174c35df8835ea6f0dab48bb1f",
+      "outcome": "Failed",
+      "exposure": [
+        {
+          "id": "delivery",
+          "version": "0a6356a52d8329107624d39c987bed6be02f6cb95ff10dde4fc66e5ddbcc13f0",
+          "receipt": "00f8d595a9a6fe069bee1ee79d48e265b477856c92669dac6487c7dbd74b0d28",
+          "match": false,
+          "scripts": 0
+        },
+        {
+          "id": "edit",
+          "version": "2f12cbd594832f45b5dab4ad10ec5f8ea3acf9d211986fa50aa515b53cda0eaf",
+          "receipt": "cb343c983a32f3d7f5c2985a3b965bbe45c3b7c02b3fab39f256a389e42ee7f7",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "layout",
+          "version": "a6835724483b69194651e4c481c4e7674f981712413cb4c2d148fe43d9f02a33",
+          "receipt": "d3cbdb61258fe0171ca565198024f16e72ae813064c65730555d3e37336b6ebd",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "shutdown",
+          "version": "a3293b2ce2f1cc741a7a05117a103679aa6c7bea3998732a0e44bae9e958ed09",
+          "receipt": "5eadbfcd53f4fae8430d4ca7f83a52760e5db1cd91ce2a358fd35c84cef7d8ca",
+          "match": false,
+          "scripts": 1
+        }
+      ]
+    },
+    {
+      "run": "50458402377",
+      "session": "75d36a9cfb65aeb975a11fa1cedc1ee6cbe2bc5d13839032a9d5cbf5d8db572e",
+      "outcome": "Failed",
+      "exposure": [
+        {
+          "id": "delivery",
+          "version": "a5265a14581d5723af49e7e4061527ebb19de52c220e0332fa9d6300c56e2053",
+          "receipt": "22fd6628c16259671f599c23f375e2614d11792b69cc0fd5805aea9ffaab547f",
+          "match": true,
+          "scripts": 0
+        },
+        {
+          "id": "edit",
+          "version": "2f12cbd594832f45b5dab4ad10ec5f8ea3acf9d211986fa50aa515b53cda0eaf",
+          "receipt": "0bb8f1b7c40729e4f76f06db2807afe3fff2072721b535e3092a25629e0d38e2",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "layout",
+          "version": "a6835724483b69194651e4c481c4e7674f981712413cb4c2d148fe43d9f02a33",
+          "receipt": "c099f1432cb056227582ed147e3195405dc7252ca8b8571f70a8eebc977f3a1b",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "shutdown",
+          "version": "a3293b2ce2f1cc741a7a05117a103679aa6c7bea3998732a0e44bae9e958ed09",
+          "receipt": "01beb50b884a24e30e7ab622b9b37f786788ea7e8138615ed98b24faf626cc76",
+          "match": true,
+          "scripts": 1
+        }
+      ]
+    },
+    {
+      "run": "50458402377",
+      "session": "7dcfaa53dd6814671f30ce6dc0b10f9d6e473b659db22b6057b27c1137758076",
+      "outcome": "Completed",
+      "exposure": [
+        {
+          "id": "delivery",
+          "version": "a5265a14581d5723af49e7e4061527ebb19de52c220e0332fa9d6300c56e2053",
+          "receipt": "d6d3fd70db6fbdf54bb70e29e018550b3fd62d8d42fad0d824f00ee9c8967038",
+          "match": true,
+          "scripts": 0
+        },
+        {
+          "id": "edit",
+          "version": "2f12cbd594832f45b5dab4ad10ec5f8ea3acf9d211986fa50aa515b53cda0eaf",
+          "receipt": "efda70e9c86841d0c0ad026c9c5fd11d21d5e44ae3853991e59d7d270f9f4db6",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "layout",
+          "version": "a6835724483b69194651e4c481c4e7674f981712413cb4c2d148fe43d9f02a33",
+          "receipt": "41b38e5f095c53fe96d65f86e7eba62191e0d2cf01334f68473e5f1a6daa69d3",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "shutdown",
+          "version": "a3293b2ce2f1cc741a7a05117a103679aa6c7bea3998732a0e44bae9e958ed09",
+          "receipt": "cc018979d1cb0eebccae7860abd9de2388d37448b9ead0be006505da5f3470ad",
+          "match": true,
+          "scripts": 1
+        }
+      ]
+    },
+    {
+      "run": "50459874109",
+      "session": "b1dd36bb3c367cf55b394f184b8a6657b6b4baf5ba06f5f3edd05603023966ac",
+      "outcome": "Failed",
+      "exposure": [
+        {
+          "id": "delivery",
+          "version": "0a6356a52d8329107624d39c987bed6be02f6cb95ff10dde4fc66e5ddbcc13f0",
+          "receipt": "78028318e9c4eb4a61c747d751281c4aefe6fef7b9dcda74db49ca427e9383b6",
+          "match": true,
+          "scripts": 0
+        },
+        {
+          "id": "edit",
+          "version": "2f12cbd594832f45b5dab4ad10ec5f8ea3acf9d211986fa50aa515b53cda0eaf",
+          "receipt": "374f272007bb11a479d3232eec6a0396ca306ba5f7d80fe0039b889c80dd0c04",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "layout",
+          "version": "a6835724483b69194651e4c481c4e7674f981712413cb4c2d148fe43d9f02a33",
+          "receipt": "cbcedf60df861353cb8694fdfd48d862bd609db4ea679983b72a6d563de04efb",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "shutdown",
+          "version": "a3293b2ce2f1cc741a7a05117a103679aa6c7bea3998732a0e44bae9e958ed09",
+          "receipt": "c88adeedfc038c61b719ca10339148d04c8d63eb0a6006a4097fddff665c02b5",
+          "match": false,
+          "scripts": 1
+        }
+      ]
+    },
+    {
+      "run": "50459874109",
+      "session": "9a22b2440dcc281668d643cd6f3efd89e64631f23e9a1ee5fb01f59099408d10",
+      "outcome": "Completed",
+      "exposure": [
+        {
+          "id": "delivery",
+          "version": "a5265a14581d5723af49e7e4061527ebb19de52c220e0332fa9d6300c56e2053",
+          "receipt": "bef9e681fe4bacbdbd3a26aac031079745d60fb74d1928c9886f652498e8699e",
+          "match": false,
+          "scripts": 0
+        },
+        {
+          "id": "edit",
+          "version": "2f12cbd594832f45b5dab4ad10ec5f8ea3acf9d211986fa50aa515b53cda0eaf",
+          "receipt": "271c631ed7a081ed77983b60ab733b2ff17e2895e44ee4fa42613d7127579bf8",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "layout",
+          "version": "a6835724483b69194651e4c481c4e7674f981712413cb4c2d148fe43d9f02a33",
+          "receipt": "d8a104b08c68e15aa0192931a7bf462f05af9832b6a7e8c406695c13a72fa87c",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "shutdown",
+          "version": "a3293b2ce2f1cc741a7a05117a103679aa6c7bea3998732a0e44bae9e958ed09",
+          "receipt": "de82487a785762222e32d0a55cb2822596df8315378756f21fc7db536537fc1f",
+          "match": false,
+          "scripts": 1
+        }
+      ]
+    },
+    {
+      "run": "50459877947",
+      "session": "0e3f80183c354ad5aa5fd18e46e538011b9b2dfb41b9aeb1b49bc799b334f5ca",
+      "outcome": "Failed",
+      "exposure": [
+        {
+          "id": "delivery",
+          "version": "0a6356a52d8329107624d39c987bed6be02f6cb95ff10dde4fc66e5ddbcc13f0",
+          "receipt": "ae3d608177dde95613437eda74fe02a60b4cfd69ffa251abce16c2daab7cd879",
+          "match": true,
+          "scripts": 0
+        },
+        {
+          "id": "edit",
+          "version": "2f12cbd594832f45b5dab4ad10ec5f8ea3acf9d211986fa50aa515b53cda0eaf",
+          "receipt": "f0518f3db2f7fddefd36f861a3fb4058a3c4b1388c9b1cf098fed26ff7750072",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "layout",
+          "version": "a6835724483b69194651e4c481c4e7674f981712413cb4c2d148fe43d9f02a33",
+          "receipt": "b14d987828254f864ae9a7425d31296bc27963f1d6d1afc4b0dd66f2a6ca8723",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "shutdown",
+          "version": "a3293b2ce2f1cc741a7a05117a103679aa6c7bea3998732a0e44bae9e958ed09",
+          "receipt": "251f905d3cc6bd50ec37aeefc566c89c91d120271d8b28040858e48d4dde9976",
+          "match": false,
+          "scripts": 1
+        }
+      ]
+    },
+    {
+      "run": "50459877947",
+      "session": "bc9fbdb1b89cb70c9af974759108b0e81dd088812980b56a22c31e0a1b499d7e",
+      "outcome": "Completed",
+      "exposure": [
+        {
+          "id": "delivery",
+          "version": "a5265a14581d5723af49e7e4061527ebb19de52c220e0332fa9d6300c56e2053",
+          "receipt": "1861cb07ecaeaa97444636a22d9b468b4458faaec5ac3cab2a6cab96395063d3",
+          "match": true,
+          "scripts": 0
+        },
+        {
+          "id": "edit",
+          "version": "2f12cbd594832f45b5dab4ad10ec5f8ea3acf9d211986fa50aa515b53cda0eaf",
+          "receipt": "62fb6520ea694af1041585bb0f1f61d2140196713c93b5aea646f3d7d5966feb",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "layout",
+          "version": "a6835724483b69194651e4c481c4e7674f981712413cb4c2d148fe43d9f02a33",
+          "receipt": "323d7f3f84d788308ab8fb08ce2ab5b8c5a89c23b98f882ca58ee33c1dc46725",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "shutdown",
+          "version": "a3293b2ce2f1cc741a7a05117a103679aa6c7bea3998732a0e44bae9e958ed09",
+          "receipt": "701da4071be7a9109c8b560d0eb9fab8b49f1cee77710cd66067481423c78e9b",
+          "match": false,
+          "scripts": 1
+        }
+      ]
+    },
+    {
+      "run": "50459891960",
+      "session": "112686fd9c32b010b74402baa6b4cc1967ffe36aa236501a2e69d57e907d38c5",
+      "outcome": "Completed",
+      "exposure": [
+        {
+          "id": "delivery",
+          "version": "0a6356a52d8329107624d39c987bed6be02f6cb95ff10dde4fc66e5ddbcc13f0",
+          "receipt": "0ea7eeb18535f563eaf71a44108ee746fc8a186f403a2f7a320daecb7240b810",
+          "match": true,
+          "scripts": 0
+        },
+        {
+          "id": "edit",
+          "version": "2f12cbd594832f45b5dab4ad10ec5f8ea3acf9d211986fa50aa515b53cda0eaf",
+          "receipt": "c8a1473130fc2012eb34fd05c2fe50016b1696782b47f48a230b10f5bd5e469e",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "layout",
+          "version": "a6835724483b69194651e4c481c4e7674f981712413cb4c2d148fe43d9f02a33",
+          "receipt": "997129c9fc41da33505e437eb2854293069b8e3d8bc00dbe47af05f512038550",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "shutdown",
+          "version": "a3293b2ce2f1cc741a7a05117a103679aa6c7bea3998732a0e44bae9e958ed09",
+          "receipt": "25b9571682f71422fc201b129ecd516452915433e33f44d57b0989ea44203d80",
+          "match": true,
+          "scripts": 1
+        }
+      ]
+    },
+    {
+      "run": "50459884022",
+      "session": "a4f20a77299c61f44e3507f79c719db2730c998508945486e79cb23ae8981c29",
+      "outcome": "Failed",
+      "exposure": [
+        {
+          "id": "delivery",
+          "version": "0a6356a52d8329107624d39c987bed6be02f6cb95ff10dde4fc66e5ddbcc13f0",
+          "receipt": "1cfe919fcf38e5f7eb636ca3cf77a4f3ea5e6abd8e52cacdb5968435b4af2124",
+          "match": true,
+          "scripts": 0
+        },
+        {
+          "id": "edit",
+          "version": "2f12cbd594832f45b5dab4ad10ec5f8ea3acf9d211986fa50aa515b53cda0eaf",
+          "receipt": "9f0c45a87a43bb83552ab22e2ec48fc0cf088fdca73f69afc6868a6adcd01216",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "layout",
+          "version": "a6835724483b69194651e4c481c4e7674f981712413cb4c2d148fe43d9f02a33",
+          "receipt": "317108d49c57e67d95597c1a6438049dfdcb0a6ada82b930619b25213f58ca2a",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "shutdown",
+          "version": "a3293b2ce2f1cc741a7a05117a103679aa6c7bea3998732a0e44bae9e958ed09",
+          "receipt": "4de3d391bd4959b630c9e22cc5fa777ddc9fc042f3321da643bff67fe24f6b24",
+          "match": false,
+          "scripts": 1
+        }
+      ]
+    },
+    {
+      "run": "50459884022",
+      "session": "2fae9551fc20268a0a9f82c916908141a986f731d11d640f3150599da4dd32e6",
+      "outcome": "Failed",
+      "exposure": [
+        {
+          "id": "delivery",
+          "version": "a5265a14581d5723af49e7e4061527ebb19de52c220e0332fa9d6300c56e2053",
+          "receipt": "4a498ef14337b80ed6d0fbb8a75a4f1db7f760f3aa11917d4df26db16b86e160",
+          "match": true,
+          "scripts": 0
+        },
+        {
+          "id": "edit",
+          "version": "2f12cbd594832f45b5dab4ad10ec5f8ea3acf9d211986fa50aa515b53cda0eaf",
+          "receipt": "b82e2225664a8f1066ac92faf915075b0884f205aee364c92691a63da294cfd1",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "layout",
+          "version": "a6835724483b69194651e4c481c4e7674f981712413cb4c2d148fe43d9f02a33",
+          "receipt": "3d72d621828f0f08508b943562caebb397b7a131c4874fe65048a4f4fb32e391",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "shutdown",
+          "version": "a3293b2ce2f1cc741a7a05117a103679aa6c7bea3998732a0e44bae9e958ed09",
+          "receipt": "499f6ed2c16865916d8183d68276b71c0c028aff4cc3a896eedb08b2bace967f",
+          "match": false,
+          "scripts": 1
+        }
+      ]
+    },
+    {
+      "run": "50459884022",
+      "session": "00e991ceb24d1899fad6b8d30804e114ccea9cb208fc13528150773292f71f39",
+      "outcome": "Failed",
+      "exposure": [
+        {
+          "id": "delivery",
+          "version": "a5265a14581d5723af49e7e4061527ebb19de52c220e0332fa9d6300c56e2053",
+          "receipt": "e5334a73447284247ee04e85f06aff93ba1ca84b91952dc9ef99297859249b04",
+          "match": true,
+          "scripts": 0
+        },
+        {
+          "id": "edit",
+          "version": "2f12cbd594832f45b5dab4ad10ec5f8ea3acf9d211986fa50aa515b53cda0eaf",
+          "receipt": "8c367756b62195fe224835f72d23369b9621af0dc80f39287ccf3673f9604f71",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "layout",
+          "version": "a6835724483b69194651e4c481c4e7674f981712413cb4c2d148fe43d9f02a33",
+          "receipt": "9eec815effd5c02d3f0be972abb3d83bf8206d3f0773c747da76db9e251c4576",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "shutdown",
+          "version": "a3293b2ce2f1cc741a7a05117a103679aa6c7bea3998732a0e44bae9e958ed09",
+          "receipt": "4f99573037fe2413b77e6de4b063b25a6e646df5d9eaa216e809f610efcb0be4",
+          "match": false,
+          "scripts": 1
+        }
+      ]
+    },
+    {
+      "run": "50459884022",
+      "session": "7c8e7eec91acdfa5da18bd37ec8a80c58a94aa3dccdd9c6b5f7bcbb3f061e85a",
+      "outcome": "Failed",
+      "exposure": [
+        {
+          "id": "delivery",
+          "version": "a5265a14581d5723af49e7e4061527ebb19de52c220e0332fa9d6300c56e2053",
+          "receipt": "a3dda5a308d2aaebe68f456c6855e0bb8d34d4fa86ee4904cd34a5b117f235c9",
+          "match": true,
+          "scripts": 0
+        },
+        {
+          "id": "edit",
+          "version": "2f12cbd594832f45b5dab4ad10ec5f8ea3acf9d211986fa50aa515b53cda0eaf",
+          "receipt": "9393cd1fb33297abe8e44bed2bedbf3e784eb5cdc3e4efc0b2567f3e7282ea1a",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "layout",
+          "version": "a6835724483b69194651e4c481c4e7674f981712413cb4c2d148fe43d9f02a33",
+          "receipt": "2250c8133620c5839c4893f82a5d60c8a24ec38fd42fed2990d1ad8fb17ea7bf",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "shutdown",
+          "version": "a3293b2ce2f1cc741a7a05117a103679aa6c7bea3998732a0e44bae9e958ed09",
+          "receipt": "73b5f03b23a8e62ede5a370acec4603500e3eac92c4fc7f41f1c29fd164af432",
+          "match": false,
+          "scripts": 1
+        }
+      ]
+    },
+    {
+      "run": "50459884022",
+      "session": "8774fd6a86c4fd1a6ae7a51c8ecca08e327e729ef41725ddc69940793c1fbe81",
+      "outcome": "Failed",
+      "exposure": [
+        {
+          "id": "delivery",
+          "version": "311b3b7d78188e9ee5d087f128377173770b4066ee3bea778d5949b0b1e7021c",
+          "receipt": "655f5c38eb50e36d6e11eb4efc36a12d4916ca9f4847d017f51f0651211ecc9e",
+          "match": true,
+          "scripts": 0
+        },
+        {
+          "id": "edit",
+          "version": "2f12cbd594832f45b5dab4ad10ec5f8ea3acf9d211986fa50aa515b53cda0eaf",
+          "receipt": "dbcb34d3dcecaeda5f45acd7c5d3630149a870e6d4d05b8688f39972a2faf76e",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "layout",
+          "version": "a6835724483b69194651e4c481c4e7674f981712413cb4c2d148fe43d9f02a33",
+          "receipt": "ad829f9aaf58dfd2d9a8efbadf4c3f5cc5faf481ce7053d18b84a504580e5e18",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "shutdown",
+          "version": "a3293b2ce2f1cc741a7a05117a103679aa6c7bea3998732a0e44bae9e958ed09",
+          "receipt": "6fa34f8a5942a9f5c74955dc19204537ef71428ce6938503383cd6aa816a2f6d",
+          "match": false,
+          "scripts": 1
+        }
+      ]
+    },
+    {
+      "run": "50459884022",
+      "session": "6e41769b00466315b258bb9ce87b5ef5986b2b1ebcb62fd62b387ef0722ae54d",
+      "outcome": "Failed",
+      "exposure": [
+        {
+          "id": "delivery",
+          "version": "311b3b7d78188e9ee5d087f128377173770b4066ee3bea778d5949b0b1e7021c",
+          "receipt": "e5aed61d9019ea109601b3c3b9b3a288a60a7b724618e841024abcec9f5311ce",
+          "match": true,
+          "scripts": 0
+        },
+        {
+          "id": "edit",
+          "version": "2f12cbd594832f45b5dab4ad10ec5f8ea3acf9d211986fa50aa515b53cda0eaf",
+          "receipt": "108a6954f418dec0b2d925297205294c7424ce81f7ba78539f534569d20bade5",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "layout",
+          "version": "a6835724483b69194651e4c481c4e7674f981712413cb4c2d148fe43d9f02a33",
+          "receipt": "deecdf8a0f5d59a0257f016b2776106d27c22b9bb2e3a7d02cf1622988985298",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "shutdown",
+          "version": "a3293b2ce2f1cc741a7a05117a103679aa6c7bea3998732a0e44bae9e958ed09",
+          "receipt": "ae2c1da06bd1382ca14af12a6183f1d40ae69828882ddfbe9255ada2edd80b11",
+          "match": false,
+          "scripts": 1
+        }
+      ]
+    },
+    {
+      "run": "50459884022",
+      "session": "4ec62479a29edd899bf00d2161dd6d2958c5ab218a729e5e162fb5ef6aa09578",
+      "outcome": "Failed",
+      "exposure": [
+        {
+          "id": "delivery",
+          "version": "311b3b7d78188e9ee5d087f128377173770b4066ee3bea778d5949b0b1e7021c",
+          "receipt": "00103fc35a701f128afc7e08a17a9cc2ce09bf32ed9963f10c138ee8af17077b",
+          "match": true,
+          "scripts": 0
+        },
+        {
+          "id": "edit",
+          "version": "2f12cbd594832f45b5dab4ad10ec5f8ea3acf9d211986fa50aa515b53cda0eaf",
+          "receipt": "4da6449f4aef53fc8cb14762fb6a478e141adc1d65b20ccd326c3fc9276e52f7",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "layout",
+          "version": "a6835724483b69194651e4c481c4e7674f981712413cb4c2d148fe43d9f02a33",
+          "receipt": "4301d70055f94bc68185876d0873d204ec77b239e85af5efb1d610ded4cbeb26",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "shutdown",
+          "version": "a3293b2ce2f1cc741a7a05117a103679aa6c7bea3998732a0e44bae9e958ed09",
+          "receipt": "59df81b0d1d1524c3faa5c90ddb6d7bab546fec21f59fe29bb5ac8d4b527b59a",
+          "match": false,
+          "scripts": 1
+        }
+      ]
+    },
+    {
+      "run": "50459884022",
+      "session": "63841d8877c4ee22eed01e9004b2b2065eade0a44fef10a45d49ba069f553653",
+      "outcome": "Failed",
+      "exposure": [
+        {
+          "id": "delivery",
+          "version": "5a142073a00c08f8597566426f52577843ca6bff4ebbd0c8a1298948983c05ea",
+          "receipt": "2382ba979f9439efe26f03a5e3ae3e797b515bdb731a240909366f187635d92f",
+          "match": true,
+          "scripts": 0
+        },
+        {
+          "id": "edit",
+          "version": "2f12cbd594832f45b5dab4ad10ec5f8ea3acf9d211986fa50aa515b53cda0eaf",
+          "receipt": "715489b87c16a09a213cfd68b92deb2dabe3a45a14230f6e0a54cd73d1fa4444",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "layout",
+          "version": "a6835724483b69194651e4c481c4e7674f981712413cb4c2d148fe43d9f02a33",
+          "receipt": "3f5f516fa477a147b3306fa6b82f82dd4952f7c1fbffef1669fd5b9aa2361bf3",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "shutdown",
+          "version": "a3293b2ce2f1cc741a7a05117a103679aa6c7bea3998732a0e44bae9e958ed09",
+          "receipt": "7b0333f052eea172c40bf9769a25eb262050b9a017e903232ed46574d3c65ca6",
+          "match": false,
+          "scripts": 1
+        }
+      ]
+    },
+    {
+      "run": "50459884022",
+      "session": "4a1cd2af94d4d2657580e9baf51492fefff9f3c363460b06c757e007dc9d6f36",
+      "outcome": "Failed",
+      "exposure": [
+        {
+          "id": "delivery",
+          "version": "5a142073a00c08f8597566426f52577843ca6bff4ebbd0c8a1298948983c05ea",
+          "receipt": "943d9bbdf163ddcc49594f8d9c59b909f7b770d3a816f29c47a9df8496296c08",
+          "match": true,
+          "scripts": 0
+        },
+        {
+          "id": "edit",
+          "version": "2f12cbd594832f45b5dab4ad10ec5f8ea3acf9d211986fa50aa515b53cda0eaf",
+          "receipt": "8f58dbd5abde5e1da7a0c710ea5f86a701a0da090d6c3844fe5cfda46065c828",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "layout",
+          "version": "a6835724483b69194651e4c481c4e7674f981712413cb4c2d148fe43d9f02a33",
+          "receipt": "37f8ab3d5ac1e8e6862a6cbdc738cc62a6235408b4a075175e373d6f3e0beb2f",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "shutdown",
+          "version": "a3293b2ce2f1cc741a7a05117a103679aa6c7bea3998732a0e44bae9e958ed09",
+          "receipt": "b659db39bdd279be1f433233ce219b8668631304487274cda8d104be01f71d7c",
+          "match": false,
+          "scripts": 1
+        }
+      ]
+    },
+    {
+      "run": "50459884022",
+      "session": "13d4eb3de78e6b348daf330e959a8f547650a37c338cae4257242fc03bb8404e",
+      "outcome": "Failed",
+      "exposure": [
+        {
+          "id": "delivery",
+          "version": "358cfa411b93337c6adea1779cd541894bed5c6772c3ac18dd49e7d3bde4c371",
+          "receipt": "3407292fcbaf9948f06a59cd049e374e9bce6ce187940c9b5157de4fdb9519f9",
+          "match": true,
+          "scripts": 0
+        },
+        {
+          "id": "edit",
+          "version": "2f12cbd594832f45b5dab4ad10ec5f8ea3acf9d211986fa50aa515b53cda0eaf",
+          "receipt": "80de3b559b87c69e39e4facd2cbd33631178d65002f6750315f153a56e3173aa",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "layout",
+          "version": "a6835724483b69194651e4c481c4e7674f981712413cb4c2d148fe43d9f02a33",
+          "receipt": "7f632c8dfd54718342eb5b655d1e261687caa00f67087bf916b1338f28b86cc2",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "shutdown",
+          "version": "a3293b2ce2f1cc741a7a05117a103679aa6c7bea3998732a0e44bae9e958ed09",
+          "receipt": "d2b96ed1c879261fa6a9948d01ebb17690b6b87ad1fc7f4cd8586f94ad3a88f0",
+          "match": false,
+          "scripts": 1
+        }
+      ]
+    },
+    {
+      "run": "50459884022",
+      "session": "7f25634342df74ca89941ec446c80866c832d0c9f6bc08cd0fbf4e0f747f0452",
+      "outcome": "Failed",
+      "exposure": [
+        {
+          "id": "delivery",
+          "version": "fb65c83c915cc28045ce7a3f23880bbe43875a5ab822c77ce6a1413f63ffa127",
+          "receipt": "d5f83dbad5c0b2c7640c914a113f381c5d1f1129744b4245293d29e2cb8bd2fa",
+          "match": true,
+          "scripts": 0
+        },
+        {
+          "id": "edit",
+          "version": "2f12cbd594832f45b5dab4ad10ec5f8ea3acf9d211986fa50aa515b53cda0eaf",
+          "receipt": "c6880d37139e71590fa994e5018a4b043dfc6f7c99391496e926726601df7b14",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "layout",
+          "version": "a6835724483b69194651e4c481c4e7674f981712413cb4c2d148fe43d9f02a33",
+          "receipt": "38b3c37a6e614983fd8527bdd508757793daa5a4faf053840e38083fd7a7657a",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "shutdown",
+          "version": "a3293b2ce2f1cc741a7a05117a103679aa6c7bea3998732a0e44bae9e958ed09",
+          "receipt": "d4a654c557226f00c009b173561fe4e90b07bee04b4357b34e8b23d855b25db6",
+          "match": false,
+          "scripts": 1
+        }
+      ]
+    },
+    {
+      "run": "50459884022",
+      "session": "cddc87534251a79202df3ce53b1136a3d0079506d509e9f79f1c0a39822a6eec",
+      "outcome": "Failed",
+      "exposure": [
+        {
+          "id": "delivery",
+          "version": "fb65c83c915cc28045ce7a3f23880bbe43875a5ab822c77ce6a1413f63ffa127",
+          "receipt": "0360a06798f0a1127f861a6bf2daf25ed6f2c00747239f4b63fcc74b30481ba8",
+          "match": true,
+          "scripts": 0
+        },
+        {
+          "id": "edit",
+          "version": "2f12cbd594832f45b5dab4ad10ec5f8ea3acf9d211986fa50aa515b53cda0eaf",
+          "receipt": "b1633cd8ebaa0136014a684881d0582ba0dc0c2bb860bd16e12e5763ffac6c52",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "layout",
+          "version": "a6835724483b69194651e4c481c4e7674f981712413cb4c2d148fe43d9f02a33",
+          "receipt": "0906a0f260f4262a74936b276dcf3b1690bd1389fe5d287c1b23b2793fa6b9d5",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "shutdown",
+          "version": "a3293b2ce2f1cc741a7a05117a103679aa6c7bea3998732a0e44bae9e958ed09",
+          "receipt": "9c861c72c9e2043231b3f089a0d030d09adf1098ddab450d809dc740e7d14f79",
+          "match": false,
+          "scripts": 1
+        }
+      ]
+    },
+    {
+      "run": "50459884022",
+      "session": "0a79fafd67186e3900e7ba028c11f7a5b59296c27b270f3845852fd49554567d",
+      "outcome": "Completed",
+      "exposure": [
+        {
+          "id": "delivery",
+          "version": "fb65c83c915cc28045ce7a3f23880bbe43875a5ab822c77ce6a1413f63ffa127",
+          "receipt": "fcbd031720335db5f0345e1a31517ffe6a126de39cc4bb9de7eaab5037ec99c6",
+          "match": true,
+          "scripts": 0
+        },
+        {
+          "id": "edit",
+          "version": "2f12cbd594832f45b5dab4ad10ec5f8ea3acf9d211986fa50aa515b53cda0eaf",
+          "receipt": "810e9ab2aa264af306dc60e6f9c4023ab3328070bcf68e3279c4347bf29da77d",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "layout",
+          "version": "a6835724483b69194651e4c481c4e7674f981712413cb4c2d148fe43d9f02a33",
+          "receipt": "182ce376fdeb2c7fd64ad0df938fa2cf07b0edab4be4819d3fea652a31b5807d",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "shutdown",
+          "version": "a3293b2ce2f1cc741a7a05117a103679aa6c7bea3998732a0e44bae9e958ed09",
+          "receipt": "2db4e7353e6e53a09419107fbe39f58aa17c988a731ea42bf02223ea8354be85",
+          "match": false,
+          "scripts": 1
+        }
+      ]
+    },
+    {
+      "run": "50461225182",
+      "session": "a0804e1ba62306bfa8292ffc1112b7206df1e1fc65a6c093ccb609b39abc96e1",
+      "outcome": "Failed",
+      "exposure": [
+        {
+          "id": "delivery",
+          "version": "0a6356a52d8329107624d39c987bed6be02f6cb95ff10dde4fc66e5ddbcc13f0",
+          "receipt": "0342d718da9abf363ada4efcfa987c2464dc633e1a5245d43f3b1e55b245f017",
+          "match": true,
+          "scripts": 0
+        },
+        {
+          "id": "edit",
+          "version": "2f12cbd594832f45b5dab4ad10ec5f8ea3acf9d211986fa50aa515b53cda0eaf",
+          "receipt": "b3b8d709c05576f051c10fe572fe8040a4ef6d3fbc7dfd8e6f8995771a64be89",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "layout",
+          "version": "a6835724483b69194651e4c481c4e7674f981712413cb4c2d148fe43d9f02a33",
+          "receipt": "4b722d4ba06783a3f76ecb08789fb46495da7102cb8472e6fae67bca06c4031b",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "shutdown",
+          "version": "a3293b2ce2f1cc741a7a05117a103679aa6c7bea3998732a0e44bae9e958ed09",
+          "receipt": "0924eea543576a607c8a0bbac3a28c63e6539072406cda7f082f0134f1fd52f5",
+          "match": false,
+          "scripts": 1
+        }
+      ]
+    },
+    {
+      "run": "50461225182",
+      "session": "68ebd53e22b5ce6dcc04ef6ca6c3e81450dbaf8129a7ea5f7e34d9c7710556cd",
+      "outcome": "Failed",
+      "exposure": [
+        {
+          "id": "delivery",
+          "version": "a5265a14581d5723af49e7e4061527ebb19de52c220e0332fa9d6300c56e2053",
+          "receipt": "93a5a7150773c6e49d7bfddc4084cb9c3ecb8095dbe7acd9f95aee8b3709d91e",
+          "match": true,
+          "scripts": 0
+        },
+        {
+          "id": "edit",
+          "version": "2f12cbd594832f45b5dab4ad10ec5f8ea3acf9d211986fa50aa515b53cda0eaf",
+          "receipt": "84986ada95e4b476de29086ee83831d4935d93a1d1e1465135d87f2aa87c7f5c",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "layout",
+          "version": "a6835724483b69194651e4c481c4e7674f981712413cb4c2d148fe43d9f02a33",
+          "receipt": "cbdd5254225db4f80804afa5face6af0cf4345b7cee9bcee4d9fc45ce493685b",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "shutdown",
+          "version": "a3293b2ce2f1cc741a7a05117a103679aa6c7bea3998732a0e44bae9e958ed09",
+          "receipt": "c4074fcffca29b4aa79ddef5c1d44d8de3621a533e3a3c33910ee4fe7769f055",
+          "match": false,
+          "scripts": 1
+        }
+      ]
+    },
+    {
+      "run": "50461225182",
+      "session": "dcefa80c9b037b99170f5f1e859e098ef3d117e0aee708bfe48d93f8603016a1",
+      "outcome": "Failed",
+      "exposure": [
+        {
+          "id": "delivery",
+          "version": "0a89e6caeec9d6cd7ab5c695c7e2bf9576e43d3aa5a57902627bb0c53e7e7c3a",
+          "receipt": "102e2e4579bbae1a1456fcd40649cb1219ff0e683e442931abd1a4174c17b4da",
+          "match": true,
+          "scripts": 0
+        },
+        {
+          "id": "edit",
+          "version": "2f12cbd594832f45b5dab4ad10ec5f8ea3acf9d211986fa50aa515b53cda0eaf",
+          "receipt": "ae9c642d3851732ab902935c186c0626fc307549d7833771d7b894a86a112127",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "layout",
+          "version": "a6835724483b69194651e4c481c4e7674f981712413cb4c2d148fe43d9f02a33",
+          "receipt": "6d018c1c764dd2549351b9ce3316738bb5243f8b8da0a1a72ee25eafc84e4bac",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "shutdown",
+          "version": "a3293b2ce2f1cc741a7a05117a103679aa6c7bea3998732a0e44bae9e958ed09",
+          "receipt": "700abd5e35ca469591a48cd2c91d7d4ea2b6c5d40ac81b18c8c5811359ca7bc3",
+          "match": false,
+          "scripts": 1
+        }
+      ]
+    },
+    {
+      "run": "50461225182",
+      "session": "0b2cefc547dbc490209e0c766e8550183f431811cb15d3845f4a969232d5eb34",
+      "outcome": "Completed",
+      "exposure": [
+        {
+          "id": "delivery",
+          "version": "0a89e6caeec9d6cd7ab5c695c7e2bf9576e43d3aa5a57902627bb0c53e7e7c3a",
+          "receipt": "3740393887d7bc005a3529312a49e712c79111e83101327c220a1b63e45a86fb",
+          "match": true,
+          "scripts": 0
+        },
+        {
+          "id": "edit",
+          "version": "2f12cbd594832f45b5dab4ad10ec5f8ea3acf9d211986fa50aa515b53cda0eaf",
+          "receipt": "2298249ec3a45b18ada692ccdfab3181bbd1c62c2a8a7c57474d733b7499e50a",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "layout",
+          "version": "a6835724483b69194651e4c481c4e7674f981712413cb4c2d148fe43d9f02a33",
+          "receipt": "c1eabb2ab05d28dba19c91f577f58984477441b4b150df11909b7db5c5527567",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "shutdown",
+          "version": "a3293b2ce2f1cc741a7a05117a103679aa6c7bea3998732a0e44bae9e958ed09",
+          "receipt": "760d50b77a7a38c6ecbc5455a4d86535939959147aee715923540540add2b8e4",
+          "match": false,
+          "scripts": 1
+        }
+      ]
+    },
+    {
+      "run": "50461436440",
+      "session": "cf2b6573771dd6681c0dd3a558bf5adf91e13058388db215562920792ca8c380",
+      "outcome": "Failed",
+      "exposure": [
+        {
+          "id": "delivery",
+          "version": "0a6356a52d8329107624d39c987bed6be02f6cb95ff10dde4fc66e5ddbcc13f0",
+          "receipt": "a134f3292a6fdb57d06245b634631eced7024d3cc9a9bd81fe6d510c74732a37",
+          "match": true,
+          "scripts": 0
+        },
+        {
+          "id": "edit",
+          "version": "2f12cbd594832f45b5dab4ad10ec5f8ea3acf9d211986fa50aa515b53cda0eaf",
+          "receipt": "ecd3c6e63119ad7e723253c44eddb6ab7db8116eaa0f39e3d9ca41ef4d646bdc",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "layout",
+          "version": "a6835724483b69194651e4c481c4e7674f981712413cb4c2d148fe43d9f02a33",
+          "receipt": "4809df5cac11a3db63401990a77bebb53bc71ce484b5618f0bec9bedd5261449",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "shutdown",
+          "version": "a3293b2ce2f1cc741a7a05117a103679aa6c7bea3998732a0e44bae9e958ed09",
+          "receipt": "11d351b3b6439f8667f5a0aa6896d085f753e48dde0c5088c2d3441e75e5df0a",
+          "match": false,
+          "scripts": 1
+        }
+      ]
+    },
+    {
+      "run": "50461436440",
+      "session": "1c45547c31877f822ed140f445451cf25596b2f3d67f6062a12954601e6c8bcb",
+      "outcome": "Failed",
+      "exposure": [
+        {
+          "id": "delivery",
+          "version": "a5265a14581d5723af49e7e4061527ebb19de52c220e0332fa9d6300c56e2053",
+          "receipt": "f2718c57df74518b5e6697322b714f35e286552a1ed11498221db02278ad9872",
+          "match": true,
+          "scripts": 0
+        },
+        {
+          "id": "edit",
+          "version": "2f12cbd594832f45b5dab4ad10ec5f8ea3acf9d211986fa50aa515b53cda0eaf",
+          "receipt": "d588e745dc89a3bafbca98fc45c3402867ec4e5c9c970d6341f67742680cd2e6",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "layout",
+          "version": "a6835724483b69194651e4c481c4e7674f981712413cb4c2d148fe43d9f02a33",
+          "receipt": "25f5d7192b1f0e5ae2839b8bc760ac52fb9b72e446e5d00949a6e933ab65824d",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "shutdown",
+          "version": "a3293b2ce2f1cc741a7a05117a103679aa6c7bea3998732a0e44bae9e958ed09",
+          "receipt": "685f17c7724f26a9e35d234da912c98bab2067a6cbe29bf51134ef3b2ce387c4",
+          "match": false,
+          "scripts": 1
+        }
+      ]
+    },
+    {
+      "run": "50461436440",
+      "session": "a0c4612f1f29eb37023961e150d616ad4f2942497b40cf8876878131e019471e",
+      "outcome": "Failed",
+      "exposure": [
+        {
+          "id": "delivery",
+          "version": "a5265a14581d5723af49e7e4061527ebb19de52c220e0332fa9d6300c56e2053",
+          "receipt": "d144d29a1b8b870e7118404bb5fdc79966347b22ac5ac057c1d0b18a14dd6921",
+          "match": true,
+          "scripts": 0
+        },
+        {
+          "id": "edit",
+          "version": "2f12cbd594832f45b5dab4ad10ec5f8ea3acf9d211986fa50aa515b53cda0eaf",
+          "receipt": "288f676a0d66692f854279bfd48b8a3026b3a7537d4c40f0c63d17edc991b2f5",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "layout",
+          "version": "a6835724483b69194651e4c481c4e7674f981712413cb4c2d148fe43d9f02a33",
+          "receipt": "8b29a6a2b08573ad093a22723a2bddf4026c97705b63c6291df42ac5977e8a70",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "shutdown",
+          "version": "a3293b2ce2f1cc741a7a05117a103679aa6c7bea3998732a0e44bae9e958ed09",
+          "receipt": "ded3260f763b429dd56a0935b1427e15ba1810118686a224fde921afa79fc2fa",
+          "match": false,
+          "scripts": 1
+        }
+      ]
+    },
+    {
+      "run": "50461436440",
+      "session": "79b5b04a86df4a3fc886abb5ce83f683bd10bf3acfdebb855e8bc55a4c52834a",
+      "outcome": "Completed",
+      "exposure": [
+        {
+          "id": "delivery",
+          "version": "a5265a14581d5723af49e7e4061527ebb19de52c220e0332fa9d6300c56e2053",
+          "receipt": "5dc5b880387e0b43d0c960da8f553fa87b3e6fee17682235c4f1b3c0c988eb22",
+          "match": true,
+          "scripts": 0
+        },
+        {
+          "id": "edit",
+          "version": "2f12cbd594832f45b5dab4ad10ec5f8ea3acf9d211986fa50aa515b53cda0eaf",
+          "receipt": "7b50436626ea920ef3e7460e6dce46305be6d40afeae1597cbe6889e36725125",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "layout",
+          "version": "a6835724483b69194651e4c481c4e7674f981712413cb4c2d148fe43d9f02a33",
+          "receipt": "d1af91323a83214f9fa9980b053febb7b5278b50faba80592086aa9d24954d63",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "shutdown",
+          "version": "a3293b2ce2f1cc741a7a05117a103679aa6c7bea3998732a0e44bae9e958ed09",
+          "receipt": "41d3f3598d94cbdfd9b364e5fb86d94c6d46363c1f8fa3cc4389427adffd70ad",
+          "match": false,
+          "scripts": 1
+        }
+      ]
+    },
+    {
+      "run": "50459888986",
+      "session": "26a0b40dd25feed0d21547e596b38cd062fe4c146f1f78dd24541210847c0dcf",
+      "outcome": "Failed",
+      "exposure": [
+        {
+          "id": "delivery",
+          "version": "0a6356a52d8329107624d39c987bed6be02f6cb95ff10dde4fc66e5ddbcc13f0",
+          "receipt": "4c070e2e7eaef49dd4b506774ebe8ccbcdc16e02178a11aae3157c111555f5ec",
+          "match": true,
+          "scripts": 0
+        },
+        {
+          "id": "edit",
+          "version": "2f12cbd594832f45b5dab4ad10ec5f8ea3acf9d211986fa50aa515b53cda0eaf",
+          "receipt": "f0944db189958ba34bcf2202bd6e11f754a9d4d0a710ed9fe8d684d2f7cf5dea",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "layout",
+          "version": "a6835724483b69194651e4c481c4e7674f981712413cb4c2d148fe43d9f02a33",
+          "receipt": "2968f44f6128428a3c5df888e1151531674e1c3d2b688550e1803334c24d7358",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "shutdown",
+          "version": "a3293b2ce2f1cc741a7a05117a103679aa6c7bea3998732a0e44bae9e958ed09",
+          "receipt": "598b1f95c5c7ac214dae6191c78d48fb5e3bc7f1ec284340c603883243242100",
+          "match": false,
+          "scripts": 1
+        }
+      ]
+    },
+    {
+      "run": "50459888986",
+      "session": "504595059dd9fb7880984717fa15b7936e6ab729ff5d52020d524e16cb6cd3be",
+      "outcome": "Failed",
+      "exposure": [
+        {
+          "id": "delivery",
+          "version": "a5265a14581d5723af49e7e4061527ebb19de52c220e0332fa9d6300c56e2053",
+          "receipt": "e5214c102571ecfb3a67350392b22edba7c0f69df50a079789bec981a4bab065",
+          "match": true,
+          "scripts": 0
+        },
+        {
+          "id": "edit",
+          "version": "2f12cbd594832f45b5dab4ad10ec5f8ea3acf9d211986fa50aa515b53cda0eaf",
+          "receipt": "a9ac0fafffbddd74189f916c3bc8f8e3673332f9a468d74f8c81d32f92df70d5",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "layout",
+          "version": "a6835724483b69194651e4c481c4e7674f981712413cb4c2d148fe43d9f02a33",
+          "receipt": "b53c698e5672ee977503048954a02f93d9addf58e65eb80d5ad3e2cc634ecffe",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "shutdown",
+          "version": "a3293b2ce2f1cc741a7a05117a103679aa6c7bea3998732a0e44bae9e958ed09",
+          "receipt": "d68071aca1d9c25cd06f41619b8f55623ed439de2ce303f1f516b85de4de17cb",
+          "match": true,
+          "scripts": 1
+        }
+      ]
+    },
+    {
+      "run": "50459888986",
+      "session": "db453f11f18ac7fe6a18b3810054bae74f7819472ef2713d14a781abf27983aa",
+      "outcome": "Completed",
+      "exposure": [
+        {
+          "id": "delivery",
+          "version": "a5265a14581d5723af49e7e4061527ebb19de52c220e0332fa9d6300c56e2053",
+          "receipt": "4ff6016ddbd9800441acc001110d030516bf912ea5b1e8ab72c81183c3142e3f",
+          "match": true,
+          "scripts": 0
+        },
+        {
+          "id": "edit",
+          "version": "2f12cbd594832f45b5dab4ad10ec5f8ea3acf9d211986fa50aa515b53cda0eaf",
+          "receipt": "7546c97216997f2934ba2f129b4e3bd45cb7429f74e3a845038c08837113064d",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "layout",
+          "version": "a6835724483b69194651e4c481c4e7674f981712413cb4c2d148fe43d9f02a33",
+          "receipt": "92395a9eeaa0fcf0d25533ec239b1965c07d7113db389bb0e7336cb15100a00f",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "shutdown",
+          "version": "a3293b2ce2f1cc741a7a05117a103679aa6c7bea3998732a0e44bae9e958ed09",
+          "receipt": "6f60b3963ca15cda44a610ab5efb95e6d569479999a3be29c16d27e776119cd8",
+          "match": true,
+          "scripts": 1
+        }
+      ]
+    },
+    {
+      "run": "50459888986",
+      "session": "dfe2e02e1e331a1ab1b503c75094d108da764805e81fce4dd4f6d7371d7be0fd",
+      "outcome": "Failed",
+      "exposure": [
+        {
+          "id": "delivery",
+          "version": "a5265a14581d5723af49e7e4061527ebb19de52c220e0332fa9d6300c56e2053",
+          "receipt": "6768351c5b16505e93134cd1954094ae00c5c16ac132e37448b7bd0c91210dc1",
+          "match": true,
+          "scripts": 0
+        },
+        {
+          "id": "edit",
+          "version": "2f12cbd594832f45b5dab4ad10ec5f8ea3acf9d211986fa50aa515b53cda0eaf",
+          "receipt": "50be5625040a29dfb781b64e44fbeefff48b487be9ba0f2f056d962e74bd09ac",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "layout",
+          "version": "a6835724483b69194651e4c481c4e7674f981712413cb4c2d148fe43d9f02a33",
+          "receipt": "c3ff6e8e24ce51021845a55c3a8abf9d87b439953d024450831fe4c7a1952860",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "shutdown",
+          "version": "a3293b2ce2f1cc741a7a05117a103679aa6c7bea3998732a0e44bae9e958ed09",
+          "receipt": "8703bf0f3a41d20611ffce092be3ceee19bdca1d3d1467df9b12c5ba9564aeae",
+          "match": true,
+          "scripts": 1
+        }
+      ]
+    },
+    {
+      "run": "50459888986",
+      "session": "e035c99bb29f1b78b718a2d8984299e23caf441f3731f1e491afa4a011c14505",
+      "outcome": "Failed",
+      "exposure": [
+        {
+          "id": "delivery",
+          "version": "311b3b7d78188e9ee5d087f128377173770b4066ee3bea778d5949b0b1e7021c",
+          "receipt": "8b35637004c9c66c70297f9e8691e995f0aa041f6c5e3cf7bf7fb4a81b742872",
+          "match": true,
+          "scripts": 0
+        },
+        {
+          "id": "edit",
+          "version": "2f12cbd594832f45b5dab4ad10ec5f8ea3acf9d211986fa50aa515b53cda0eaf",
+          "receipt": "4a096e262a1fb5b8094eb8cda76c20816ab8f08cf735b465bb6f08a1b51f6b9c",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "layout",
+          "version": "a6835724483b69194651e4c481c4e7674f981712413cb4c2d148fe43d9f02a33",
+          "receipt": "925b80c2bf7d8d6d2190b1ae14a5a4323017a355b51a8a7c9d8d0dcab8894f30",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "shutdown",
+          "version": "a3293b2ce2f1cc741a7a05117a103679aa6c7bea3998732a0e44bae9e958ed09",
+          "receipt": "467892e47e40166d313ab41d164fd767a38b28dedc638744cb7134665214680b",
+          "match": true,
+          "scripts": 1
+        }
+      ]
+    },
+    {
+      "run": "50459888986",
+      "session": "4a2b3764790caeef2e7f1535e91fed46ed843f7588c6cf7cead4bf8a9dd1cd46",
+      "outcome": "Failed",
+      "exposure": [
+        {
+          "id": "delivery",
+          "version": "311b3b7d78188e9ee5d087f128377173770b4066ee3bea778d5949b0b1e7021c",
+          "receipt": "1138f036eca74f61d33852bab9806e01fcf3a08c04f26c06f547b698dbb92632",
+          "match": true,
+          "scripts": 0
+        },
+        {
+          "id": "edit",
+          "version": "2f12cbd594832f45b5dab4ad10ec5f8ea3acf9d211986fa50aa515b53cda0eaf",
+          "receipt": "ec2a4237dd19574678b5b88397c76e9277b17d3e27c53a9b343ad899256eaeec",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "layout",
+          "version": "a6835724483b69194651e4c481c4e7674f981712413cb4c2d148fe43d9f02a33",
+          "receipt": "df8b8c6a857a9fb852dac6d1a62c550e2618eba4b23a40c6812310583ff46ba9",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "shutdown",
+          "version": "a3293b2ce2f1cc741a7a05117a103679aa6c7bea3998732a0e44bae9e958ed09",
+          "receipt": "9423731c9af01f838840bfe4d01c6b3247cdcd2bf3c7a8634c0991a5b663ead0",
+          "match": true,
+          "scripts": 1
+        }
+      ]
+    },
+    {
+      "run": "50459888986",
+      "session": "f589260c91fafffe41e59781a843b2a6c039ef5d6905fe476c0d2d88de4f8f06",
+      "outcome": "Failed",
+      "exposure": [
+        {
+          "id": "delivery",
+          "version": "311b3b7d78188e9ee5d087f128377173770b4066ee3bea778d5949b0b1e7021c",
+          "receipt": "052c9391399bab0c27cef2096386da77bb8619f07c0e9e55947b99ff499b1e18",
+          "match": true,
+          "scripts": 0
+        },
+        {
+          "id": "edit",
+          "version": "2f12cbd594832f45b5dab4ad10ec5f8ea3acf9d211986fa50aa515b53cda0eaf",
+          "receipt": "28fd19f4f5990ac10f229972ac91cda02a0753b580731f51f15b15aac6e6f002",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "layout",
+          "version": "a6835724483b69194651e4c481c4e7674f981712413cb4c2d148fe43d9f02a33",
+          "receipt": "f0c201ad6590d8a309406d067bebb1a693828743b37bb1fcd64ceb2816f3f779",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "shutdown",
+          "version": "a3293b2ce2f1cc741a7a05117a103679aa6c7bea3998732a0e44bae9e958ed09",
+          "receipt": "3043dd16bff4fec86438564f58626278a51906c4120f0093d08f7b9f0ee55aa5",
+          "match": true,
+          "scripts": 1
+        }
+      ]
+    },
+    {
+      "run": "50459888986",
+      "session": "a6aa9cd8154857e469b804b6ebcb3f9e609257d39f5f4681ece164e17940b98d",
+      "outcome": "Failed",
+      "exposure": [
+        {
+          "id": "delivery",
+          "version": "5a142073a00c08f8597566426f52577843ca6bff4ebbd0c8a1298948983c05ea",
+          "receipt": "44cbd8fb68bd2ff753f190d56193eff33cc563eb74ca55e9dc5e2686e4dba45c",
+          "match": true,
+          "scripts": 0
+        },
+        {
+          "id": "edit",
+          "version": "2f12cbd594832f45b5dab4ad10ec5f8ea3acf9d211986fa50aa515b53cda0eaf",
+          "receipt": "9f11dfcbe90d3ddd815cc24cf1b76bff2bbfb360be70d2db11fd1604eb6539c0",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "layout",
+          "version": "a6835724483b69194651e4c481c4e7674f981712413cb4c2d148fe43d9f02a33",
+          "receipt": "306c754d1a98f4f55225c4157af95741d8aa59d4da0899020aab7760e883ae51",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "shutdown",
+          "version": "a3293b2ce2f1cc741a7a05117a103679aa6c7bea3998732a0e44bae9e958ed09",
+          "receipt": "fbe702ca4cd87cfaf49541f5f6d0ebfc46ffffb32fb03bd0f0d86ef84ddcc5df",
+          "match": true,
+          "scripts": 1
+        }
+      ]
+    },
+    {
+      "run": "50459888986",
+      "session": "2c99bb4c7c6c7a68f49bd6608628d6f7dfde65530e44ac0c440760bb55bb8e87",
+      "outcome": "Failed",
+      "exposure": [
+        {
+          "id": "delivery",
+          "version": "5a142073a00c08f8597566426f52577843ca6bff4ebbd0c8a1298948983c05ea",
+          "receipt": "713141dccb6547e1f23658f8f72b297cfd81e884aecc2dd3f31cdaee75b80bcc",
+          "match": true,
+          "scripts": 0
+        },
+        {
+          "id": "edit",
+          "version": "2f12cbd594832f45b5dab4ad10ec5f8ea3acf9d211986fa50aa515b53cda0eaf",
+          "receipt": "86c5b92a3586dbef0ed47566062641dc0b99557195688788d6f5950c5bd4b62b",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "layout",
+          "version": "a6835724483b69194651e4c481c4e7674f981712413cb4c2d148fe43d9f02a33",
+          "receipt": "0cfff3d23962dd9eca58ed6b2a08758f64cb9fd6457d1d7cbc0c020bff8d7f63",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "shutdown",
+          "version": "a3293b2ce2f1cc741a7a05117a103679aa6c7bea3998732a0e44bae9e958ed09",
+          "receipt": "46a8c2bacc016cc9f092340c6c764911f706a69621f7d48f326e3520196ce3fe",
+          "match": true,
+          "scripts": 1
+        }
+      ]
+    },
+    {
+      "run": "50459888986",
+      "session": "1c5876c736e7b5586cc0797f10d972ab6fdf3ff28f5c3eab60f10bb2936154fd",
+      "outcome": "Failed",
+      "exposure": [
+        {
+          "id": "delivery",
+          "version": "5a142073a00c08f8597566426f52577843ca6bff4ebbd0c8a1298948983c05ea",
+          "receipt": "29b0f6e8be2bb9a131e1c988ab2a361a93a2e59230727045fc52c1f42ab6ec4a",
+          "match": true,
+          "scripts": 0
+        },
+        {
+          "id": "edit",
+          "version": "2f12cbd594832f45b5dab4ad10ec5f8ea3acf9d211986fa50aa515b53cda0eaf",
+          "receipt": "21bef7372e80b659c54a8ec9ae7261c972abede0c9981959bbeba4cf3dc33b2e",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "layout",
+          "version": "a6835724483b69194651e4c481c4e7674f981712413cb4c2d148fe43d9f02a33",
+          "receipt": "a4acd4a57869620b6e23ac1296cd817ba5c2160bd5de5bf1ee8294c9de0b33b1",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "shutdown",
+          "version": "a3293b2ce2f1cc741a7a05117a103679aa6c7bea3998732a0e44bae9e958ed09",
+          "receipt": "dc43e54f4475cf2a7d45f3dbd2e794da3c6f55bc6cb5815a7e0a5832bce3696c",
+          "match": true,
+          "scripts": 1
+        }
+      ]
+    },
+    {
+      "run": "50459888986",
+      "session": "fa748f0cb0a328aee4b9536ef2308ff383e1631022a6e8d636618f935ef97db9",
+      "outcome": "Failed",
+      "exposure": [
+        {
+          "id": "delivery",
+          "version": "e86663d6b3edc7ea0bf077e410c0874cfbb37a5a70162b69ed5218d351812e49",
+          "receipt": "3375fc7392ff00b66796e1ceba5d0b72b62668fd567f6d7ba677de5050b49b8c",
+          "match": true,
+          "scripts": 0
+        },
+        {
+          "id": "edit",
+          "version": "2f12cbd594832f45b5dab4ad10ec5f8ea3acf9d211986fa50aa515b53cda0eaf",
+          "receipt": "8e96f9d0f422218c6f3bec8507711682aa87e6dc6aff01d7f631174475ab7f7f",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "layout",
+          "version": "a6835724483b69194651e4c481c4e7674f981712413cb4c2d148fe43d9f02a33",
+          "receipt": "5e4598adc3f7faf1d38a608934df1657cbf2821d874215e571084f4acdcb8157",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "shutdown",
+          "version": "a3293b2ce2f1cc741a7a05117a103679aa6c7bea3998732a0e44bae9e958ed09",
+          "receipt": "2545e44f47794186177409450ad8eaf5f5fbecdf6523fc7f41d5995835df03c1",
+          "match": true,
+          "scripts": 1
+        }
+      ]
+    },
+    {
+      "run": "50459888986",
+      "session": "743f88dcc6ffbc66ae0ee298470b6e61e4e30f4c56860a550809c57589a51096",
+      "outcome": "Failed",
+      "exposure": [
+        {
+          "id": "delivery",
+          "version": "e86663d6b3edc7ea0bf077e410c0874cfbb37a5a70162b69ed5218d351812e49",
+          "receipt": "2c8e713a793c009b79b797ac8aa99ca459c7f37fe28a76643a23428fc59a9e3b",
+          "match": true,
+          "scripts": 0
+        },
+        {
+          "id": "edit",
+          "version": "2f12cbd594832f45b5dab4ad10ec5f8ea3acf9d211986fa50aa515b53cda0eaf",
+          "receipt": "f3fdf120be023480418e551e75f4d7d32999db77d86a324470e56b97e5af6797",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "layout",
+          "version": "a6835724483b69194651e4c481c4e7674f981712413cb4c2d148fe43d9f02a33",
+          "receipt": "2cb1d573314a84a7a7b47898f3a3f77aeb1bb22ff291ed087e552be1c75bb7b0",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "shutdown",
+          "version": "a3293b2ce2f1cc741a7a05117a103679aa6c7bea3998732a0e44bae9e958ed09",
+          "receipt": "5b81f59ccee9068ca61dbd953198175ad0eac52ce5c3b3151d575e1910beda5e",
+          "match": true,
+          "scripts": 1
+        }
+      ]
+    },
+    {
+      "run": "50459888986",
+      "session": "d00106cc7069288037c258fe2c805026bc2d70d08f374eecef043e0ce5619757",
+      "outcome": "Failed",
+      "exposure": [
+        {
+          "id": "delivery",
+          "version": "e86663d6b3edc7ea0bf077e410c0874cfbb37a5a70162b69ed5218d351812e49",
+          "receipt": "e0b86b7842dc09263d55b3658e70237ae8a560fa795382af47593968bcd116a4",
+          "match": true,
+          "scripts": 0
+        },
+        {
+          "id": "edit",
+          "version": "2f12cbd594832f45b5dab4ad10ec5f8ea3acf9d211986fa50aa515b53cda0eaf",
+          "receipt": "784be0c58fc6c7cd9a2020c659ad9ee1f4a79cae5459936476bbc986e8b48ac2",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "layout",
+          "version": "a6835724483b69194651e4c481c4e7674f981712413cb4c2d148fe43d9f02a33",
+          "receipt": "ebe11c3e50c0590484ff78d15df5b8e1740fb8dc3cd461032e83f04db9e7d1ec",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "shutdown",
+          "version": "a3293b2ce2f1cc741a7a05117a103679aa6c7bea3998732a0e44bae9e958ed09",
+          "receipt": "4a0bcfded6fa46266a131cc5116cea186dc25e426c88d0d5c03bb8db0d659611",
+          "match": true,
+          "scripts": 1
+        }
+      ]
+    },
+    {
+      "run": "50459888986",
+      "session": "b2aba3dd8c7ea19d8183f8dbec162f473bef026296b0586be6785de6eaa538f9",
+      "outcome": "Failed",
+      "exposure": [
+        {
+          "id": "delivery",
+          "version": "de31de6f92a5e394d44967b73b9be1414dda765df5d2c2612e74b1191accdea8",
+          "receipt": "660e1d91093befa5f087b932fd2009d00940c6439ea811e442e23272ec3c46ba",
+          "match": true,
+          "scripts": 0
+        },
+        {
+          "id": "edit",
+          "version": "2f12cbd594832f45b5dab4ad10ec5f8ea3acf9d211986fa50aa515b53cda0eaf",
+          "receipt": "0d6220e7be211e8ef789eb0e69dc0724517b76586cc44d79e11f8c145de4e012",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "layout",
+          "version": "a6835724483b69194651e4c481c4e7674f981712413cb4c2d148fe43d9f02a33",
+          "receipt": "17575cd17be5d81015c31a96c8aa3501dd54d62c1977b509cf0b87a1e8b494e1",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "shutdown",
+          "version": "a3293b2ce2f1cc741a7a05117a103679aa6c7bea3998732a0e44bae9e958ed09",
+          "receipt": "7622cb362e7d82adb495d2cde819f90942004aadc8606f0e1174b230ae34da69",
+          "match": true,
+          "scripts": 1
+        }
+      ]
+    },
+    {
+      "run": "50459888986",
+      "session": "eaaceb7895fcff99ecbd571b89963f767beec0937e2f665bf5b9496e4a8cb00a",
+      "outcome": "Failed",
+      "exposure": [
+        {
+          "id": "delivery",
+          "version": "de31de6f92a5e394d44967b73b9be1414dda765df5d2c2612e74b1191accdea8",
+          "receipt": "4f9a4a4e18c5bed798709ce1a6301e789269bf869b447308d83092e725120374",
+          "match": true,
+          "scripts": 0
+        },
+        {
+          "id": "edit",
+          "version": "2f12cbd594832f45b5dab4ad10ec5f8ea3acf9d211986fa50aa515b53cda0eaf",
+          "receipt": "b8b88e18895f3864896de1fa978c0f0e51aae7c8e297f09eef50e44e33b5deb8",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "layout",
+          "version": "a6835724483b69194651e4c481c4e7674f981712413cb4c2d148fe43d9f02a33",
+          "receipt": "e88aa2f52323a4b7d8015d5c9802d305839bc7f09cc6670c02120111f3b90782",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "shutdown",
+          "version": "a3293b2ce2f1cc741a7a05117a103679aa6c7bea3998732a0e44bae9e958ed09",
+          "receipt": "e2bd6e3c47927542b9879091e17ec6833a421ca50d1be733280aac272e30d636",
+          "match": true,
+          "scripts": 1
+        }
+      ]
+    },
+    {
+      "run": "50459888986",
+      "session": "1c54c8f7d9af79d0787366b945e8bf7a67e9ae84bf0317a84ec7a2697f1f9851",
+      "outcome": "Failed",
+      "exposure": [
+        {
+          "id": "delivery",
+          "version": "de31de6f92a5e394d44967b73b9be1414dda765df5d2c2612e74b1191accdea8",
+          "receipt": "5fee77e85903704c1682bc33cc74204a606bd426792ad01f03bca4ad28d97877",
+          "match": true,
+          "scripts": 0
+        },
+        {
+          "id": "edit",
+          "version": "2f12cbd594832f45b5dab4ad10ec5f8ea3acf9d211986fa50aa515b53cda0eaf",
+          "receipt": "c015a4518827009d3b4c38ef50140435b0174794157f2808979d88b7c00a8d98",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "layout",
+          "version": "a6835724483b69194651e4c481c4e7674f981712413cb4c2d148fe43d9f02a33",
+          "receipt": "fce595d86c023cbcb17cb1592768f9acc33616a22dd8f9fcf884f831147c3774",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "shutdown",
+          "version": "a3293b2ce2f1cc741a7a05117a103679aa6c7bea3998732a0e44bae9e958ed09",
+          "receipt": "35e0056686b0744c849983645c15aa85ae97fb83f0f878e8e3f5b0c10d4f5128",
+          "match": true,
+          "scripts": 1
+        }
+      ]
+    },
+    {
+      "run": "50459888986",
+      "session": "2d7ca63c77829b6662f00558fa849d7edb892cf2b9bbc058519642a5df2cd4ea",
+      "outcome": "Completed",
+      "exposure": [
+        {
+          "id": "delivery",
+          "version": "1b9223593abc64e6e632370229c38312360befc4a4cc3dd0b2469d6649c3fdff",
+          "receipt": "05d4586455f93aec84c5e79690cba8ad15f3c86b6554daabd7e5473fd5945988",
+          "match": true,
+          "scripts": 0
+        },
+        {
+          "id": "edit",
+          "version": "2f12cbd594832f45b5dab4ad10ec5f8ea3acf9d211986fa50aa515b53cda0eaf",
+          "receipt": "48d63b748f9a5ea590efe7700877fffb26c4c47fe48db3862c803f7c5ad07a80",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "layout",
+          "version": "a6835724483b69194651e4c481c4e7674f981712413cb4c2d148fe43d9f02a33",
+          "receipt": "535e73223129999eb42c7b1ac141c793737cda6f09a95451f608eb0069eb5b1e",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "shutdown",
+          "version": "a3293b2ce2f1cc741a7a05117a103679aa6c7bea3998732a0e44bae9e958ed09",
+          "receipt": "e3d34251788c5c5dece1c4af373a643a1c9ae9ac9bd69b48be74ac6892420e7c",
+          "match": true,
+          "scripts": 1
+        }
+      ]
+    },
+    {
+      "run": "50461939301",
+      "session": "e70238f1733b8c5c8ed55fb1e6ea060473f7a84c43687de587d1a0e7d12d7993",
+      "outcome": "Completed",
+      "exposure": [
+        {
+          "id": "delivery",
+          "version": "0a6356a52d8329107624d39c987bed6be02f6cb95ff10dde4fc66e5ddbcc13f0",
+          "receipt": "289e7f8749672346ea8c8c6ef2ef7761a017a500475510cfd590ed8690ca47e0",
+          "match": true,
+          "scripts": 0
+        },
+        {
+          "id": "edit",
+          "version": "2f12cbd594832f45b5dab4ad10ec5f8ea3acf9d211986fa50aa515b53cda0eaf",
+          "receipt": "f7c4ab6e25bbc378bebd295802884f1c655483f68315c38597dcafb6c64e64cd",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "layout",
+          "version": "a6835724483b69194651e4c481c4e7674f981712413cb4c2d148fe43d9f02a33",
+          "receipt": "300a8f74f4c29d3a4227034de06788918a0144deed841f19f9579644ec9cbd7d",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "shutdown",
+          "version": "a3293b2ce2f1cc741a7a05117a103679aa6c7bea3998732a0e44bae9e958ed09",
+          "receipt": "ced8925de3f0fdcfeddc89516f7a1f38c90a45be4af9f7a822d59925ef641c1d",
+          "match": true,
+          "scripts": 1
+        }
+      ]
+    },
+    {
+      "run": "50461939301",
+      "session": "a09ea77c886b875e194127f941fd59048d73faa72aa19c784a0ad00c6b664f51",
+      "outcome": "Failed",
+      "exposure": [
+        {
+          "id": "delivery",
+          "version": "0a6356a52d8329107624d39c987bed6be02f6cb95ff10dde4fc66e5ddbcc13f0",
+          "receipt": "412aa8212921564c7cd09384b842f028bad032f8feac80e47f5eaf83dae9be20",
+          "match": true,
+          "scripts": 0
+        },
+        {
+          "id": "edit",
+          "version": "2f12cbd594832f45b5dab4ad10ec5f8ea3acf9d211986fa50aa515b53cda0eaf",
+          "receipt": "73968ce16286b9b6f1918f24793ec4f074d70c7b345415e566e570824e13f27d",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "layout",
+          "version": "a6835724483b69194651e4c481c4e7674f981712413cb4c2d148fe43d9f02a33",
+          "receipt": "f3f2b2d5fbe6699383b3dd67f53c1305d3e8cd5c9161dd5ef6f8362085e87eb0",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "shutdown",
+          "version": "a3293b2ce2f1cc741a7a05117a103679aa6c7bea3998732a0e44bae9e958ed09",
+          "receipt": "b5f900c7d5cd78cafcfe2e93809beea80869639c7fa91bba8f23a4bf2afc4239",
+          "match": true,
+          "scripts": 1
+        }
+      ]
+    },
+    {
+      "run": "50461939301",
+      "session": "15356d5186a47a95e08c56807ed685e078d947a5404aec8a7d22e1e8bd9053fc",
+      "outcome": "Failed",
+      "exposure": [
+        {
+          "id": "delivery",
+          "version": "a5265a14581d5723af49e7e4061527ebb19de52c220e0332fa9d6300c56e2053",
+          "receipt": "a65ee0b5556f89bdddc42b1ccf1eb362d9355e745cb4b840422cfc99f1c76a73",
+          "match": true,
+          "scripts": 0
+        },
+        {
+          "id": "edit",
+          "version": "2f12cbd594832f45b5dab4ad10ec5f8ea3acf9d211986fa50aa515b53cda0eaf",
+          "receipt": "b612f4d58f467e23a4625cf6a098d5825adbb227b811318f2a128c0fe4b8630e",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "layout",
+          "version": "a6835724483b69194651e4c481c4e7674f981712413cb4c2d148fe43d9f02a33",
+          "receipt": "545c7ae1e955136b3e1130c97c5fd1ce187b6b55c49939314c1b5b0f63b3f1f7",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "shutdown",
+          "version": "a3293b2ce2f1cc741a7a05117a103679aa6c7bea3998732a0e44bae9e958ed09",
+          "receipt": "e6c492aa05a662b5e02d93f365e8b35f7aa811fcb97df29334eb203791182f08",
+          "match": true,
+          "scripts": 1
+        }
+      ]
+    },
+    {
+      "run": "50461939301",
+      "session": "dfeab6de795e72f9c8e837ce3f8b9b103fdf6f88f914cbdb2debf4744c198c12",
+      "outcome": "Failed",
+      "exposure": [
+        {
+          "id": "delivery",
+          "version": "a5265a14581d5723af49e7e4061527ebb19de52c220e0332fa9d6300c56e2053",
+          "receipt": "4fe26716732c06ed85e842fdcb6b429da5500dd5733d2bd3ce91c87a956f7c50",
+          "match": true,
+          "scripts": 0
+        },
+        {
+          "id": "edit",
+          "version": "2f12cbd594832f45b5dab4ad10ec5f8ea3acf9d211986fa50aa515b53cda0eaf",
+          "receipt": "b2ce41d6eb749f697dcd322ae9b73fe57e2c095739bd92c58c11cdf1c500c5f7",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "layout",
+          "version": "a6835724483b69194651e4c481c4e7674f981712413cb4c2d148fe43d9f02a33",
+          "receipt": "bb23ca49123f666c880e62986fa6712646e2201e2712c2e138f47901b60db07d",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "shutdown",
+          "version": "a3293b2ce2f1cc741a7a05117a103679aa6c7bea3998732a0e44bae9e958ed09",
+          "receipt": "6ea22e2992fd75496321c31c3f7530727c17091a5355f4b2a047124ca178386f",
+          "match": true,
+          "scripts": 1
+        }
+      ]
+    },
+    {
+      "run": "50461939301",
+      "session": "94877c5bba69bade0439e5a146ad010bf91ca77a480abcd8d47d95ce7bfdd56e",
+      "outcome": "Completed",
+      "exposure": [
+        {
+          "id": "delivery",
+          "version": "311b3b7d78188e9ee5d087f128377173770b4066ee3bea778d5949b0b1e7021c",
+          "receipt": "f773d832c17b8677930c1c9bb02b96009140a2fac470017c4ad53482d3b7e0f0",
+          "match": true,
+          "scripts": 0
+        },
+        {
+          "id": "edit",
+          "version": "2f12cbd594832f45b5dab4ad10ec5f8ea3acf9d211986fa50aa515b53cda0eaf",
+          "receipt": "c3b0790b165838e0f6c8879d5f18172593fa3af4532a7a1d27f591505d58bf0f",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "layout",
+          "version": "a6835724483b69194651e4c481c4e7674f981712413cb4c2d148fe43d9f02a33",
+          "receipt": "84a5569f37802cf5ab4020bcbddddc46018a3a1451a44cc4b908eb2a7690b502",
+          "match": false,
+          "scripts": 1
+        },
+        {
+          "id": "shutdown",
+          "version": "a3293b2ce2f1cc741a7a05117a103679aa6c7bea3998732a0e44bae9e958ed09",
+          "receipt": "f90270bc1c0281a622a646148eb5090418093db2bdaf516c59d74c101aee070a",
+          "match": true,
+          "scripts": 1
+        }
+      ]
+    }
+  ]
+}

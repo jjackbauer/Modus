@@ -43,3 +43,11 @@ class Feedback(unittest.TestCase):
         self.assertEqual(classify(b'[',b'[]'),'invalid-json')
         self.assertIsNone(classify(b'[]',b'[]'))
         self.assertIsNone(classify(b'[{}]',b'[]'))
+    def test_holdout_exposes_requirements_without_disclosing_seeds(self):
+        rows=adjudicate('6727e8a')
+        self.assertEqual([r['code'] for r in rows],['futureRecord','idLimit'])
+        text=directive(load('6727e8a'),rows)
+        self.assertNotIn('retain this user note',text)
+        self.assertNotIn('18446744073709551615',text)
+        self.assertTrue(all(r['severity']=='critical' for r in rows))
+        self.assertFalse(retrieve(study(),['file-storage','numeric-identifiers','schema-evolution'],True))

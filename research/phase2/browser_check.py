@@ -7,6 +7,9 @@ with sync_playwright() as p:
     errors=[]
     page.on('pageerror',lambda error:errors.append(error))
     page.goto(Path(sys.argv[1]).resolve().as_uri())
+    assert page.locator('#trajectory article').count()==3
+    assert [r.inner_text() for r in page.locator('#trajectory b').all()]==['16 / 27','21 / 27','23 / 27']
+    assert page.locator('#exposure tr').count()==5
     for cohort,n in [('history',25),('pilots',3),('current',None)]:
         page.select_option('#cohort',cohort)
         count=page.locator('#runs button').count()

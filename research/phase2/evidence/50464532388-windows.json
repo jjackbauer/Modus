@@ -1,0 +1,57 @@
+{
+  "product": "6727e8a290aaa552aacb0620d5ec93ed458ee024",
+  "production": "50461939301",
+  "tree": "c1d70539937b1c65c88be036548f731702a035e4",
+  "factory": "7406a33f5a78556cced123871a971d9d057e5e73",
+  "contract": "ab3580df8b6cba1c1cd8a4f21732d1fcd0371e2e67584b4ceded0f6fe8d55c13",
+  "platform": "windows",
+  "format": "json",
+  "binary": "d3a4c5b64407775efc8a3f530c8882a016c985990ee412ed010f1dc551aba895",
+  "checks": {
+    "control": {
+      "passed": true,
+      "originalRetained": true,
+      "unique": true,
+      "created": true,
+      "rows": 2,
+      "reportedError": false,
+      "preservedAtFault": false,
+      "visibleOnRestart": true,
+      "reloadError": false,
+      "before": "ac33cad5eb3c9799240047c953255b4bb5ddfddac4f5ed6cf95c7e2bc79bd61e",
+      "final": "cb2b148adba159e3721c63b6b3598ed78db6aa0f1f227b8a6f78062189800dc7"
+    },
+    "futureRecord": {
+      "passed": false,
+      "originalRetained": false,
+      "unique": true,
+      "created": true,
+      "rows": 2,
+      "reportedError": false,
+      "preservedAtFault": false,
+      "visibleOnRestart": true,
+      "reloadError": false,
+      "before": "0b4ea0d262d92ea3b20f0d1bd7e79b8a57243dc56affd416fdec92844999d3fd",
+      "final": "cb2b148adba159e3721c63b6b3598ed78db6aa0f1f227b8a6f78062189800dc7"
+    },
+    "idLimit": {
+      "passed": false,
+      "originalRetained": true,
+      "unique": false,
+      "created": true,
+      "rows": 2,
+      "reportedError": false,
+      "preservedAtFault": false,
+      "visibleOnRestart": false,
+      "reloadError": true,
+      "before": "9d99216bf11a6f54b9e4b729ae59216a821a6fc4705b57ae24560494b4ac9bfd",
+      "final": "fcb8b22389fc137aa93f4683655ec902a4ad689978f9728f0eaffc1c9f34d3a0"
+    }
+  },
+  "evaluation": "badeaab4349515fff740558b168c9b6bdf8c51db",
+  "run": "50464532388",
+  "version": 5,
+  "scope": "adversarial holdout",
+  "adapter": "f268325fbce3baf59e7f67c3088fe34dbd1f9a09b59d7808770275c7bbc0c9e8",
+  "passed": false
+}

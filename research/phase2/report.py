@@ -33,6 +33,15 @@ def build():
         else:
             native.append(r)
     supplemental=HERE/'reaudit-result.json'
+    trajectory=HERE/'trajectory.json'
+    path=HERE/'fieldstudy.json'
+    matched=None
+    if trajectory.exists():
+        from lineage import compare
+        matched=json.loads(trajectory.read_bytes())
+        if compare(matched['run'],matched['revision'],current,HERE/'evidence')!=matched:
+            raise ValueError('matched study does not reproduce')
+    exposure=json.loads(path.read_bytes()) if path.exists() else None
     decisions=[d for d in observed if isinstance(d,dict) and 'state' in d and isinstance(d['state'],dict) and 'nativeRejected' in d]
     for r in current:
         matching=[d for d in decisions if d['state']['product']==r['product'] and d['state']['tree']==r.get('tree')
@@ -40,7 +49,7 @@ def build():
         r['diagnoses']=[dict(route=d['route'],failed=d['state']['D'],verified=len(d['state']['V']),unknown=len(d['state']['U'])) for d in matching]
         if any(d['nativeRejected'] for d in matching):
             r['independent']=False
-    return dict(supplemental=json.loads(supplemental.read_bytes()) if supplemental.exists() else None,quarantined=quarantined,calibration=json.loads((HERE/"calibration.json").read_bytes()),current=current,pilots=pilots,history=frozen,native=native,lessons=study(),decisions=decisions)
+    return dict(trajectory=matched,fieldstudy=exposure,supplemental=json.loads(supplemental.read_bytes()) if supplemental.exists() else None,quarantined=quarantined,calibration=json.loads((HERE/"calibration.json").read_bytes()),current=current,pilots=pilots,history=frozen,native=native,lessons=study(),decisions=decisions)
 
 if __name__=='__main__':
     data=json.dumps(build(),separators=(',',':')).replace('<',r'\u003c')

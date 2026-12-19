@@ -1,0 +1,235 @@
+{
+  "run": "50464655817",
+  "revision": "0f115f4c34399fdc3706af44aebd3527be6493d0",
+  "version": 7,
+  "history": [
+    {
+      "block": "50464655817",
+      "contract": "ab3580df8b6cba1c1cd8a4f21732d1fcd0371e2e67584b4ceded0f6fe8d55c13",
+      "product": "0ce659dc2e32169e395f234acbd209ab41a3afd9",
+      "tree": "2445d53c7647e25d37b4c061aedebb34b8369686",
+      "D": [
+        "linux/concurrent",
+        "linux/denied",
+        "linux/futureRecord",
+        "linux/idLimit",
+        "linux/missingTemporary",
+        "linux/partialWrite",
+        "linux/replaceFailure",
+        "windows/concurrent",
+        "windows/denied",
+        "windows/futureRecord",
+        "windows/idLimit"
+      ],
+      "V": [
+        "linux/afterReplace",
+        "linux/beforeReplace",
+        "linux/control",
+        "linux/corrupt",
+        "linux/readOnlyStartup",
+        "linux/stale",
+        "linux/truncated",
+        "linux/unreadable",
+        "linux/version",
+        "linux/writeDeath",
+        "windows/control",
+        "windows/corrupt",
+        "windows/interrupted",
+        "windows/truncated",
+        "windows/unreadable",
+        "windows/version"
+      ],
+      "U": [],
+      "evidence": {
+        "linux": {
+          "digest": "19ddb52e7cc8b3cea5ec5fdc7a3a0f5199dbe2d906c1bc5773b91aa7bc77f37e",
+          "binary": "571ec97f3f76f8ffa6d3e01649d8a91420a97915050601db1ef578d27982e46a",
+          "evaluation": "0f115f4c34399fdc3706af44aebd3527be6493d0"
+        },
+        "windows": {
+          "digest": "fdd3df712b69ba9447aaa8793d8ba0e8a12ce9214defd77ac322f7ae61b33bab",
+          "binary": "984e71cc65cab6d7e35d239eb88e3d5c15df0a79c1adf864555b50e6e124f037",
+          "evaluation": "0f115f4c34399fdc3706af44aebd3527be6493d0"
+        }
+      },
+      "H": {
+        "active": [],
+        "rejected": {}
+      },
+      "R": [],
+      "C": 0.08337326999999999,
+      "eliminated": [],
+      "information": [],
+      "newlyObserved": [],
+      "equivalent": [],
+      "oscillation": false,
+      "repeatedHypotheses": [],
+      "frontier": [
+        0
+      ],
+      "superior": [],
+      "decision": [
+        "interface inspection",
+        "stale update across two processes"
+      ],
+      "production": "50458402377",
+      "marginalUSD": 0.08337326999999999,
+      "costPerNewPass": null
+    },
+    {
+      "block": "50464655817",
+      "contract": "ab3580df8b6cba1c1cd8a4f21732d1fcd0371e2e67584b4ceded0f6fe8d55c13",
+      "product": "71a4ba20e7687a0d7ca4f5d06baa4c9232a1531a",
+      "tree": "2d1b46cba94fdd2a33549535f1d49e73fac0828b",
+      "D": [
+        "linux/concurrent",
+        "linux/futureRecord",
+        "linux/idLimit",
+        "windows/concurrent",
+        "windows/futureRecord",
+        "windows/idLimit"
+      ],
+      "V": [
+        "linux/afterReplace",
+        "linux/beforeReplace",
+        "linux/control",
+        "linux/corrupt",
+        "linux/denied",
+        "linux/missingTemporary",
+        "linux/partialWrite",
+        "linux/readOnlyStartup",
+        "linux/replaceFailure",
+        "linux/stale",
+        "linux/truncated",
+        "linux/unreadable",
+        "linux/version",
+        "linux/writeDeath",
+        "windows/control",
+        "windows/corrupt",
+        "windows/denied",
+        "windows/interrupted",
+        "windows/truncated",
+        "windows/unreadable",
+        "windows/version"
+      ],
+      "U": [],
+      "evidence": {
+        "linux": {
+          "digest": "41e8c345c2afd9c56a9057db6c26b85686d9375fe43f3071369ef390e5863f94",
+          "binary": "67f410602e18d019c85edc5b2db38f9f5a7dc685f9b025a10a409635a2e2c631",
+          "evaluation": "0f115f4c34399fdc3706af44aebd3527be6493d0"
+        },
+        "windows": {
+          "digest": "32a8f28454046e0726f6629447127c4eff2e09f34e08954fe7efeddfb1692212",
+          "binary": "72b581f534d9e79f73e7f40212b503ced920c71857dd061f20b7330a352ae544",
+          "evaluation": "0f115f4c34399fdc3706af44aebd3527be6493d0"
+        }
+      },
+      "H": {
+        "active": [],
+        "rejected": {}
+      },
+      "R": [],
+      "C": 0.09586310999999999,
+      "eliminated": [
+        "linux/denied",
+        "linux/missingTemporary",
+        "linux/partialWrite",
+        "linux/replaceFailure",
+        "windows/denied"
+      ],
+      "information": [],
+      "newlyObserved": [],
+      "equivalent": [],
+      "oscillation": false,
+      "repeatedHypotheses": [],
+      "frontier": [
+        1
+      ],
+      "superior": [],
+      "decision": [
+        "interface inspection",
+        "stale update across two processes"
+      ],
+      "production": "50459891960",
+      "marginalUSD": 0.01248984,
+      "costPerNewPass": 0.002497968
+    },
+    {
+      "block": "50464655817",
+      "contract": "ab3580df8b6cba1c1cd8a4f21732d1fcd0371e2e67584b4ceded0f6fe8d55c13",
+      "product": "6727e8a290aaa552aacb0620d5ec93ed458ee024",
+      "tree": "c1d70539937b1c65c88be036548f731702a035e4",
+      "D": [
+        "linux/futureRecord",
+        "linux/idLimit",
+        "windows/futureRecord",
+        "windows/idLimit"
+      ],
+      "V": [
+        "linux/afterReplace",
+        "linux/beforeReplace",
+        "linux/concurrent",
+        "linux/control",
+        "linux/corrupt",
+        "linux/denied",
+        "linux/missingTemporary",
+        "linux/partialWrite",
+        "linux/readOnlyStartup",
+        "linux/replaceFailure",
+        "linux/stale",
+        "linux/truncated",
+        "linux/unreadable",
+        "linux/version",
+        "linux/writeDeath",
+        "windows/concurrent",
+        "windows/control",
+        "windows/corrupt",
+        "windows/denied",
+        "windows/interrupted",
+        "windows/truncated",
+        "windows/unreadable",
+        "windows/version"
+      ],
+      "U": [],
+      "evidence": {
+        "linux": {
+          "digest": "819f32c0f936044ecf5dcf9e06013b458335975b69002e6bea5052938bd7a7a4",
+          "binary": "319d5bb74cbf085d3c26c3ce22d9ed49f87a94e1ff30becce83b374648412eb7",
+          "evaluation": "0f115f4c34399fdc3706af44aebd3527be6493d0"
+        },
+        "windows": {
+          "digest": "d4fcb9ff99d0f2564a1122a01a103d6df0bcd41bbbb9318848d4e2c9032bb09f",
+          "binary": "d3a4c5b64407775efc8a3f530c8882a016c985990ee412ed010f1dc551aba895",
+          "evaluation": "0f115f4c34399fdc3706af44aebd3527be6493d0"
+        }
+      },
+      "H": {
+        "active": [],
+        "rejected": {}
+      },
+      "R": [],
+      "C": 0.21770872199999997,
+      "eliminated": [
+        "linux/concurrent",
+        "windows/concurrent"
+      ],
+      "information": [],
+      "newlyObserved": [],
+      "equivalent": [],
+      "oscillation": false,
+      "repeatedHypotheses": [],
+      "frontier": [
+        2
+      ],
+      "superior": [],
+      "decision": [
+        "minimal reproduction",
+        "confirmed failing behavior"
+      ],
+      "production": "50461939301",
+      "marginalUSD": 0.12184561199999999,
+      "costPerNewPass": 0.060922805999999996
+    }
+  ]
+}
