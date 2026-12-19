@@ -553,5 +553,237 @@
       }
     ],
     "evidenceNote": "Two title-only edits reached the list with a new title and lost unchanged fields. The event trace alone did not distinguish this from an input-routing issue. Original failure labels retained in failures."
+  },
+  {
+    "run": "50415924780",
+    "attempt": "1",
+    "factory": "6dbd31bc5da299bb40b4e728021a0cf734208e9c",
+    "contract": "ab3580df8b6cba1c1cd8a4f21732d1fcd0371e2e67584b4ceded0f6fe8d55c13",
+    "outcome": "failed",
+    "windows": "success",
+    "linux": "success",
+    "vision": "failure",
+    "bound": true,
+    "retries": 1,
+    "dispatches": 14,
+    "inputTokens": 3740089,
+    "outputTokens": 37933,
+    "used": [
+      [
+        "dispatch",
+        "721c2cf15199c8355230510ef65473c6a6a03d856d905408f091bc5080ceaa16"
+      ],
+      [
+        "edit",
+        "2f12cbd594832f45b5dab4ad10ec5f8ea3acf9d211986fa50aa515b53cda0eaf"
+      ],
+      [
+        "layout",
+        "645581613113f1af751c6ac0245ffdc5436755a9ab197d64cf43354f3f0eed7c"
+      ],
+      [
+        "shutdown",
+        "a3293b2ce2f1cc741a7a05117a103679aa6c7bea3998732a0e44bae9e958ed09"
+      ]
+    ],
+    "methods": [
+      [
+        "dispatch",
+        "6b11e445424d9892c52432ed556be68f2b5432c19e314ef02528eb7cb8209c78"
+      ],
+      [
+        "edit",
+        "809cf4236c759b603d90974f145b94a2c42ca043bbc1c3187d31cea6ac371f69"
+      ],
+      [
+        "layout",
+        "a24f20936667ec1f20fe1d49324a1f52032131950332d5f1ba383e09ef2cfa16"
+      ],
+      [
+        "shutdown",
+        "dca6f0a706c3157c475f40777f09d4212e8eee37a8465561fdc14d3d61c7ec9c"
+      ]
+    ],
+    "failures": [],
+    "signals": [
+      [
+        "delivery",
+        "failed",
+        "02ab914407bfbb8f06a22ba4ba6462501a00dacf03091eb57213ef708b3b40ee"
+      ],
+      [
+        "layout",
+        "failed",
+        "ae3aa2872765e3d2e6daca908ffc0cb04a14e88cd55e07090df98f75b5b6c380"
+      ],
+      [
+        "layout",
+        "failed",
+        "0e4c3d40ec27e3744f5137bad4fe60e21d5515b911d46be33a9ac123b930bc4e"
+      ]
+    ],
+    "cases": [],
+    "applied": [
+      "048d1737776233f3435e3a4c8b7bcd4ebb1db74a358c6baf96923a962efa1158",
+      "076226f6af00be5a5d55b909981a5155bb2769061e53c35d55d270459fc9bfba",
+      "0c9c56a38808e3ee6f8ed14e7aa8cf790d5302b15a976180c01257aa8e222db7",
+      "1988c91f69a199d92efe360dd9637c6e6f58a016595bb58631fd4e331c2ffe83",
+      "a83dfcf1abb98d3dada6def3004721e4f8c1d0e5a2bb44489ee8e107f7643eed"
+    ],
+    "recurring": [],
+    "evidenceNote": "Replayed the original operator, native Linux and visual-release artifacts. Counted two visual QA sessions in telemetry/session-traces.jsonl. Verdict unchanged. Trace SHA256 c9185c6c9b3dea3c943100954cb6a5c45f70e259d7564730bd786751f7f6ce76"
+  },
+  {
+    "run": "50419007045",
+    "attempt": "1",
+    "factory": "d815d6376749e862819398fc4a6b3866f07301fc",
+    "contract": "ab3580df8b6cba1c1cd8a4f21732d1fcd0371e2e67584b4ceded0f6fe8d55c13",
+    "outcome": "failed",
+    "windows": "success",
+    "linux": "success",
+    "vision": "failure",
+    "bound": true,
+    "retries": 0,
+    "dispatches": 11,
+    "inputTokens": 1399581,
+    "outputTokens": 18102,
+    "used": [
+      [
+        "dispatch",
+        "721c2cf15199c8355230510ef65473c6a6a03d856d905408f091bc5080ceaa16"
+      ],
+      [
+        "edit",
+        "2f12cbd594832f45b5dab4ad10ec5f8ea3acf9d211986fa50aa515b53cda0eaf"
+      ],
+      [
+        "layout",
+        "feb14866b2664e66e41269444ccf3d3a9fa92c168b11453edd2101fc92b8bb34"
+      ],
+      [
+        "shutdown",
+        "a3293b2ce2f1cc741a7a05117a103679aa6c7bea3998732a0e44bae9e958ed09"
+      ]
+    ],
+    "methods": [
+      [
+        "dispatch",
+        "6b11e445424d9892c52432ed556be68f2b5432c19e314ef02528eb7cb8209c78"
+      ],
+      [
+        "edit",
+        "809cf4236c759b603d90974f145b94a2c42ca043bbc1c3187d31cea6ac371f69"
+      ],
+      [
+        "layout",
+        "fb1fe237b18eb1b6b18533ed68f97f18573e8d9f660a189078612b95cec15a4c"
+      ],
+      [
+        "shutdown",
+        "dca6f0a706c3157c475f40777f09d4212e8eee37a8465561fdc14d3d61c7ec9c"
+      ]
+    ],
+    "failures": [],
+    "signals": [
+      [
+        "delivery",
+        "failed",
+        "9f086d4960ce9689b1472c3cbddd382d9b1a941975528353db265a301cfdf005"
+      ],
+      [
+        "layout",
+        "failed",
+        "fe1fda5c8cf5824063ad4cb40917067a796c955b11e7acb4a4703c34c9c24bfe"
+      ]
+    ],
+    "cases": [],
+    "applied": [
+      "048d1737776233f3435e3a4c8b7bcd4ebb1db74a358c6baf96923a962efa1158",
+      "076226f6af00be5a5d55b909981a5155bb2769061e53c35d55d270459fc9bfba",
+      "0c9c56a38808e3ee6f8ed14e7aa8cf790d5302b15a976180c01257aa8e222db7",
+      "1988c91f69a199d92efe360dd9637c6e6f58a016595bb58631fd4e331c2ffe83",
+      "a83dfcf1abb98d3dada6def3004721e4f8c1d0e5a2bb44489ee8e107f7643eed"
+    ],
+    "recurring": [],
+    "evidenceNote": "Replayed the original operator, native Linux and visual-release artifacts. Counted two visual QA sessions in telemetry/session-traces.jsonl. Verdict unchanged. Trace SHA256 7ddb761b3cf597317e38914820654738db779900f37df6cdc8efbb7c836c50eb"
+  },
+  {
+    "run": "50425077729",
+    "attempt": "1",
+    "factory": "5a12281a7290d372dc07372e6b802ea040a556df",
+    "contract": "ab3580df8b6cba1c1cd8a4f21732d1fcd0371e2e67584b4ceded0f6fe8d55c13",
+    "outcome": "passed",
+    "windows": "success",
+    "linux": "success",
+    "vision": "success",
+    "bound": true,
+    "retries": 0,
+    "dispatches": 10,
+    "inputTokens": 922802,
+    "outputTokens": 13642,
+    "used": [
+      [
+        "dispatch",
+        "721c2cf15199c8355230510ef65473c6a6a03d856d905408f091bc5080ceaa16"
+      ],
+      [
+        "edit",
+        "2f12cbd594832f45b5dab4ad10ec5f8ea3acf9d211986fa50aa515b53cda0eaf"
+      ],
+      [
+        "layout",
+        "804ced9783ed905ca8c800f9bbdd5136d9817ebc4fe0213913ead2091f6a0e56"
+      ],
+      [
+        "shutdown",
+        "a3293b2ce2f1cc741a7a05117a103679aa6c7bea3998732a0e44bae9e958ed09"
+      ]
+    ],
+    "methods": [
+      [
+        "dispatch",
+        "6b11e445424d9892c52432ed556be68f2b5432c19e314ef02528eb7cb8209c78"
+      ],
+      [
+        "edit",
+        "809cf4236c759b603d90974f145b94a2c42ca043bbc1c3187d31cea6ac371f69"
+      ],
+      [
+        "layout",
+        "fb1fe237b18eb1b6b18533ed68f97f18573e8d9f660a189078612b95cec15a4c"
+      ],
+      [
+        "shutdown",
+        "dca6f0a706c3157c475f40777f09d4212e8eee37a8465561fdc14d3d61c7ec9c"
+      ]
+    ],
+    "failures": [],
+    "signals": [
+      [
+        "delivery",
+        "passed",
+        "0c0620f33659069b9a65741d512805369d82d06f1669516170049acd0b185342"
+      ],
+      [
+        "layout",
+        "passed",
+        "7e0c36e1802e8b1d7e04b4b4a7a3daf1c7f90ba345d58cb3768b4667fca93fcf"
+      ],
+      [
+        "layout",
+        "passed",
+        "21cbba1968e8d9f58d244e49c4edf2595c7eb2538b29372add7983c24058fc2f"
+      ]
+    ],
+    "cases": [],
+    "applied": [
+      "048d1737776233f3435e3a4c8b7bcd4ebb1db74a358c6baf96923a962efa1158",
+      "076226f6af00be5a5d55b909981a5155bb2769061e53c35d55d270459fc9bfba",
+      "0c9c56a38808e3ee6f8ed14e7aa8cf790d5302b15a976180c01257aa8e222db7",
+      "1988c91f69a199d92efe360dd9637c6e6f58a016595bb58631fd4e331c2ffe83",
+      "a83dfcf1abb98d3dada6def3004721e4f8c1d0e5a2bb44489ee8e107f7643eed"
+    ],
+    "recurring": [],
+    "evidenceNote": "Replayed the original operator, native Linux and visual-release artifacts. Counted two visual QA sessions in telemetry/session-traces.jsonl. Verdict unchanged. Trace SHA256 d9bf1ffa3f7c8878f0412f5f82067ed8a506cb19230618d1361025fef9d0954d"
   }
 ]

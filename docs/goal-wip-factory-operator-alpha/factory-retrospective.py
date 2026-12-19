@@ -135,12 +135,15 @@ def summarize(win, linux, run, attempt, sha, windows_status, linux_status, visio
                    and all(proof.get(k) and proof[k] == delivery.get(k) for k in
                            ("runId", "factorySha", "mergedSha", "mergedTreeSha", "contractDigest", "windowsBinarySha256")))
     sessions = trial.get("dispatch", []) if bound else []
-    trace = vision / "session-traces.jsonl"
-    if bound and trace.is_file() and not trace.is_symlink() and trace.stat().st_size < 1000000:
+    trace = vision / "telemetry" / "session-traces.jsonl"
+    if bound and windows and vision_status in ("success","failure") and trace.is_file() and not trace.is_symlink() and trace.stat().st_size < 1000000:
         for line in trace.read_bytes().splitlines():
             if line.strip():
                 session=json.loads(line)
-                if session.get("AgentDefinitionId",{}).get("Value")=="factory.delivery-qa":
+                if (session.get("AgentDefinitionId",{}).get("Value")=="factory.delivery-qa"
+                        and session.get("WorkItemId",{}).get("Value")==delivery.get("workItemId")
+                        and session.get("SessionId",{}).get("Value")
+                        and all(s.get("SessionId")!=session["SessionId"] for s in sessions)):
                     sessions.append(session)
     used, applied, methods = set(), set(), set()
     sessions_seen = {digest(s["SessionId"]["Value"]) for s in sessions if isinstance(s.get("SessionId"), dict)}
