@@ -76,3 +76,22 @@ class Controls(unittest.TestCase):
         d=decide(pin,{},'absent','-','-')
         self.assertEqual(len(d['state']['U']),22)
         self.assertIsNone(d['brief'])
+
+class FrozenTrajectory(unittest.TestCase):
+    def test_three_runs_under_one_evaluator(self):
+        from report import build
+        study=build()['trajectory']
+        self.assertEqual([len(s['V']) for s in study['history']],[16,21,23])
+        self.assertTrue(all(not s['R'] and not s['U'] for s in study['history']))
+        self.assertEqual(study['history'][2]['eliminated'],['linux/concurrent','windows/concurrent'])
+        self.assertEqual(study['history'][2]['frontier'],[2])
+    def test_missing_secondary_control_prevents_a_comparable_windows_verdict(self):
+        from decision import decide
+        b=json.loads((HERE/'lineage.json').read_bytes())['6727e8a']
+        r=json.loads((HERE/'evidence/50464655817-6727e8a-windows.json').read_bytes())
+        self.assertTrue(r.pop('recordControl')['passed'])
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)/'data'
+            p.write_text(json.dumps(r))
+            with self.assertRaisesRegex(ValueError,'secondary control'):
+                decide(b['pin'],{'windows':p},r['run'],r['evaluation'],b['linux'])

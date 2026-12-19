@@ -34,7 +34,7 @@ def inspection(invoke,seed,size=100000):
     """Line-delimited JSON, UTC integer seconds. Malformed rows count independently of filters."""
     rng=random.Random(seed)
     events=[dict(timestamp=t,service=s,level=l,message=str(i)+' 🌐')
-            for i,(t,s,l) in enumerate([(59,'billing','error'),(60,'billing','error'),(61,'Billing','warn')]+[
+            for i,(t,s,l) in enumerate([(59,'billing','error'),(60,'billing','error'),(61,'Billing','warn'),(3600,'billing','error'),(3599,'billing','error'),(58,'billing','error'),(62,'billing','error')]+[
                 (rng.randrange(7200),rng.choice(['billing','Billing','東京']),rng.choice(['warn','info','error'])) for _ in range(size)])]
     malformed=['{','[]','{}','{"timestamp":true,"service":"billing","level":"error","message":"err"}']
     def test(rows):

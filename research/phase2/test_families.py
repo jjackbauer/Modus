@@ -13,3 +13,10 @@ class Case(unittest.TestCase):
         def empty(store,commands):
             return b'[]',[{} for _ in commands]
         self.assertFalse(any(evolution(empty,51).values()))
+    def test_counterexamples_and_original_legacy_binary_boundary(self):
+        from family_controls import calibrate
+        results=calibrate(20261219,120)
+        self.assertFalse(results['legacy']['observations']['unterminated'])
+        self.assertIn('atomicImport',results['maintenance']['detected']['duplicates'])
+        self.assertIn('initial/count',results['inspection']['detected']['inclusive'])
+        self.assertEqual(results['productionExecutions'],0)

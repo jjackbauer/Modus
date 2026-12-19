@@ -52,3 +52,11 @@ The stricter workflow binds the actual Linux and Windows bytes to the evidence, 
 ## 05   Preserve the denominators
 
 `executions.jsonl` is an append-only canonical hash chain anchored in Git. The learning chain is independent. Git anchors are tamper-evident within a trusted history, not external signatures. Keep delivery status, independent rejection, missing verification and calibrated disagreement separate. The dashboard derives later diagnostic overlays without rewriting prior records. Failed model sessions and later attempts overlap. Queue, billed runner charges, provider invoices, external reasoning time and developer labor have different units. Unknown money stays unknown.
+
+## 06   Revise the evaluator without relabeling history
+
+The producer manifest, verifier revision and verifier run are independent identities. The v3 Linux worker could lose the producer pin while switching identity. The mixed receipt failed at the decision boundary. v4 forwards that pin explicitly and calibrates focus and the conflict observation. A supplemental release requires the original delivery file digest, a current proof and byte equality between independently rebuilt and evaluated executables. Later workflows require a pin in the environment and stop if it is absent.
+
+The v5 holdout is diagnostic only. v6 adds its three Linux checks to the original 22. v7 also requires two Windows cases and an extra positive control. On TSV inputs the JSON-only checks do not apply. The matched replays are kept separate from the original production target and the follow-up retains its own v6 protocol. A rejected model judgment stays in evidence even if it contradicts another review. A conflict is an evaluator issue until a design discrepancy is demonstrated.
+
+The holdout path stages one additional, explicitly scoped experiment beyond the ordinary repair follow-up limit. It checks the exact archived product, OS, binary, contract, initial control, run, adapter revision and receipt digest. No inference is dispatched by the evaluator. The bounded guidance concerns external record preservation and ID capacity. The suite, reference implementation and payloads remain outside the production workspace. This extra study decision is a factory-developer intervention.

@@ -1,0 +1,53 @@
+{
+  "scope": "evaluator calibration only",
+  "seed": 20261219,
+  "additionalEvents": 100000,
+  "maintenance": {
+    "positive": 9,
+    "detected": {
+      "duplicates": [
+        "atomicImport"
+      ],
+      "by-title": [
+        "newProperties",
+        "search",
+        "sort",
+        "exported",
+        "roundTrip"
+      ]
+    }
+  },
+  "inspection": {
+    "positive": 15,
+    "detected": {
+      "inclusive": [
+        "initial/count",
+        "initial/inspect",
+        "initial/time",
+        "initial/export",
+        "reversed/count",
+        "reversed/time",
+        "reversed/export"
+      ],
+      "sorted": [
+        "initial/inspect",
+        "initial/export",
+        "reversed/inspect",
+        "reversed/export"
+      ]
+    }
+  },
+  "legacy": {
+    "sha256": "a97e7709483b50e03357a36d660ca50356bc751bcbcc8cdc832abd5941a285a3",
+    "observations": {
+      "original": true,
+      "empty": true,
+      "reordering": true,
+      "duplicates": true,
+      "bad-fields": true,
+      "unterminated": false
+    }
+  },
+  "adapter": "ad2556d45317a40dbd91798726dbc4d647be6312b22e27880e27809e87ed6513",
+  "productionExecutions": 0
+}
