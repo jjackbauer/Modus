@@ -1,12 +1,13 @@
 name: Factory Rust todo delivery
 on:
   push:
-    branches: [feature/wip-factory-rust-todo-e2e]
+    branches: [research/production-integrity-4724599]
+    paths: ['research/integrity/pilot.txt']
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: factory-rust-todo-e2e
+  group: integrity-research-pilot
   cancel-in-progress: false
 jobs:
   operator-ui:
