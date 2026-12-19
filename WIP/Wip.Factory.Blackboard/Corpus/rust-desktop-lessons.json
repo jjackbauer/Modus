@@ -25,7 +25,7 @@
   },
   "delivery": {
     "Skill": "Preserve an independently verified path from a clean launch through mutation, close, fresh launch and invalid input.",
-    "Rule": "Exercise the same production state transitions on both platforms. A local build or one successful platform is insufficient.",
+    "Rule": "Exercise production transitions on both platforms. Compare native screenshots with the approved design. Reject missing images, unreadable task titles, layout drift, clipped labels or a failed blind read.",
     "Script": "trace-store",
     "Escalation": "Isolate persistence from rendering. Verify the same commit, data directory and locked dependencies after a clean restart."
   },

@@ -316,6 +316,34 @@ public sealed class ImplementationStageTests
         Assert.Empty(global::Wip.Factory.Adaptation.FactoryRolePack.DeliveryQaProfile.Tools);
     }
 
+    [Fact]
+    public void VisionReview_GivenMissingVetoedOrMisreadScreens_RefusesApproval()
+    {
+        var witness="sha256:"+Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes("canvas 8402")));
+        string Reply(string title="Canvas 8402", int veto=-1, int count=9, bool duplicate=false) =>
+            JsonSerializer.Serialize(new { title, choice="pass", screens=VisionReview.States.Take(count)
+                .Select((s,i)=>new { state=duplicate?"empty":s, choice=i==veto?"rework":"pass", finding="Observed layout for "+s }) });
+        Assert.True(VisionReview.Evaluate(Reply(),witness).Passed);
+        Assert.False(VisionReview.Evaluate(Reply("Canvas 8403"),witness).Passed);
+        Assert.False(VisionReview.Evaluate(Reply(veto:5),witness).Passed);
+        Assert.False(VisionReview.Evaluate(Reply(count:8),witness).Passed);
+        Assert.False(VisionReview.Evaluate(Reply(duplicate:true),witness).Passed);
+        Assert.False(VisionReview.Evaluate("""{"choice":"pass","reason":"looks ok"}""",witness).Passed);
+        Assert.False(VisionReview.Evaluate(null,witness).Passed);
+    }
+
+    [Fact]
+    public void VisionReview_GivenSwappedScreen_RejectsBeforeInference()
+    {
+        var path=Path.GetTempFileName();
+        try
+        {
+            File.WriteAllBytes(path,new byte[48]);
+            Assert.Throws<InvalidDataException>(()=>VisionReview.LoadPanel(path,"sha256:"+new string('f',64)));
+        }
+        finally { File.Delete(path); }
+    }
+
     private static string SampleDesign(string palette) => JsonSerializer.Serialize(new
     {
         designSystem = new

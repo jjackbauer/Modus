@@ -25,6 +25,9 @@ public static class Program
 
         var verb = args.Length > 1 ? args[1] : string.Empty;
 
+        if (verb is "vision-release")
+            return await VisionReview.VerifyReleaseAsync(args);
+
         if (verb is "ui")
         {
             return await FactoryOperatorUi.RunAsync(args);

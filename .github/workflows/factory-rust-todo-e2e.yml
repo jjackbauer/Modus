@@ -91,7 +91,7 @@ jobs:
       - name: Verify tool boundaries and cancellation before live model execution
         run: dotnet test WIP/Wip.Factory.Agents.Tests/Wip.Factory.Agents.Tests.csproj --filter "FullyQualifiedName~Executor_GivenLargeToolHistory|FullyQualifiedName~ToolGateway_GivenRecursiveRustGlob|FullyQualifiedName~ToolGateway_GivenLongRustFile|FullyQualifiedName~ToolGateway_GivenCargoWorkspace|FullyQualifiedName~Executor_GivenMalformedToolBatch|FullyQualifiedName~ToolGateway_GivenUnifiedContext|FullyQualifiedName~ToolGateway_GivenApplyPatchConflict|FullyQualifiedName~DeliveryEnvironment_GivenCancelledStartup|FullyQualifiedName~Dispatcher_GivenMoreThanThreeToolErrors" --logger "console;verbosity=normal"
       - name: Check actual locked Cargo build and test boundary
-        run: dotnet test WIP/Wip.Factory.Host.Tests/Wip.Factory.Host.Tests.csproj --filter "FullyQualifiedName~BuildCandidate_GivenRootCargoManifest|FullyQualifiedName~DesktopContract_GivenCandidateExits|FullyQualifiedName~RetryImplementation_GivenQuarantinedEvent|FullyQualifiedName~RustDesktopPrompt_GivenRecoveryOrdinal|FullyQualifiedName~Rework_GivenBudgetExhausted|FullyQualifiedName~Status_GivenRejectedReview" --logger "console;verbosity=normal"
+        run: dotnet test WIP/Wip.Factory.Host.Tests/Wip.Factory.Host.Tests.csproj --filter "FullyQualifiedName~VisionReview_Given|FullyQualifiedName~BuildCandidate_GivenRootCargoManifest|FullyQualifiedName~DesktopContract_GivenCandidateExits|FullyQualifiedName~RetryImplementation_GivenQuarantinedEvent|FullyQualifiedName~RustDesktopPrompt_GivenRecoveryOrdinal|FullyQualifiedName~Rework_GivenBudgetExhausted|FullyQualifiedName~Status_GivenRejectedReview" --logger "console;verbosity=normal"
       - name: Install browser driver
         run: |
           npm install --no-save --no-package-lock playwright@1.51.1
@@ -151,9 +151,42 @@ jobs:
             artifacts/linux-delivery/linux-proof.json
             artifacts/linux-delivery/native-executable/
           if-no-files-found: warn
+  visual-release:
+    needs: [operator-ui, linux-native]
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Build trusted visual reviewer without candidate artifacts
+        run: dotnet build WIP/Wip.Factory.Host/Wip.Factory.Host.csproj
+      - uses: actions/download-artifact@v4
+        with:
+          name: operator-ui-probe-evidence
+          path: artifacts/windows
+      - uses: actions/download-artifact@v4
+        with:
+          name: native-linux-delivery-evidence
+          path: artifacts/linux
+      - name: Require independent multimodal judgments of both released binaries
+        env:
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+        run: dotnet WIP/Wip.Factory.Host/bin/Debug/net10.0/Wip.Factory.Host.dll factory vision-release artifacts/windows artifacts/linux artifacts/vision
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: visual-release-evidence
+          path: |
+            artifacts/vision/*.json
+            artifacts/vision/telemetry/session-traces.jsonl
+          if-no-files-found: error
   retrospective:
     if: always()
-    needs: [operator-ui, linux-native]
+    needs: [operator-ui, linux-native, visual-release]
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
@@ -167,6 +200,7 @@ jobs:
         env:
           WINDOWS_RESULT: ${{ needs.operator-ui.result }}
           LINUX_RESULT: ${{ needs.linux-native.result }}
+          VISION_RESULT: ${{ needs.visual-release.result }}
         run: |
           python3 -I docs/goal-wip-factory-operator-alpha/test_factory_retrospective.py
           python3 -I docs/goal-wip-factory-operator-alpha/factory-retrospective.py finish \

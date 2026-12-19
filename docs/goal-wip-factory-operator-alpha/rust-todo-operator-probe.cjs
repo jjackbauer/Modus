@@ -613,7 +613,17 @@ function verifyDispatch(manifest) {
     assert.equal(qa.decision,'pass');
     assert.equal(qa.VisualEvidence.phase,'delivery');
     assert.equal(qa.VisualEvidence.pointer,true);
-    writeFileSync(path.join(dir,'delivery-qa.json'),JSON.stringify(qa,null,2));
+    assert.equal(qa.vision.Passed,true);
+    assert.equal(qa.vision.Phase,'delivery');
+    assert.equal(qa.vision.Head,review.headSha);
+    assert.equal(qa.vision.Design,approved.Digest);
+    assert.equal(qa.vision.Contract,approved.Contract);
+    assert.equal(qa.vision.Binary,qa.VisualEvidence.binary);
+    assert.equal(Object.keys(qa.vision.Images).length,9);
+    for(const [state,digest] of Object.entries(qa.vision.Images))
+      assert.equal(qa.VisualEvidence.captures['qa-'+state+'.png'],digest);
+    const qaBytes=Buffer.from(JSON.stringify(qa,null,2));
+    writeFileSync(path.join(dir,'delivery-qa.json'),qaBytes);
     const bundlePath=path.join(workspace,'delivered.bundle');
     git('bundle','create',bundlePath,'main');
     git('bundle','verify',bundlePath);
@@ -626,7 +636,7 @@ function verifyDispatch(manifest) {
     writeFileSync(path.join(dir,'delivered.bundle'),bundle);
     const delivery={factorySha:process.env.GITHUB_SHA,runId:process.env.GITHUB_RUN_ID,
       attempt:process.env.GITHUB_RUN_ATTEMPT,workItemId:submission.workItemId,baseSha:baseline,
-      designDigest:approved.Digest,visualDigest:shaByte(readFileSync(path.join(folder,'visual.json'))),
+      designDigest:approved.Digest,qaDigest:shaByte(qaBytes),visualDigest:shaByte(readFileSync(path.join(folder,'visual.json'))),
       reviewedSha:review.headSha,mergedSha,mergedTreeSha,contractDigest:sha(contract),
       reviewDigest:review.reviewDigest,bundleSha256:shaByte(bundle),windowsBinary:exes[0].name,
       windowsBinarySha256:binarySha256,releaseRecordDigest:release.RecordDigest,windowsEvidence:matching[0].name};
@@ -674,6 +684,12 @@ function verifyDispatch(manifest) {
     }
     // Retain the driver's own evidence from this run only, including failed observations.
     const {readdirSync,lstatSync}=require('node:fs');
+    const qaReports=path.join(control,'delivery-qa');
+    if(existsSync(qaReports))for(const name of readdirSync(qaReports)){
+      if(!/^[0-9a-f]{40}\.json$/.test(name))continue;
+      const p=path.join(qaReports,name);
+      if(lstatSync(p).isFile())retain('qa-review-'+name,readFileSync(p));
+    }
     manifest.designReviews=[];
     const designs=path.join(control,'desktop-design');
     if(existsSync(designs) && !lstatSync(designs).isSymbolicLink()){

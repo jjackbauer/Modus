@@ -1,6 +1,7 @@
 """Trusted Daymark screen and pointer oracle. Product data cannot select actions or code."""
 import hashlib
 import json
+import secrets
 import time
 from PIL import Image, ImageGrab
 
@@ -116,7 +117,10 @@ def review(approved, binary, evidence, scenarios, app, focused, keys):
         frame=ImageGrab.grab(bbox=box)
         require(focused(app)==box,"unstable-window")
         path=evidence/("qa-"+name+".png")
-        frame.save(path)
+        # Persist and share only the application client. Never transmit the desktop
+        # behind transparent native window borders or the runner's title bar.
+        panel,_=client(frame)
+        panel.save(path)
         captures[path.name]=digest(path.read_bytes())
         x,y=check(frame,colors,state,priority)
         return box[0]+x,box[1]+y
@@ -133,7 +137,9 @@ def review(approved, binary, evidence, scenarios, app, focused, keys):
     shot("editor","editor")
     click(787,549)
     shot("required","invalid")
-    for x,y,value in [(310,196,"Canvas"),(310,291,"Studio"),(300,384,"2035-08-19"),(610,384,priority)]:
+    # The conversation contains neither this text nor a list of candidate answers.
+    title = "Canvas "+str(1000+secrets.randbelow(9000))
+    for x,y,value in [(310,196,title),(310,291,"Studio"),(300,384,"2035-08-19"),(610,384,priority)]:
         click(x,y)
         keys.hotkey("ctrl","a")
         keys.write(value,interval=.04)
@@ -151,5 +157,6 @@ def review(approved, binary, evidence, scenarios, app, focused, keys):
     shot("reopened","unchecked")
     return dict(passed=True,design=approved["Digest"],head=approved["Head"],contract=approved["Contract"],
                 phase=approved["phase"],binary=binary,priority=priority,pointer=True,
+                witness=digest(title.casefold().encode()),
                 checks=["palette","geometry","empty","labels","validation","row-columns","priority-chip",
                         "checkbox-create-complete-reopen","filtered-visibility"],captures=captures)

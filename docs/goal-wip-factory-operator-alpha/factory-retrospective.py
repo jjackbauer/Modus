@@ -105,7 +105,19 @@ def number(value):
     return value if type(value) is int and 0 <= value < 10**12 else 0
 
 
-def summarize(win, linux, run, attempt, sha, windows_status, linux_status):
+def vision_bound(folder, delivery, proof):
+    for phase, binary in (("release",delivery.get("windowsBinarySha256")),("linux",proof.get("binarySha256"))):
+        record = read(folder / (phase+".json"), {})
+        result = record.get("verdict", {})
+        if not (all(record.get(k) and record[k] == delivery.get(k) for k in ("runId","factorySha","mergedSha"))
+                and result.get("Phase")==phase and result.get("Passed") is True and len(result.get("Images",{}))==9
+                and result.get("Design")==delivery.get("designDigest") and result.get("Binary")==binary
+                and result.get("Head")==delivery.get("reviewedSha") and result.get("Contract")==delivery.get("contractDigest")):
+            return False
+    return True
+
+
+def summarize(win, linux, run, attempt, sha, windows_status, linux_status, vision_status="skipped"):
     trial = read(win / "trial.json", {})
     delivery = read(win / "delivery.json", {})
     proof = read(linux / "linux-proof.json", {})
@@ -116,12 +128,20 @@ def summarize(win, linux, run, attempt, sha, windows_status, linux_status):
                and delivery.get("factorySha") == sha and delivery.get("attempt") == attempt
                and contract_hash and delivery.get("contractDigest") == "sha256:" + contract_hash
                and read(win / "result.json", {}).get("status") == "windows-release-verified")
-    success = bool(windows and linux_status == "success" and proof.get("verifierRun") == run
+    vision = win.parent / "visual-release-evidence"
+    success = bool(windows and vision_status=="success" and vision_bound(vision,delivery,proof) and linux_status == "success" and proof.get("verifierRun") == run
                    and proof.get("verifierSha") == sha and proof.get("platform") == "linux"
                    and number(proof.get("cargoPassedTests")) and proof.get("scenarios") == [s["id"] for s in read(contract)["desktop"]]
                    and all(proof.get(k) and proof[k] == delivery.get(k) for k in
                            ("runId", "factorySha", "mergedSha", "mergedTreeSha", "contractDigest", "windowsBinarySha256")))
     sessions = trial.get("dispatch", []) if bound else []
+    trace = vision / "session-traces.jsonl"
+    if bound and trace.is_file() and not trace.is_symlink() and trace.stat().st_size < 1000000:
+        for line in trace.read_bytes().splitlines():
+            if line.strip():
+                session=json.loads(line)
+                if session.get("AgentDefinitionId",{}).get("Value")=="factory.delivery-qa":
+                    sessions.append(session)
     used, applied, methods = set(), set(), set()
     sessions_seen = {digest(s["SessionId"]["Value"]) for s in sessions if isinstance(s.get("SessionId"), dict)}
     for entry in (win / "lesson-use").glob("*.json"):
@@ -186,7 +206,7 @@ def summarize(win, linux, run, attempt, sha, windows_status, linux_status):
                         steps.append(["shutdown", scenario["id"], i])
                         cases.append(dict(Contract=contract_hash, Lesson="shutdown", Scenario=scenario["id"], Step=i,
                                           Cause="close-timeout", Evidence=evidence, Result="failed"))
-    outcome = "passed" if success else "failed" if "failure" in (windows_status, linux_status) else "incomplete"
+    outcome = "passed" if success else "failed" if "failure" in (windows_status, linux_status, vision_status) else "incomplete"
     if outcome == "failed" and cases:
         # A later failure does not prove an earlier transition remained broken.
         # Label only the last rejected revision if it ended the run.
@@ -199,12 +219,23 @@ def summarize(win, linux, run, attempt, sha, windows_status, linux_status):
                         case["Result"] = "failed"
     if success:
         rows.append(["delivery", "passed", digest((linux / "linux-proof.json").read_bytes())])
+        for phase in ("release","linux"):
+            rows.append(["layout","passed",digest((vision / (phase+".json")).read_bytes())])
+    elif bound and vision_status=="failure":
+        rows.append(["delivery","failed",digest(run+"|"+sha+"|vision|"+attempt)])
     elif bound and windows and linux_status == "failure":
         rows.append(["delivery", "failed", digest(run + "|" + sha + "|linux|" + attempt)])
+    if bound:
+        # Never promote free-form image content, only bounded outcome and receipt digest.
+        for file in [*win.glob("qa-review-*.json"),*vision.glob("*.json")]:
+            report=read(file,{})
+            verdict=report.get("vision",report.get("verdict",{}))
+            if verdict.get("Passed") is False and verdict.get("Contract")=="sha256:"+str(contract_hash):
+                rows.append(["layout","failed",digest(file.read_bytes())])
     retrylog = win / "remediation.jsonl"
     retries = sum(1 for line in retrylog.read_bytes().splitlines() if b'"allowed":true' in line) if bound and retrylog.is_file() else 0
     return dict(run=run, attempt=attempt, factory=sha, contract=contract_hash, outcome=outcome,
-                windows=windows_status, linux=linux_status, bound=bound, retries=retries, dispatches=len(sessions),
+                windows=windows_status, linux=linux_status, vision=vision_status, bound=bound, retries=retries, dispatches=len(sessions),
                 inputTokens=sum(number(s.get("InputTokens")) for s in sessions),
                 outputTokens=sum(number(s.get("OutputTokens")) for s in sessions),
                 used=sorted(used), methods=sorted(methods), failures=steps, signals=rows, cases=cases, applied=sorted(applied),
@@ -239,7 +270,7 @@ def copy_metrics(source, dest):
 
 def finish(win, linux, dest):
     current = summarize(win, linux, os.environ["GITHUB_RUN_ID"], os.environ["GITHUB_RUN_ATTEMPT"],
-                        os.environ["GITHUB_SHA"], os.environ["WINDOWS_RESULT"], os.environ["LINUX_RESULT"])
+                        os.environ["GITHUB_SHA"], os.environ["WINDOWS_RESULT"], os.environ["LINUX_RESULT"], os.environ["VISION_RESULT"])
     write_rows(dest, load_rows(win / "corpus"))
     write_rows(dest, [receipt(*row) for row in current["signals"]])
     fresh = {c["Evidence"] for c in current["cases"]}

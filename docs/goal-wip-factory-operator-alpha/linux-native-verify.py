@@ -82,6 +82,13 @@ def main():
     system = json.loads((incoming/"design-system.json").read_bytes())
     visual = json.loads((folder/"visual.json").read_bytes())
     qa = json.loads((incoming/"delivery-qa.json").read_bytes())
+    vision = qa["vision"]
+    require(digest(incoming/"delivery-qa.json")==delivered["qaDigest"] and vision["Passed"] is True
+            and vision["Phase"]=="delivery" and vision["Design"]==binding["Digest"]
+            and vision["Head"]==binding["Head"] and vision["Contract"]==binding["Contract"]
+            and vision["Binary"]==qa["VisualEvidence"]["binary"] and len(vision["Images"])==9
+            and all(qa["VisualEvidence"]["captures"]["qa-"+s+".png"]==v for s,v in vision["Images"].items()),
+            "unbound or rejected multimodal review")
     require(binding["Digest"] == "sha256:"+hashlib.sha256(binding["Design"].encode()).hexdigest()
             == delivered["designDigest"] == system["designDigest"] == visual["design"] == qa["Digest"],
             "Windows design approval mismatch")

@@ -245,7 +245,7 @@ internal static class DesktopContractRunner
                 results.Add(new ScenarioResult(scenario.Id, true, null, null, AcceptanceContract.DigestOf(line + proof)));
             }
             await File.WriteAllLinesAsync(Path.Combine(evidence, "frames.log"), lines, cancellationToken).ConfigureAwait(false);
-            return new ContractRunResult(true, results, contract.Digest) { VisualEvidence = visual };
+            return new ContractRunResult(true, results, contract.Digest) { VisualEvidence = visual, CaptureDirectory = evidence };
         }
         finally
         {

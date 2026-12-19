@@ -40,6 +40,17 @@ class RetrospectiveTests(unittest.TestCase):
         self.assertEqual(trial["summarize"](*args, "failure", "skipped")["outcome"], "failed")
         self.assertEqual(trial["summarize"](*args, "cancelled", "skipped")["signals"], [])
 
+    def test_both_visual_receipts_must_match_the_delivery(self):
+        d=dict(runId="1",factorySha="a",mergedSha="b",windowsBinarySha256="c",
+               designDigest="d",contractDigest="e",reviewedSha="f")
+        proof=dict(binarySha256="g")
+        for phase,binary in (("release","c"),("linux","g")):
+            self.assertFalse(trial["vision_bound"](self.root,d,proof))
+            trial["save"](self.root / (phase+".json"),dict(**d,verdict=dict(Phase=phase,Passed=True,
+                Images={str(i):i for i in range(9)},Head="f",Design="d",Contract="e",Binary=binary)))
+        self.assertTrue(trial["vision_bound"](self.root,d,proof))
+        self.assertFalse(trial["vision_bound"](self.root,d,dict(binarySha256="changed")))
+
     def test_unknown_metric_drops_text_and_never_becomes_usage(self):
         row = dict(run="1", attempt="1", factory="a"*40, outcome="failed", contract="b"*64,
                    inputTokens=-500, outputTokens="secret", error="secret")

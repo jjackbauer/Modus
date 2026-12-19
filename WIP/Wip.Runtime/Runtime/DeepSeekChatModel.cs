@@ -39,6 +39,10 @@ public sealed class DeepSeekChatModel : IChatModel
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     };
 
+    // Attachments stay scoped to a single tool-free invocation. Raw images never
+    // enter the conversation ledger, tool results or serialized session traces.
+    public IReadOnlyList<ReadOnlyMemory<byte>> PngImages { get; init; } = [];
+
     private readonly HttpClient _httpClient;
     private readonly DeepSeekModelProviderOptions _options;
     private readonly DeepSeekThinkingMode _thinking;
@@ -273,6 +277,18 @@ public sealed class DeepSeekChatModel : IChatModel
                 + ". Invoke only these names through tool calls. Historical names and unavailable tools are not permissions. "
                 + "If required work cannot be completed with this set, report INCOMPLETE instead of inventing a tool.";
             messagePayloads = [.. messagePayloads, MapMessage(ChatMessage.User(reminder), toolNames)];
+        }
+
+        if (PngImages.Count != 0)
+        {
+            var user = Array.FindLastIndex(messagePayloads, m => m.Role == "user");
+            if (user < 0 || request.Tools.Count != 0 || request.ModelId != "deepseek-flash" ||
+                PngImages.Count > 20 || PngImages.Any(p => p.Length is < 24 or > 1048576))
+                throw new InvalidOperationException("Invalid vision request.");
+            var parts = new List<object> { new { type = "text", text = messagePayloads[user].Content } };
+            foreach (var png in PngImages)
+                parts.Add(new { type = "image_url", image_url = new { url = "data:image/png;base64," + Convert.ToBase64String(png.Span) } });
+            messagePayloads[user] = messagePayloads[user] with { Content = parts };
         }
 
         var payload = new DeepSeekChatHttpRequest(
@@ -714,7 +730,7 @@ public sealed class DeepSeekChatModel : IChatModel
 
     private sealed record DeepSeekMessagePayload(
         [property: JsonPropertyName("role")] string Role,
-        [property: JsonPropertyName("content")] string Content,
+        [property: JsonPropertyName("content")] object Content,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull),
          JsonPropertyName("tool_calls")] IReadOnlyList<DeepSeekToolCallPayload>? ToolCalls,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull),

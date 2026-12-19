@@ -237,6 +237,7 @@ public sealed record ContractRunResult(
     string ContractDigest)
 {
     internal JsonElement? VisualEvidence { get; init; }
+    internal string? CaptureDirectory { get; init; }
 
     [JsonIgnore]
     public string FailureSummary => string.Join(
