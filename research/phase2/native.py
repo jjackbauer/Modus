@@ -35,7 +35,7 @@ class Process:
         self.root.cleanup()
         self.stderr.close()
 
-def probe(binary, fmt, out, *, explicit_conflict=False):
+def probe(binary, fmt, out, *, explicit_conflict=False, stress=False):
     classify=runpy.run_path(str(HERE.parent/'integrity/daymark.py'))['classify_json']
     driver=runpy.run_path(str(HERE.parents[1]/'WIP/Wip.Factory.Host/Factory/desktop_gui.py'))
     keys=driver['keys']
@@ -66,6 +66,9 @@ def probe(binary, fmt, out, *, explicit_conflict=False):
         path=folder/('tasks.'+fmt)
         path.write_bytes(initial)
         os.chown(folder,UID,UID)
+        if case=='readOnlyStartup':
+            os.chown(folder,0,0)
+            folder.chmod(0o555)
         if case=='unreadable': path.chmod(0)
         if case=='stale':
             for suffix in (path.name+'.tmp','.'+path.name+'.tmp'):
@@ -93,6 +96,18 @@ def probe(binary, fmt, out, *, explicit_conflict=False):
                 return fp.read(65536)
         try:
             app=launch(case if case in INJECT else '')
+            if case=='readOnlyStartup':
+                visible=screen(app)
+                readonlyError='load error' in visible
+                loaded='original' in visible
+                lockDenied=b'Permission denied' in os.pread(app.stderr.fileno(),32768,0)
+                app.kill()
+                folder.chmod(0o755)
+                os.chown(folder,UID,UID)
+                after=screen(launch())
+                return dict(passed=(loaded or readonlyError) and read()==initial and 'original' in after,
+                    loadError=readonlyError,visibleOnFirstOpen=loaded,permissionDenied=lockDenied,
+                    recoveredOnRestart='original' in after,preservedAtFault=read()==initial)
             if case=='denied':
                 # Fail after successful load. Directory ownership remains with the evaluator.
                 os.chown(folder,0,0)
@@ -133,6 +148,20 @@ def probe(binary, fmt, out, *, explicit_conflict=False):
                 create(app,'fresh')
             for child in apps: child.kill()
             data=read()
+            if case in ('idLimit','futureRecord'):
+                expected=json.loads(initial)[0]
+                records=json.loads(data)
+                ids=[r['id'] for r in records]
+                unique=len(ids)==len(set(ids))
+                after=screen(launch())
+                retained=expected in records
+                added=any(r['title']=='fresh' for r in records)
+                refusal=(unchanged and error and not added)
+                safe=unique and retained and added and 'original' in after and 'fresh' in after
+                return dict(passed=refusal or safe,preservedAtFault=unchanged,reportedError=error,
+                    originalRetained=retained,unique=unique,created=added,rows=len(records),
+                    visibleOnRestart='original' in after,reloadError='load error' in after,
+                    before=hashlib.sha256(initial).hexdigest(),final=hashlib.sha256(data).hexdigest())
             if case in ('corrupt','truncated','version','unreadable'):
                 passed=unchanged and error and 'saved locally' not in visible
             else:
@@ -171,6 +200,11 @@ def probe(binary, fmt, out, *, explicit_conflict=False):
     cases=dict(control=good,corrupt=b'!damaged',truncated=good[:-2],version=b'{"version":999,"rows":[]}',
                unreadable=good,denied=good,stale=good,concurrent=good)
     cases.update({k:good for k in sorted(INJECT)})
+    if stress:
+        check(not tsv,'JSON contract required')
+        cases=dict(control=good,readOnlyStartup=good,
+            futureRecord=json.dumps([dict(original,notes='retain this user note',schemaVersion=2)]).encode(),
+            idLimit=json.dumps([dict(original,id=2**64-1)]).encode())
     for case,initial in cases.items():
         with tempfile.TemporaryDirectory() as temp:
             home=Path(temp)
