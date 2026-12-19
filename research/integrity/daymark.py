@@ -31,7 +31,7 @@ def lock_windows(path, share):
     return release
 
 
-def probe(binary, *, legacy_tsv=False):
+def probe(binary, *, legacy_tsv=False, launcher=None, profiles=None):
     driver = runpy.run_path(str(DRIVER))
     keys = driver['keys']
     keys.PAUSE = .08
@@ -44,7 +44,7 @@ def probe(binary, *, legacy_tsv=False):
     for case, initial in dict(control=good, corrupt=b'!damaged', truncated=good[:-2],
                               version=b'{"version":999,"rows":[]}', unreadable=good,
                               denied=good, interrupted=good).items():
-        with tempfile.TemporaryDirectory() as home:
+        with tempfile.TemporaryDirectory(dir=profiles) as home:
             path = Path(home) / ("daymark/tasks.tsv" if legacy_tsv else "daymark/tasks.json")
             path.parent.mkdir()
             path.write_bytes(initial)
@@ -67,7 +67,7 @@ def probe(binary, *, legacy_tsv=False):
             def launch():
                 if hashlib.sha256(binary.read_bytes()).hexdigest() != digest:
                     raise ValueError('binary changed')
-                process = subprocess.Popen([binary], cwd=home, env=env, stdin=subprocess.DEVNULL,
+                process = launcher(home) if launcher else subprocess.Popen([binary], cwd=home, env=env, stdin=subprocess.DEVNULL,
                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
                 process._factory_stderr = os.devnull
                 process._factory_index = 0
