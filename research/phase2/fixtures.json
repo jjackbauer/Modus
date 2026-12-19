@@ -89,5 +89,26 @@
       "hash": "40d4075c5493e64151d80c6141c8f57a605f4e0cf316150b610d61c9639627ba",
       "os": "windows"
     }
+  },
+  "6592f2a": {
+    "product": "6592f2ab0cc605d8184186e22d03c480187bbcfd",
+    "tree": "117206b1419cb2b87f96db7581caf9a4fa0b8d4a",
+    "factory": "57da0027ccd15c61f0cc4e7d51b8553e0168e6aa",
+    "input": "delivered.bundle",
+    "hash": "3517237c3b9f2a26f023538576a17fcbac611e3b0d6f7ba014f2d5a2ee812442",
+    "contract": "ab3580df8b6cba1c1cd8a4f21732d1fcd0371e2e67584b4ceded0f6fe8d55c13",
+    "format": "json",
+    "design": "design-4eec0143b021d01c1d22d6585208f2ace02a792f8d320a5d551becb81cd0055d-1.json",
+    "approval": "7588d83edd14509f1725ab3a1370e2697a2a20ddaef3da8eb6b799ffad035dd5",
+    "run": "50459877947",
+    "windows": "32427871052d1fdcab080f754d0acf8f61392885ff30d7e41f6e703f472158af",
+    "linux": "ace3d9a2424bd5150e9363b5a4fa9ff58ad7349768f521d1d6942b1c763606fc",
+    "ancestor": "178576291ef08ef98f46e51847279b16b1bacbf0",
+    "evaluation": {
+      "run": "50460987074",
+      "revision": "b0e2a1807502dc6222ee9563210df30670b70577",
+      "digest": "7e6d671af8105963e62e6407054d3cf5c316165ab94e5dea788f1351c13c5582"
+    },
+    "testFailure": "946d904eeded05dec8d29291536d23fb0d36c33a053a953e91eeabdd92b5d697"
   }
 }

@@ -1,0 +1,61 @@
+{
+  "run": "50460987074",
+  "evaluation": "b0e2a1807502dc6222ee9563210df30670b70577",
+  "factory": "57da0027ccd15c61f0cc4e7d51b8553e0168e6aa",
+  "production": "50459877947",
+  "platform": "windows",
+  "product": "6592f2ab0cc605d8184186e22d03c480187bbcfd",
+  "tree": "117206b1419cb2b87f96db7581caf9a4fa0b8d4a",
+  "contract": "ab3580df8b6cba1c1cd8a4f21732d1fcd0371e2e67584b4ceded0f6fe8d55c13",
+  "format": "json",
+  "scope": "diagnostic",
+  "version": 2,
+  "binary": "32427871052d1fdcab080f754d0acf8f61392885ff30d7e41f6e703f472158af",
+  "checks": {
+    "control": {
+      "passed": true,
+      "preservedAtFault": false,
+      "savedLabel": false,
+      "ghost": false
+    },
+    "corrupt": {
+      "passed": true,
+      "preservedAtFault": true,
+      "savedLabel": false,
+      "ghost": false
+    },
+    "truncated": {
+      "passed": true,
+      "preservedAtFault": true,
+      "savedLabel": false,
+      "ghost": false
+    },
+    "version": {
+      "passed": true,
+      "preservedAtFault": true,
+      "savedLabel": false,
+      "ghost": false
+    },
+    "unreadable": {
+      "passed": true,
+      "preservedAtFault": true,
+      "savedLabel": false,
+      "ghost": false
+    },
+    "denied": {
+      "passed": true,
+      "preservedAtFault": true,
+      "savedLabel": false,
+      "ghost": false
+    },
+    "interrupted": {
+      "passed": true,
+      "preservedAtFault": false,
+      "savedLabel": false,
+      "ghost": false
+    }
+  },
+  "passed": true,
+  "adapter": "f857d5fee9226678b2153cf2016221cfa7cd51842434beed6ba97f1b9b1d64a3",
+  "driver": "893c9022f705f2735583ef71800771817e2b57cc347e0c8cfbcd1da488a3b302"
+}

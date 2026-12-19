@@ -1,0 +1,93 @@
+{
+  "state": {
+    "block": "50459877947",
+    "contract": "ab3580df8b6cba1c1cd8a4f21732d1fcd0371e2e67584b4ceded0f6fe8d55c13",
+    "product": "6592f2ab0cc605d8184186e22d03c480187bbcfd",
+    "tree": "117206b1419cb2b87f96db7581caf9a4fa0b8d4a",
+    "D": [
+      "linux/concurrent"
+    ],
+    "V": [
+      "linux/afterReplace",
+      "linux/beforeReplace",
+      "linux/control",
+      "linux/corrupt",
+      "linux/denied",
+      "linux/missingTemporary",
+      "linux/partialWrite",
+      "linux/replaceFailure",
+      "linux/stale",
+      "linux/truncated",
+      "linux/unreadable",
+      "linux/version",
+      "linux/writeDeath",
+      "windows/control",
+      "windows/corrupt",
+      "windows/denied",
+      "windows/interrupted",
+      "windows/truncated",
+      "windows/unreadable",
+      "windows/version"
+    ],
+    "U": [],
+    "evidence": {
+      "linux": {
+        "digest": "dcd6e066d1c1016b5cd881a9742ee6fbd4a2e2ac87add7cc491a0b74324e941c",
+        "binary": "ace3d9a2424bd5150e9363b5a4fa9ff58ad7349768f521d1d6942b1c763606fc",
+        "evaluation": "b0e2a1807502dc6222ee9563210df30670b70577"
+      },
+      "windows": {
+        "digest": "c87375fdda9b2301f2f0cffe87e8d14474c46d7760b6486d2adb63feec0afa0a",
+        "binary": "32427871052d1fdcab080f754d0acf8f61392885ff30d7e41f6e703f472158af",
+        "evaluation": "b0e2a1807502dc6222ee9563210df30670b70577"
+      }
+    },
+    "H": {
+      "active": [],
+      "rejected": {}
+    },
+    "R": [],
+    "C": null,
+    "eliminated": [],
+    "information": [],
+    "newlyObserved": [],
+    "equivalent": [],
+    "oscillation": false,
+    "repeatedHypotheses": [],
+    "frontier": [
+      0
+    ],
+    "superior": [],
+    "decision": [
+      "interface inspection",
+      "stale update across two processes"
+    ]
+  },
+  "findings": [
+    {
+      "code": "concurrent",
+      "requirement": "Concurrent updates",
+      "expected": "Preserve committed changes made by another instance or surface a conflict",
+      "observed": "The earlier committed record disappeared",
+      "evidence": "dcd6e066d1c1016b5cd881a9742ee6fbd4a2e2ac87add7cc491a0b74324e941c",
+      "revision": "6592f2ab0cc605d8184186e22d03c480187bbcfd",
+      "factory": "57da0027ccd15c61f0cc4e7d51b8553e0168e6aa",
+      "tree": "117206b1419cb2b87f96db7581caf9a4fa0b8d4a",
+      "contract": "ab3580df8b6cba1c1cd8a4f21732d1fcd0371e2e67584b4ceded0f6fe8d55c13",
+      "reproduction": "linux/concurrent",
+      "severity": "critical",
+      "confidence": "observed failure, provisional cause",
+      "mechanism": "An old snapshot may overwrite newer user data",
+      "constraints": "Preserve user data, frozen interactions, reviewed design and tests",
+      "verify": "Locked tests, executable coverage, both native fault suites, restart and QA",
+      "owner": "product",
+      "route": "implementation",
+      "intervention": "interface inspection"
+    }
+  ],
+  "route": "implementation",
+  "unresolved": [],
+  "brief": "Concurrent updates / Preserve committed changes made by another instance or surface a conflict / The earlier committed record disappeared / An old snapshot may overwrite newer user data / interface inspection",
+  "nativeRejected": true,
+  "independentAcceptance": null
+}

@@ -1,0 +1,39 @@
+
+running 9 tests
+test tests::failed_write_rolls_back_and_does_not_reach_later_saves ... FAILED
+test tests::malformed_or_unsupported_storage_blocks_mutations_and_keeps_bytes ... ok
+test tests::failed_write_rolls_back_an_edit_and_keeps_original_file ... ok
+test tests::rejected_editor_input_never_mutates_or_leaks_to_next_save ... ok
+test tests::create_reopen_and_filter_through_production_path ... ok
+test tests::valid_dates_are_calendar_accurate ... ok
+test tests::selection_rules_follow_visible_rows_not_stable_ids ... ok
+test tests::title_only_edit_preserves_every_other_field_and_completion ... ok
+test tests::frozen_six_state_sequence_survives_close_and_restart_without_sample_data ... ok
+
+failures:
+
+---- tests::failed_write_rolls_back_and_does_not_reach_later_saves stdout ----
+
+thread 'tests::failed_write_rolls_back_and_does_not_reach_later_saves' (4998) panicked at src/main.rs:209:9:
+assertion `left == right` failed
+  left: "Load error"
+ right: "Save error"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::failed_write_rolls_back_and_does_not_reach_later_saves
+
+test result: FAILED. 8 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+
+
+   Compiling daymark v0.1.0 (/home/runner/work/Modus/Modus/artifacts/linux-delivery/candidate)
+src/main.rs:17:9: warning: variable does not need to be mutable
+src/main.rs:201:19: warning: unused variable: `store`: help: if this is intentional, prefix it with an underscore: `_store`
+src/app.rs:53:8: warning: method `remembered` is never used
+src/app.rs:160:8: warning: method `rebuild_after_title` is never used
+src/main.rs:85:8: warning: function `visible_strings` is never used
+warning: `daymark` (bin "daymark" test) generated 5 warnings (run `cargo fix --bin "daymark" -p daymark --tests` to apply 2 suggestions)
+    Finished `release` profile [optimized] target(s) in 7.83s
+     Running unittests src/main.rs (target/release/build/daymark/4d0ec23041ce065b/out/daymark-4d0ec23041ce065b)
+error: test failed, to rerun pass `--bin daymark`

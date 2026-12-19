@@ -58,6 +58,9 @@ def diagnose(spec,receipt,proof):
 
 def adjudicate(key):
     spec=load(key)
+    if 'evaluation' in spec:
+        from feedback import bind
+        return bind(spec,HERE/'evidence')
     pilot=I/'pilots'/(spec['run']+'.json')
     p=json.loads(pilot.read_bytes()) if pilot.exists() else None
     if p:
@@ -115,5 +118,5 @@ if __name__=='__main__':
     delay=time.monotonic()-start
     spec=recover(key,*map(Path,sys.argv[2:5]))
     spec.update(findings=rows,brief=directive(spec,rows),diagnosisSeconds=delay,
-                source='historical adjudication',assets=repair_assets())
+                source='independent feedback' if 'evaluation' in spec else 'historical adjudication',assets=repair_assets())
     Path(sys.argv[5]).write_text(json.dumps(spec,indent=2),encoding='utf8')
