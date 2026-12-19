@@ -1,0 +1,1 @@
+Q0. One cold qualification at 213eadf. Inherit Phase I timeouts, tooling, provider and gates. No automatic workflow reruns. No release or matrix expansion on partial evidence.

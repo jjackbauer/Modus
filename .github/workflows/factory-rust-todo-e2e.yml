@@ -1,8 +1,8 @@
 name: Factory Rust todo delivery
 on:
   push:
-    branches: [research/production-integrity-4724599]
-    paths: ['research/integrity/pilot.txt']
+    branches: [research/phase-ii-autonomous-convergence]
+    paths: ['research/phase2/pilot.txt']
   workflow_dispatch:
 permissions:
   contents: read
@@ -19,6 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: 213eadfafa47cdd82f84b100aadf63044254406a
           persist-credentials: false
       - uses: actions/setup-dotnet@v4
         with:
@@ -58,7 +59,7 @@ jobs:
           $runs = gh api "repos/$env:GITHUB_REPOSITORY/actions/workflows/$workflow/runs?branch=$branch&per_page=30" --jq '[.workflow_runs[] | {databaseId:.id,status,attempt:.run_attempt,event}]'
           if ($LASTEXITCODE -ne 0) { throw "Cannot read factory history" }
           foreach ($r in ($runs | ConvertFrom-Json)) {
-            if ($env:GITHUB_REF_NAME -eq "research/production-integrity-4724599") { break } # match cold pilot 1
+            if ($env:GITHUB_REF_NAME -eq "research/phase-ii-autonomous-convergence") { break } # match cold pilot 1
             if ($r.event -notin @('push','workflow_dispatch') -or $r.status -ne 'completed' -or $r.databaseId -ge [long]$env:GITHUB_RUN_ID) { continue }
             $name = "factory-shared-corpus-$($r.attempt)"
             $artifact = gh api "repos/$env:GITHUB_REPOSITORY/actions/runs/$($r.databaseId)/artifacts?name=$name" --jq '.artifacts[] | select(.expired == false) | .id'
@@ -122,6 +123,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: 213eadfafa47cdd82f84b100aadf63044254406a
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
@@ -153,6 +155,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: 213eadfafa47cdd82f84b100aadf63044254406a
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
@@ -195,6 +198,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: 213eadfafa47cdd82f84b100aadf63044254406a
           persist-credentials: false
       - uses: actions/setup-dotnet@v4
         with:
@@ -229,6 +233,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          ref: 213eadfafa47cdd82f84b100aadf63044254406a
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
