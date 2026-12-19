@@ -42,7 +42,10 @@ jobs:
         working-directory: candidate
         run: |
           cargo build --release --locked
-          cargo test --release --locked
+          if cargo test --release --locked > ../original.log 2>&1; then exit 1; fi
+          cat ../original.log
+          grep '8 passed; 1 failed' ../original.log
+          grep 'left: "Load error"' ../original.log
           git status --porcelain
           test "$(git status --porcelain)" = '?? target/'
           sha256sum target/release/daymark
@@ -55,8 +58,23 @@ jobs:
       - name: Probe unchanged binary
         run: |
           xvfb-run -a --server-args='-screen 0 1600x1000x24' sh -c 'openbox >/tmp/wm.log 2>&1 & sleep 1; exec python -I research/integrity/daymark.py candidate/target/release/daymark single-result.json'
+      - name: Inject write failure after loading and repeat tests in diagnostic copy
+        if: always()
+        working-directory: candidate
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          p=Path('src/main.rs')
+          lines=p.read_bytes().splitlines(keepends=True)
+          assert b'fs::write(&parent_as_file' in lines[203] and b'Reducer::open' in lines[205]
+          lines.insert(205,lines.pop(203))
+          p.write_bytes(b''.join(lines))
+          PY
+          cargo test --release --locked
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: single-evaluation
-          path: single-result.json
+          path: |
+            single-result.json
+            original.log
