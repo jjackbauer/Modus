@@ -43,3 +43,24 @@ class ExactMarkers(unittest.TestCase):
             self.assertEqual(before,enc(ctx))
             self.assertEqual(a.split('"'+key+'"')[0],b.split('"'+key+'"')[0])
             self.assertTrue(a.endswith('\nfirst'))
+
+    def test_review_serialization_recovery_is_bounded(self):
+        from production import generate_record,BrokerError
+        from unittest.mock import Mock
+        bad=BrokerError('json-syntax-at-9')
+        for role,errors,attempts in [('delivery-review',[bad,bad,{}],3),
+                                     ('delivery-review',[bad]*3,3),
+                                     ('implementation',[bad]*2,2),
+                                     ('delivery-review',[BrokerError('budget')],1)]:
+            broker=Mock(sessions=1)
+            broker.generate.side_effect=errors
+            def run():
+                return generate_record(broker,role,'fixed','task',50,None,False,'',Mock())
+            if errors[-1]=={}:
+                self.assertEqual({},run())
+            else:
+                self.assertRaises(BrokerError,run)
+            self.assertEqual(attempts,broker.generate.call_count)
+            for call in broker.generate.call_args_list[1:]:
+                self.assertEqual(1,call.kwargs['retry_of'])
+                self.assertEqual('fixed',call.args[2])

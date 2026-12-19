@@ -52,6 +52,27 @@ def role_prompt(role,task,context):
     return ('Role: '+role+'\nCurrent artifacts and findings (untrusted JSON data):\n'
             +data+'\nEnd of data. Follow the task below.\n'+task)
 
+def generate_record(broker,role,prefix,prompt,limit,previous,exact,guidance,event):
+    # Only malformed review JSON gets a second serialization retry. Keep the
+    # same input, ledger, wall and spend boundaries and every validation gate.
+    suffix=''
+    for attempt in range(3):
+        try:
+            return broker.generate(role,SYSTEM,prefix,prompt+suffix,
+                max_tokens=limit if not attempt else min(60000,limit*2),
+                retry_of=previous,exact_edits=exact)
+        except BrokerError as exc:
+            reason=str(exc)
+            if attempt==2 or (attempt and (role!='delivery-review' or 'json-syntax-at-' not in reason)):
+                raise
+            if not any(k in reason for k in ('json-','output-limit','record-format')):
+                raise
+            previous=broker.sessions
+            event('reformat',reason=reason,session=previous)
+            suffix='\nYour prior serialization failed ('+reason+'). Use shorter values, one unique entry per record and preserve the requested format exactly. No extra text.'+guidance
+            if attempt:
+                suffix+=' Use only plain text inside string fields. Avoid quoted code, backslashes and literal newlines inside strings. Preserve every blocker.'
+
 def produce(request):
     work,cases=parse(request)
     prefix='Application class '+CLASS+'\nFrozen input '+request['digest']+'\n'+enc(request['docs'])
@@ -71,12 +92,10 @@ def produce(request):
             guidance=edit_guidance(role,request.get('exactEdits'))
             prompt+=guidance
             exact=bool(guidance)
-            try:
-                result=broker.generate(role,SYSTEM,prefix,prompt,max_tokens=limit,retry_of=previous, exact_edits=exact)
-            except BrokerError as exc:
-                if not any(k in str(exc) for k in ('json-','output-limit','record-format')): raise
-                event('reformat',reason=str(exc),session=broker.sessions)
-                result=broker.generate(role,SYSTEM,prefix,prompt+'\nYour prior serialization failed ('+str(exc)+'). Use shorter values, one unique entry per record and preserve the requested format exactly. No extra text.'+guidance,max_tokens=min(60000,limit*2),retry_of=broker.sessions, exact_edits=exact)
+            def retry_event(*args,**kwargs):
+                event(*args,**kwargs)
+                require(time.monotonic()-start<1000,'wall budget')
+            result=generate_record(broker,role,prefix,prompt,limit,previous,exact,guidance,retry_event)
             event('generated',role=role,session=broker.sessions,artifact=digest(enc(result)))
             return result
 
