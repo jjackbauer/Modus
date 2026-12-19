@@ -39,12 +39,19 @@ def implement(work,request,out,call,event):
 def repair_plan(request,out,call,event):
     original=request['planning']['artifacts']['inventory']
     approved(request['planning']['artifacts'])
-    revised=call('requirements',"""Review the executable plan and remove unsafe, unsupported or host-global commands. Return {commands:{workId:[command strings]}} covering every original work ID. Provide commands as an array of documented safe command strings only. Never change firewall or host networking. Describe offline capability by calling only the declared project-scoped interfaces. No invented options.""",original['milestones'],7500)
+    commands=request['interfaces']
+    require(commands and all(re.fullmatch(r'\./[a-zA-Z0-9_-]+(?: [A-Za-z0-9_-]+)+',c)
+        and c in request['docs']['GOAL.md'] for c in commands),'undocumented command')
     prior=original['milestones']
-    current=[dict(w,commands=revised['commands'][w['id']]) for w in prior]
-    require(len(prior)==len(current),'incomplete plan')
-    for a,b in zip(prior,current):
-        require(a==dict(b,commands=a['commands']) and b['commands'] and
-            all(not re.search(r'iptables|ufw|nft |sudo |docker system|rm -rf|--privileged|/var/run|\$\(|[;&|]',c) for c in b['commands']),'unsafe or changed plan')
+    revised=call('requirements',"""Replace unsafe or invented commands with selections from the exact authorized interface list. Return {commands:{workId:[integer indices]}} for each product work ID. Indices are zero-based. Select the applicable commands and include the full verification command. No strings or shell syntax in index lists. Capability and independent review remain under external control.""",dict(milestones=prior[1:-1],interfaces=list(enumerate(commands))),2500)
+    out['artifacts']['selections']=revised
+    current=[]
+    for w in prior:
+        if w in (prior[0],prior[-1]):
+            current.append(dict(w,commands=[],external=True))
+        else:
+            selected=revised['commands'][w['id']]
+            require(selected and all(type(i)==int and 0<=i<len(commands) for i in selected),'invalid index')
+            current.append(dict(w,commands=[commands[i] for i in selected]))
     event('plan-corrected',digest=digest(current))
     out['artifacts']['inventory']=dict(original,milestones=current)
