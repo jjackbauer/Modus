@@ -6,23 +6,12 @@ from recover import check, digest, load, HERE
 UID=61123
 class Process:
     def __init__(self, binary, home):
-        r,w=os.pipe()
-        args=['bwrap','--die-with-parent','--new-session','--unshare-net','--unshare-ipc',
-              '--cap-drop','ALL','--cap-add','CAP_SETUID','--cap-add','CAP_SETGID','--clearenv',
-              '--ro-bind','/usr','/usr','--symlink','usr/lib','/lib','--symlink','usr/lib64','/lib64',
-              '--ro-bind','/etc/fonts','/etc/fonts','--ro-bind','/etc/ld.so.cache','/etc/ld.so.cache',
-              '--ro-bind','/var/cache/fontconfig','/var/cache/fontconfig','--dev','/dev',
-              '--tmpfs','/tmp','--ro-bind','/tmp/.X11-unix','/tmp/.X11-unix',
-              '--ro-bind',os.environ['XAUTHORITY'],'/cookie','--ro-bind',str(binary),'/program',
-              '--bind',str(home),'/profile','--chdir','/profile','--setenv','HOME','/profile',
-              '--setenv','XDG_DATA_HOME','/profile','--setenv','XAUTHORITY','/cookie',
-              '--setenv','LANG','C.UTF-8','--setenv','DISPLAY',os.environ['DISPLAY'],
-              '--info-fd',str(w),'--','/usr/bin/setpriv','--reuid',str(UID),'--regid',str(UID),
-              '--clear-groups','--no-new-privs','/program']
-        self.proc=subprocess.Popen(args,pass_fds=(w,),stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL)
-        os.close(w)
-        with os.fdopen(r) as info:
-            self.pid=json.load(info)['child-pid']
+        self.root=tempfile.TemporaryDirectory()
+        Path(self.root.name).chmod(0o755)
+        self.proc=subprocess.Popen(['unshare','--mount','--net','--ipc','--propagation','private',
+            sys.executable,'-I',str(HERE/'jail.py'),str(UID),self.root.name,str(home),str(binary)],
+            stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL)
+        self.pid=self.proc.pid
         for _ in range(80):
             status=Path(f'/proc/{self.pid}/status').read_text()
             if f'Uid:\t{UID}\t' in status and 'CapEff:\t0000000000000000' in status:
@@ -37,6 +26,7 @@ class Process:
         if self.poll() is None:
             os.kill(self.pid,9)
         self.proc.wait(timeout=5)
+        self.root.cleanup()
 
 def probe(binary, fmt, out):
     driver=runpy.run_path(str(HERE.parents[1]/'WIP/Wip.Factory.Host/Factory/desktop_gui.py'))
