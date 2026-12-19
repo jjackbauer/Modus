@@ -31,6 +31,7 @@ def apply(req,out,run,revision,folder):
         head=row['digest']
     require(head==out['usage']['head'] and
             rows[2*generated[0]['session']]['data']['result']==digest(original),'session identity')
+    require(all(k.split('/')[-1].lower()!='cargo.lock' for k in proposal['files']),'managed lockfile')
     files=req['files']|proposal['files']
     fileset(files)
     require(source[0]['work']==req['work'] and source[0]['base']==req['base'] and

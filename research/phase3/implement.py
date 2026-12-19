@@ -54,6 +54,7 @@ def implement(work,request,out,call,event):
         result=call(target,task,context,40000)
     changes=result['files']
     fileset(changes)
+    require(all(k.split('/')[-1].lower()!='cargo.lock' for k in changes),'managed lockfile')
     if target=='test-engineering':
         require(all(k in files and 'tests' in k.split('/') and k.endswith('.rs') and
                     '#[ignore' not in s and s.count('#[test]')>=files[k].count('#[test]')
