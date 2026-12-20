@@ -15,12 +15,15 @@ def approved(design):
         all(v['approve'] is True and v['evidence'] and v['blockers']==[] for v in record['votes'].values()),'design veto')
     return record['design']
 
+MAX_FILE_BYTES=100000
+
 def fileset(files):
     require(type(files)==dict and 0<len(files)<=160,'file batch')
     for p,s in files.items():
         require(re.fullmatch(r'[a-zA-Z0-9_./+-]{1,180}',p) and str(PurePosixPath(p))==p and
                 not p.startswith('/') and all(f not in ('.','..','.git','.github','.ssh','.env','.gitmodules','.gitattributes','target','study') for f in p.lower().split('/'))
-                and type(s)==str and '\0' not in s and len(s.encode())<=100000,'unsafe path or payload')
+                and type(s)==str and '\0' not in s,'unsafe path or payload')
+        require(len(s.encode())<=MAX_FILE_BYTES,'file byte limit')
     names={p.lower() for p in files}
     require(len(names)==len(files) and not any(str(q).lower() in names for p in files for q in PurePosixPath(p).parents),'path collision')
 

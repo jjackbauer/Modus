@@ -160,3 +160,24 @@ class Recovery(unittest.TestCase):
         self.assertEqual(held['state'],'hold')
         self.assertEqual(held['usage']['sessions'],2)
         self.assertFalse(held['artifacts'])
+
+class ByteBudget(unittest.TestCase):
+    def test_exact_ceiling_and_utf8_overflow(self):
+        from governance import fileset
+        fileset({'a':'é'*50000})
+        with self.assertRaisesRegex(ValueError,'file byte limit'):
+            fileset({'a':'é'*50000+'a'})
+
+    def test_expansion_failure_retries_with_reason(self):
+        req=request()
+        req['files']['src/a']+='x'*99990
+        req['base']=digest(req['files'])
+        req['retryStaleAnchor']=True
+        too_big=GOOD.replace('b\n','b'*16+'\n')
+        with patch('broker._credentials',return_value=('fake','/')), \
+             patch('broker._post',side_effect=[reply(x) for x in [too_big,GOOD,VETO]]), \
+             patch.dict('os.environ',GITHUB_SHA='fixture',GITHUB_RUN_ID='1'):
+            out=produce(req)
+        rows=[json.loads(r)['data'] for r in out['ledger'].splitlines()]
+        self.assertEqual(rows[2]['error'],'record-format-file-byte-limit')
+        self.assertEqual(out['state'],'review-veto')

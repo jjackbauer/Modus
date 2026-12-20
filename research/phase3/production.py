@@ -143,6 +143,8 @@ def generate_record(broker,role,prefix,prompt,limit,previous,exact,guidance,even
             previous=broker.sessions
             event('reformat',reason=reason,session=previous)
             suffix='\nYour prior serialization failed ('+reason+'). Use shorter values, one unique entry per record and preserve the requested format exactly. No extra text.'+guidance
+            if 'record-format-file-byte-limit' in reason:
+                suffix+=' The expanded source or edit record exceeded the per-file UTF-8 byte limit. Use a smaller change without dropping unrelated code or tests.'
             if 'record-format-stale-anchor' in reason:
                 suffix+=' At least one SEARCH block did not match exactly once. Regenerate all edits against the unchanged originals. Copy minimal unique complete lines including original indentation. No edits were applied.'
             if attempt:
@@ -169,6 +171,12 @@ def produce(request):
                       projected=digest(enc(projected)),omitted=projected['omittedReadOnlyFiles'])
             prompt=role_prompt(role,task,projected)
             guidance=edit_guidance(role,request.get('exactEdits'))
+            if guidance:
+                from governance import MAX_FILE_BYTES
+                owned=context.get('scope',{}).get('owned',[])
+                room={p:MAX_FILE_BYTES-len(v.encode()) for p,v in context['files'].items()
+                      if p in owned or any(k.endswith('/') and p.startswith(k) for k in owned)}
+                prompt+='\nMaximum bytes per file including existing content: '+str(MAX_FILE_BYTES)+'. Remaining UTF-8 bytes by owned path: '+enc(room)+'\n'
             prompt+=guidance
             exact=bool(guidance)
             def retry_event(*args,**kwargs):

@@ -290,6 +290,8 @@ class Broker:
                             try:
                                 expand(edit_base,value)
                             except ValueError as failure:
+                                if str(failure)=='file byte limit':
+                                    raise BrokerError('record-format-file-byte-limit') from None
                                 if str(failure).startswith('ambiguous or stale edit '):
                                     raise BrokerError('record-format-stale-anchor') from None
                                 raise
