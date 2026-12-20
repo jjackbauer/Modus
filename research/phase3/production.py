@@ -196,7 +196,7 @@ def compact_symbols(frame):
     result=enc(fields)+'\n'+data
     return result if len(enc(result).encode())+128<len(enc(frame).encode()) else frame
 
-def role_prompt(role,task,context,*,dense=False):
+def role_prompt(role,task,context,*,dense=False,implementation_symbols=False):
     """Leave the broker prefix untouched. Move changing instructions and
     coordinates behind shared inputs, preserving the whole context as JSON."""
     if role not in ('implementation','delivery-review') or not isinstance(context,dict) or not context.get('files'):
@@ -217,7 +217,8 @@ def role_prompt(role,task,context,*,dense=False):
             frame=review_frame(path,body,raw_paths,
                        context.get("changedLines",{}).get(path,{}).get("spans")
                        if role=="delivery-review" else None,dense=dense)
-            if dense and role=='delivery-review' and path not in raw_paths and path.endswith(('.rs','.py')):
+            if (dense and path not in raw_paths and path.endswith(('.rs','.py'))
+                    and (role=='delivery-review' or (role=='implementation' and implementation_symbols))):
                 return compact_symbols(frame)
             return frame
         frames=''.join(frame_for(path,body) for path,body in sorted(context['files'].items()))
@@ -345,6 +346,18 @@ def produce(request):
                       if p in owned or any(k.endswith('/') and p.startswith(k) for k in owned)}
                 prompt+='\nMaximum bytes per file including existing content: '+str(MAX_FILE_BYTES)+'. Remaining UTF-8 bytes by owned path: '+enc(room)+'\n'
             prompt+=guidance
+            if role=='implementation':
+                # Account for the final edit instructions before the broker reserves
+                # output. Only apply symbol tables when the ordinary request is tight.
+                from broker import WINDOW
+                if len(enc([SYSTEM,prefix,prompt]).encode())+limit+2048>WINDOW:
+                    ordinary=role_prompt(role,task,projected,dense=True)
+                    if prompt.startswith(ordinary):
+                        packed=role_prompt(role,task,projected,dense=True,implementation_symbols=True)
+                        saving=len(enc(ordinary).encode())-len(enc(packed).encode())
+                        if saving>0:
+                            prompt=packed+prompt[len(ordinary):]
+                            event('implementation-symbols',savedWireBytes=saving,encoded=digest(prompt))
             exact=bool(guidance)
             def retry_event(*args,**kwargs):
                 event(*args,**kwargs)
