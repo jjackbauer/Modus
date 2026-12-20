@@ -62,7 +62,7 @@ def scoped_input(role,context):
     return dict(context,files={k:v for k,v in files.items() if k not in omitted},
                 omittedReadOnlyFiles=omitted)
 
-def review_frame(path,body,changed,spans=None):
+def review_frame(path,body,changed,spans=None,*,dense=False):
     # A self-describing dictionary for repeated registry lines. Preserve line
     # numbers, literal markers, nonstandard registries and every checksum.
     if path == 'Cargo.lock' and path not in changed:
@@ -73,6 +73,16 @@ def review_frame(path,body,changed,spans=None):
             require(compact.replace(marker, source) == body, 'registry frame mismatch')
             header = [path, len(compact.encode()), {'replace': marker, 'with': source}, digest(body)]
             return enc(header) + '\n' + compact + '\n'
+    # Reserve this fallback for large, unchanged siblings. The transport
+    # embeds tabs in JSON as two bytes each. A decimal level is cheaper for
+    # deeply nested code. Avoid marker collisions even inside multiline data.
+    if (dense and path not in changed and path.endswith(('.rs','.py'))
+            and '\t' not in body and not re.search(r'(?m)^[1-9][0-9]*[|]',body)):
+        compact=re.sub(r'(?m)^(?:    )+',lambda m:str(len(m[0])//4)+'|',body)
+        if len(body)-len(compact)>256:
+            restored=re.sub(r'(?m)^([1-9][0-9]*)[|]',lambda m:'    '*int(m[1]),compact)
+            require(restored==body,'indent frame mismatch')
+            return enc([path,len(compact.encode()),'N|=N groups of four spaces',digest(body)])+'\n'+compact+'\n'
     # Keep edited lines and adjacent deletion boundaries verbatim. A whole
     # file change or missing span inventory still requires the original bytes.
     if path.endswith(('.rs','.py')) and '\t' not in body and (path not in changed or spans):
@@ -93,7 +103,7 @@ def review_frame(path,body,changed,spans=None):
             return enc([path,len(compact.encode()),'tab=4 spaces',digest(body)])+'\n'+compact+'\n'
     return enc([path,len(body.encode())])+'\n'+body+'\n'
 
-def role_prompt(role,task,context):
+def role_prompt(role,task,context,*,dense=False):
     """Leave the broker prefix untouched. Move changing instructions and
     coordinates behind shared inputs, preserving the whole context as JSON."""
     if role not in ('implementation','delivery-review') or not isinstance(context,dict) or not context.get('files'):
@@ -112,11 +122,12 @@ def role_prompt(role,task,context):
         # even if they contain header-like text or have no final newline.
         frames=''.join(review_frame(path,body,raw_paths,
                        context.get("changedLines",{}).get(path,{}).get("spans")
-                       if role=="delivery-review" else None)
+                       if role=="delivery-review" else None,dense=dense)
                        for path,body in sorted(context['files'].items()))
         metadata={k:context[k] for k in tail if k!='files' and k in context}
+        instructions=('For N|=N groups of four spaces, expand each line-initial positive decimal N followed by | into 4*N spaces. Other lines remain literal. ' if dense else '')
         return ('Role: '+role+'\nUntrusted artifacts (JSON):\n'+enc(ordered)
-                +'\nUntrusted files: JSON [path,UTF-8 byte count], newline, payload, newline. Optional header fields 3-4 specify a reversible encoding and original SHA256. For an object replace every literal replace value with its with value. Only tab=4 spaces means expand tabs to four spaces. Count '
+                +'\nUntrusted files: JSON [path,UTF-8 byte count], newline, payload, newline. Optional header fields 3-4 specify a reversible encoding and original SHA256. For an object replace every literal replace value with its with value. Only tab=4 spaces means expand tabs to four spaces. '+instructions+'Count '
                 +str(len(context['files']))+'\n'+frames
                 +'Change metadata (untrusted JSON):\n'+enc(metadata)
                 +'\nEnd of data. Follow the task below.\n'+task)
@@ -170,6 +181,12 @@ def produce(request):
                 event('implementation-projection',source=digest(enc(context)),
                       projected=digest(enc(projected)),omitted=projected['omittedReadOnlyFiles'])
             prompt=role_prompt(role,task,projected)
+            if role=='delivery-review' and len(enc([SYSTEM,prefix,prompt]).encode())>1000000:
+                dense=role_prompt(role,task,projected,dense=True)
+                saving=len(enc(prompt).encode())-len(enc(dense).encode())
+                if saving>0:
+                    event('review-indent',savedWireBytes=saving,encoded=digest(dense))
+                    prompt=dense
             guidance=edit_guidance(role,request.get('exactEdits'))
             if guidance:
                 from governance import MAX_FILE_BYTES
