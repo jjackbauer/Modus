@@ -51,3 +51,22 @@ class Recover(unittest.TestCase):
         self.assertEqual(body,data)
         self.assertEqual(frame(body+'@N@'),review_frame(path,body+'@N@',set()))
         self.assertEqual(len(json.loads(review_frame(path,body,{path},dense=True).split('\n')[0])),2)
+    def test_retry_only_after_format_failure(self):
+        from continuation import validate
+        def retry(status='failed',prior=1,prefix='a',error='record-format'):
+            p=copy.deepcopy(self.p)
+            header,first,last=[json.loads(s)['data'] for s in p['ledger'].splitlines()]
+            first['prefix']='a'
+            p['events'][1]['session']=2
+            p['ledger']=''
+            h='0'*64
+            for data in [header,first,dict(event='finish',status=status,error=error,id=1),
+                         dict(first,id=2,retryOf=prior,prefix=prefix),dict(last,id=2)]:
+                row=dict(previous=h,data=data,digest=digest([h,data]))
+                p['ledger']+=json.dumps(row)+'\n'
+                h=row['digest']
+            p['head']=h
+            validate(p,'C',p['scope'])
+        retry()
+        for bad in [dict(prior=None),dict(status='succeeded'),dict(prefix='b'),dict(error='budget')]:
+            self.assertRaises(ValueError,retry,**bad)

@@ -22,7 +22,15 @@ def validate(parent,contract,scope):
     for r in rows:
         require(r['previous']==h and digest([h,r['data']])==r['digest'],'parent chain')
         h=r['digest']
-    require(h==parent['head'] and len(rows)==3 and rows[1]['data']['role']=='implementation','parent sessions')
+    require(h==parent['head'] and len(rows) in (3,5) and rows[1]['data']['role']=='implementation','parent sessions')
+    if len(rows)==5:
+        first,failed,retry,done=[r['data'] for r in rows[1:]]
+        require(first.get('event')=='reserve' and first.get('id')==1 and first.get('retryOf') is None
+                and failed.get('event')=='finish' and failed.get('id')==1 and failed.get('status')=='failed'
+                and str(failed.get('error','')).startswith('record-format')
+                and retry.get('role')=='implementation' and retry.get('retryOf')==1
+                and retry.get('prefix')==first.get('prefix') and first.get('prefix')
+                and one(ev,'generated','implementation')['session']==2,'invalid parent retry')
     verify_source(parent,rows,parent['edits'])
     require(ev.index(one(ev,'source-proposed'))<ev.index(one(ev,'requested','delivery-review')),'parent order')
 

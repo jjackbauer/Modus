@@ -68,6 +68,39 @@ def scoped_input(role,context):
     return dict(context,files={k:v for k,v in files.items() if k not in omitted},
                 omittedReadOnlyFiles=omitted)
 
+def repeated_lines(body):
+    """File-local dictionary. Literal line definitions precede every reuse."""
+    from collections import Counter
+    if '@R' in body:
+        return body
+    lines=body.split('\n')
+    counts=Counter(lines)
+    refs={}
+    def emit(line):
+        if len(line)<25 or counts[line]<2:
+            return line
+        if line in refs:
+            return refs[line]
+        key='@R'+str(len(refs)+1)
+        refs[line]=key
+        return key+'='+line
+    result='\n'.join(map(emit,lines))
+    if len(body)-len(result)<256:
+        return body
+    require(restore_lines(result)==body,'repeated line drift')
+    return result
+
+def restore_lines(body):
+    defs={}
+    lines=body.split('\n')
+    for i,line in enumerate(lines):
+        if not line.startswith('@R'): continue
+        key,sep,value=line.partition('=')
+        require(re.fullmatch(r'@R[1-9][0-9]*',key) and bool(sep)==(key not in defs),'line reference')
+        if sep: defs[key]=value
+        lines[i]=defs[key]
+    return '\n'.join(lines)
+
 def review_frame(path,body,changed,spans=None,*,dense=False):
     # A self-describing dictionary for repeated registry lines. Preserve line
     # numbers, literal markers, nonstandard registries and every checksum.
@@ -115,7 +148,13 @@ def review_frame(path,body,changed,spans=None,*,dense=False):
         if len(body)-len(compact)>256:
             restored=re.sub(r'(?m)^([1-9][0-9]*)[|]',lambda m:'    '*int(m[1]),compact)
             require(restored==body,'indent frame mismatch')
-            return enc([path,len(compact.encode()),'N|=N groups of four spaces',digest(body)])+'\n'+compact+'\n'
+            rule='N|=N groups of four spaces'
+            if path not in changed:
+                packed=repeated_lines(compact)
+                if packed!=compact:
+                    compact=packed
+                    rule='@R then '+rule
+            return enc([path,len(compact.encode()),rule,digest(body)])+'\n'+compact+'\n'
     # Keep edited lines and adjacent deletion boundaries verbatim. A whole
     # file change or missing span inventory still requires the original bytes.
     if path.endswith(('.rs','.py')) and '\t' not in body and (path not in changed or spans):
@@ -152,7 +191,7 @@ def role_prompt(role,task,context,*,dense=False):
                        if role=="delivery-review" else None,dense=dense)
                        for path,body in sorted(context['files'].items()))
         metadata={k:context[k] for k in tail if k!='files' and k in context}
-        instructions=('If header field 3 is a list, reverse its order and replace each literal first string by its paired second string globally. For N|=N groups of four spaces, expand each line-initial positive decimal N followed by | into 4*N spaces. Other lines remain literal. ' if dense else '')
+        instructions=('For an @R rule only, @Rk=text defines literal line text in this file and @Rk repeats that line. Restore these first, counting one line each. If header field 3 is a list, reverse its order and replace each literal first string by its paired second string globally. For N|=N groups of four spaces, expand each line-initial positive decimal N followed by | into 4*N spaces. Other lines remain literal. ' if dense else '')
         return ('Role: '+role+'\nUntrusted artifacts (JSON):\n'+enc(ordered)
                 +'\nUntrusted files: JSON [path,UTF-8 byte count], newline, payload, newline. Optional header fields 3-4 specify a reversible encoding and original SHA256. For an object replace every literal replace value with its with value. Only tab=4 spaces means expand tabs to four spaces. '+instructions+'Count '
                 +str(len(context['files']))+'\n'+frames
