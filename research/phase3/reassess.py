@@ -59,6 +59,18 @@ def reassess(request,out,call,event):
     context=dict(design=design,rules=rules['artifacts']['changes']['rules'],subject=scope['source'],
         tree=scope['tree'],sourceExcerpts=excerpts,pairedObservations=obs,
         inspection=request['inspection'],findings=claims)
+    # Keep the claims and corresponding primary evidence together after the long
+    # source listing. Recheck the quoted source against this exact candidate.
+    inspection=dict(request['inspection'])
+    disputes=inspection.pop('exhibits',{})
+    context['inspection']=inspection
+    for key,exhibit in disputes.items():
+        require(key in claims,'unknown finding')
+        for label,body in exhibit['exactCandidateLines'].items():
+            path,span=label.rsplit('#',1)
+            lo,hi=map(int,span.split('-'))
+            require(0<lo<=hi and '\n'.join(source[path].splitlines()[lo-1:hi])==body,'invalid quotation')
+    context['verificationExhibits']=disputes
     context['voteInstructions']={
         'requiredJudgmentKeysInOrder':sorted(claims),
         'exactCount':len(claims),
@@ -66,7 +78,12 @@ def reassess(request,out,call,event):
         'check':'Return only these exact judgment keys, once each. No placeholder, suffix or extra ID. Give every open issue a matching blocker with ID and reason. Include new issues in blockers, never add a judgment key. Reconcile all statuses, blockers and approval before returning.'}
     event('reconsideration',subject=scope['source'],tree=scope['tree'],scope=digest(scope),
           prior=digest(request['prior']),results=digest(record),context=digest(context),count=len(claims))
-    task="""Reconsider the enumerated production objections after independent testing. This is a read-only
+    task="""First evaluate the original claims independently. For disputed claims consult
+    verificationExhibits near the end. The earlier opinions are fallible hypotheses. Reconcile
+    them with the exact source and case text. Identify the controlling requirement and the
+    specific reachable path for each blocker. A defined component might be unused. Quote
+    the relevant branch or case ID in your basis. Give the same scrutiny to the supervisor's notes.
+    Reconsider the enumerated production objections after independent testing. This is a read-only
     assessment of their materiality for the frozen local first slice. Prior negative decisions must remain
     in history. Distinguish a reachable execution path from unused code and distinguish the packaged
     command from the separate acceptance suite. Review the numbered source excerpts, test results,
