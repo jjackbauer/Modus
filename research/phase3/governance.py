@@ -30,8 +30,19 @@ def fileset(files):
 def milestone(work,request):
     item=next((w for w in work[1:-1] if w['id']==request['work']),None)
     require(item is not None,'not implementable')
-    done=set(request['verified'])
-    require(set(item['requires'])<=done and done<=set(w['id'] for w in work),'prerequisite')
+    verified=request.get('verified')
+    require(type(verified) is list and all(type(k) is str for k in verified),'verified list')
+    done=set(verified)
+    require(len(done)==len(verified) and item['id'] not in done,'ambiguous completion')
+    # The contract parser checks topological order. Validate the whole claimed
+    # history, including independent branches, before spending a session.
+    known=set()
+    for node in work:
+        if node['id'] in done or node is item:
+            require(set(node.get('requires',()))<=known,'prerequisite')
+        if node['id'] in done:
+            known.add(node['id'])
+    require(done==known,'unknown completion')
     return item
 
 def route(history,entry):
