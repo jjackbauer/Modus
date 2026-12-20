@@ -4,12 +4,16 @@ from pathlib import Path
 from governance import digest,fileset,approved
 from web import require
 
-def verify_source(out,rows,original,scope=None):
+def verify_source(out,rows,original,scope=None,*,parent=None):
     """A digest alone cannot establish who produced a change or in what order."""
     events=out['events']
     generation=[i for i,e in enumerate(events) if e['kind']=='generated'
                 and e['role'] in ('implementation','test-engineering')]
     sources=[i for i,e in enumerate(events) if e['kind']=='source-proposed']
+    if any(e['kind']=='review-resumed' for e in events):
+        from continuation import bind
+        bind(parent,out,original,scope)
+        return
     require(len(generation)==len(sources)==1 and generation[0]<sources[0],'source order')
     event=events[generation[0]]
     session=event['session']
@@ -52,7 +56,7 @@ def verify_review(out,rows):
         require(out['state']=='hold' or events[-1]['kind']=='review-veto','inconsistent veto')
 
 
-def apply(req,out,run,revision,folder):
+def apply(req,out,run,revision,folder,*,parent=None):
     require(out['run']==run and out['factory']==revision and out['contract']==req['digest'],'identity')
     require(req['event']=='implement','unexpected event')
     require(out['accepted'] is False,'diagnostics only')
@@ -73,7 +77,10 @@ def apply(req,out,run,revision,folder):
         require(head==row['previous'] and digest([head,row['data']])==row['digest'],'ledger chain')
         head=row['digest']
     require(head==out['usage']['head'],'ledger head')
-    verify_source(out,rows,original,req.get('scope'))
+    if 'resumeReview' in req:
+        require(parent is not None and req['resumeReview']==parent,'missing pinned continuation')
+        require(any(e['kind']=='review-resumed' for e in events),'continuation missing')
+    verify_source(out,rows,original,req.get('scope'),parent=parent)
     verify_review(out,rows)
     require(all(k.split('/')[-1].lower()!='cargo.lock' for k in proposal['files']),'managed lockfile')
     files=req['files']|proposal['files']

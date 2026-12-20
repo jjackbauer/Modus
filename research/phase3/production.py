@@ -75,6 +75,20 @@ def review_frame(path,body,changed,spans=None,*,dense=False):
         source = 'source = "registry+https://github.com/rust-lang/crates.io-index"'
         marker = '@crates-io@'
         if marker not in body and body.count(source) >= 8:
+            # Keep one physical source line per encoded line. Repeated
+            # manifest keys add up on large graphs, even after registry folding.
+            if dense:
+                pairs=[(marker,source),('@P@','[[package]]'),('@C@','checksum = "'),
+                       ('@V@','version = "'),('@N@','name = "'),('@D@','dependencies = [')]
+                if all(k not in body for k,_ in pairs):
+                    compact=body
+                    for key,text in pairs:
+                        compact=compact.replace(text,key)
+                    restored=compact
+                    for key,text in reversed(pairs):
+                        restored=restored.replace(key,text)
+                    if restored==body and len(body.replace(source,marker))-len(compact)>512:
+                        return enc([path,len(compact.encode()),pairs,digest(body)])+'\n'+compact+'\n'
             compact = body.replace(source, marker)
             require(compact.replace(marker, source) == body, 'registry frame mismatch')
             header = [path, len(compact.encode()), {'replace': marker, 'with': source}, digest(body)]
@@ -138,7 +152,7 @@ def role_prompt(role,task,context,*,dense=False):
                        if role=="delivery-review" else None,dense=dense)
                        for path,body in sorted(context['files'].items()))
         metadata={k:context[k] for k in tail if k!='files' and k in context}
-        instructions=('For N|=N groups of four spaces, expand each line-initial positive decimal N followed by | into 4*N spaces. Other lines remain literal. ' if dense else '')
+        instructions=('If header field 3 is a list, reverse its order and replace each literal first string by its paired second string globally. For N|=N groups of four spaces, expand each line-initial positive decimal N followed by | into 4*N spaces. Other lines remain literal. ' if dense else '')
         return ('Role: '+role+'\nUntrusted artifacts (JSON):\n'+enc(ordered)
                 +'\nUntrusted files: JSON [path,UTF-8 byte count], newline, payload, newline. Optional header fields 3-4 specify a reversible encoding and original SHA256. For an object replace every literal replace value with its with value. Only tab=4 spaces means expand tabs to four spaces. '+instructions+'Count '
                 +str(len(context['files']))+'\n'+frames

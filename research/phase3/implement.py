@@ -226,7 +226,11 @@ def implement(work,request,out,call,event):
         if additions:
             task=task.removesuffix(' Only existing files.')
             task+=' For a NEW file explicitly listed here only: '+str(additions)+'. Use @@FILE path, then @@CREATE on its own line, raw complete new content, then @@END. No SEARCH or REPLACE in this record. All existing files still require exact replacement blocks.'
-        raw=call(target,task,context,12000)
+        if 'resumeReview' in request:
+            from continuation import resume
+            raw=resume(request,out,context,event)
+        else:
+            raw=call(target,task,context,12000)
         creation_scope(files,raw,request['scope'])
         out['artifacts']['edits']=raw
         result=expand(files,raw)
@@ -255,6 +259,9 @@ def implement(work,request,out,call,event):
     review_context['caseOwners']={case:w['id'] for w in work for case in w['cases']}
     if 'gateDependencies' in context:
         review_context['gateDependencies']=context['gateDependencies']
+    if 'resumeReview' in request:
+        from continuation import check_context
+        check_context(request['resumeReview'],digest(review_context),digest(files|changes))
     review=call('delivery-review',"""Review proposed changes against the current milestone and frozen authority. Inspect changedPaths first. Use changedLines as 1-based navigation hints only (count zero marks a deletion boundary). Check unchanged sibling call sites for missed propagation. Before claiming a missing target or an ordering error, search for disconfirming evidence including external process tests, generated targets, enclosing control flow and lock scopes. Cite the actual consumer that requires the allegedly missing target. A different implementation strategy alone is not a defect. Begin evidence with one object per changed path: {path:exact changed path,line:integer start from changedLines or 1 for wholeFile,trace:short explanation of the edit through callers,negative:concrete negative control}. Put broader evidence after these objects. For a launcher change, check path validation before writes, process ownership, cancellation and teardown. Tie each blocker to a specific path, command or call and the observed source behavior. Check that any reported missing symbol or target really is absent across the files. Keep the review focused on this milestone and all safety concerns. Trace the actual cold command from a clean checkout through preparation, working directories, imports, path and version parsing, child socket ownership, test targets, exit status and cleanup. Cite the first concrete failing command and its cause when present. Inspect the whole candidate for unsafe lifecycle, hardcoded data, integration gaps, runnable builds, storage and false passes. Keep all safety and current milestone blockers even outside changed paths. Distinguish later milestones in unverified unless they impair current requirements or safety. Never treat a component check as end-to-end proof. Mark observations requiring a build as unverified, not material findings by themselves. Return {approve:boolean,blockers:[{path,defect,requirement}],unverified:[],evidence:[]}. Use JSON objects directly for changed-path traces, never JSON strings containing objects. Every blocker must include nonblank path, defect and requirement identifying the governing constraint and the observable failure. Use caseOwners to identify scope. Tie each blocker to an actual current obligation or explicit safety impact. If a downstream case blocks this milestone, cite the current failure it causes as well. Put refuted hypotheses in evidence, never in blockers. Avoid placeholders such as N/A. Cite concrete observed defects only. Always provide all four keys and a non-empty evidence list even when rejecting. Keep evidence compact: use short plain strings for additional observations, group related defects by root cause, use names instead of quoted source snippets and avoid embedded quotation marks. Aim for 2500 tokens while preserving all current blockers. You cannot approve delivery.""",review_context,8200)
     out['artifacts']['review']=review
     out['state']=validate_review(review,event)
