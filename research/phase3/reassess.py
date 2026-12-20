@@ -96,10 +96,38 @@ def reassess(request,out,call,event):
     measured case and explaining why}). Outside means genuinely outside the agreed slice with no blocking
     effect. Never use it for an unresolved required check. Approve this reconsideration only when there
     are no remaining blockers. Do not edit files, claim to run tests or authorize delivery."""
+    require(set(disputes)==set(claims),'incomplete source packets')
+    topics=('lifecycle','setup','orders','operations')
+    require({v['topic'] for v in disputes.values()}==set(topics),'topics')
     for role in ('tactical','delivery-review'):
-        vote=call(role,task,context,7200)
-        out['artifacts'][role.replace('-','_')]=vote
-        validate(vote,claims)
+        combined=dict(approve=True,blockers=[],judgments={})
+        key=role.replace('-','_')
+        for topic in topics:
+            subset={k:v for k,v in disputes.items() if v['topic']==topic}
+            view={k:context[k] for k in ('rules','subject','tree','pairedObservations')}
+            view.update(topic=topic,verificationExhibits=subset,
+                findings={k:claims[k] for k in subset},design=design,
+                voteInstructions=dict(context['voteInstructions'],requiredJudgmentKeysInOrder=sorted(subset),exactCount=len(subset)))
+            view['inspection']={k:inspection[k] for k in ['limits','comparison','history','evidence','contractEvidence']}
+            view['inspection']['measurements']={v:x['measurements'] for v,x in inspection['screens'].items()}
+            view['inspection']['reviewEvidence']={k:v for k,v in inspection['reviewEvidence'].items() if k!='prior287'}
+            for reviewer,v in inspection['reviewEvidence']['prior287'].items():
+                view['inspection'][reviewer+'287']={k:b for k,b in v['openFindings'].items() if k in subset}
+            view['sourceExcerpts']={label:body for item in subset.values() for label,body in item['exactCandidateLines'].items()}
+            # Include store authorization and web action code in the respective review.
+            for label,body in excerpts.items():
+                if topic=='operations' and ('store/src/tracking.rs' in label or 'staff.rs#736' in label):
+                    view['sourceExcerpts'][label]=body
+                if topic=='orders' and ('pricing.rs' in label or 'store/src/checkout.rs#497' in label):
+                    view['sourceExcerpts'][label]=body
+            vote=call(role,task+' Review only the IDs in this topic. Use the literal status outside for out-of-scope cases. An earlier review claim is not evidence that it occurred.',view,4200)
+            out['artifacts'][key+'_'+topic]=vote
+            validate(vote,subset)
+            combined['approve'] &= vote['approve']
+            combined['blockers'].extend(vote['blockers'])
+            combined['judgments'].update(vote['judgments'])
+        validate(combined,claims)
+        out['artifacts'][key]=combined
     ok=all(v['approve'] for v in out['artifacts'].values())
     out['state']='reassessment-clear' if ok else 'reassessment-veto'
     event(out['state'],subject=scope['source'],votes=digest(out['artifacts']))
