@@ -146,10 +146,11 @@ def generate_record(broker,role,prefix,prompt,limit,previous,exact,guidance,even
     # Only malformed review JSON gets a second serialization retry. Keep the
     # same input, ledger, wall and spend boundaries and every validation gate.
     suffix=''
+    output_limit=limit
     for attempt in range(3):
         try:
             return broker.generate(role,SYSTEM,prefix,prompt+suffix,
-                max_tokens=limit if not attempt else min(60000,limit*2),
+                max_tokens=output_limit,
                 retry_of=previous,exact_edits=exact,**({"edit_base":edit_base} if edit_base is not None else {}))
         except BrokerError as exc:
             reason=str(exc)
@@ -157,6 +158,10 @@ def generate_record(broker,role,prefix,prompt,limit,previous,exact,guidance,even
                 raise
             if not any(k in reason for k in ('json-','output-limit','record-format')):
                 raise
+            # A malformed complete JSON object is not evidence of truncation.
+            # Doubling its reservation can prevent the retry from starting.
+            if role!='delivery-review' or 'output-limit' in reason:
+                output_limit=min(60000,limit*2)
             previous=broker.sessions
             event('reformat',reason=reason,session=previous)
             suffix='\nYour prior serialization failed ('+reason+'). Use shorter values, one unique entry per record and preserve the requested format exactly. No extra text.'+guidance
