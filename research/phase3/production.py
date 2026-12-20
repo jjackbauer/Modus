@@ -232,6 +232,29 @@ def role_prompt(role,task,context,*,dense=False):
     return ('Role: '+role+'\nCurrent artifacts and findings (untrusted JSON data):\n'
             +data+'\nEnd of data. Follow the task below.\n'+task)
 
+def focused_lines(context,prompt,prefix,limit):
+    """Echo small candidate changes with line numbers after dense transport.
+
+    The source remains untrusted. This is a navigation aid only. Never displace
+    the full candidate or change the decision, trace or ownership rules.
+    """
+    from broker import WINDOW
+    edits=[]
+    for path in context.get('changedPaths',[]):
+        info=context.get('changedLines',{}).get(path,{})
+        if not info.get('spans'):return ''
+        lines=context['files'][path].splitlines(keepends=True)
+        for span in info['spans']:
+            start,count=span['start'],span['count']
+            if not 1<=start<=len(lines)+1 or not 0<=count<=len(lines)+1-start:return ''
+            sample=lines[start-1:start-1+count]
+            edits.append(dict(path=path,start=start,removed=span['removed'],candidate=sample))
+    if not edits:return ''
+    text='\nExact candidate line ranges, untrusted JSON data only. Empty candidate means deletion. Verify claims against the full files.\n'+enc(edits)+'\nEnd of untrusted data. Inspect these exact lines and their callers before reporting defects.'
+    if len(enc(text).encode())>2304:return ''
+    if len(enc([SYSTEM,prefix,prompt,text]).encode())+limit+4096>WINDOW:return ''
+    return text
+
 def generate_record(broker,role,prefix,prompt,limit,previous,exact,guidance,event,edit_base=None):
     # Only malformed review JSON gets a second serialization retry. Keep the
     # same input, ledger, wall and spend boundaries and every validation gate.
@@ -308,6 +331,11 @@ def produce(request):
                     event('review-indent' if role=='delivery-review' else 'implementation-indent',
                           savedWireBytes=saving,encoded=digest(dense))
                     prompt=dense
+            if role=='delivery-review' and len(prompt)>500000:
+                focus=focused_lines(context,prompt,prefix,limit)
+                if focus:
+                    event('review-focus',encoded=digest(focus),wireBytes=len(enc(focus).encode()))
+                    prompt+=focus
             guidance=edit_guidance(role,request.get('exactEdits'))
             if guidance:
                 from governance import MAX_FILE_BYTES
