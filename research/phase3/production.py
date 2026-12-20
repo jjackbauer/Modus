@@ -48,14 +48,20 @@ def scoped_input(role,context):
     owned=context.get('scope',{}).get('owned',[])
     if not owned or sum(len(v.encode()) for v in files.values())<750000:
         return context
-    if any(path.endswith(('Cargo.toml','Cargo.lock','/')) for path in owned):
+    if any(path.endswith(('Cargo.lock','/')) or path=='Cargo.toml' for path in owned):
+        return context
+    # A member's manifest needs the original resolution. It does not need
+    # unrelated integration test bodies to add a production dependency.
+    manifest=any(path.endswith('/Cargo.toml') for path in owned)
+    if manifest and ('Cargo.lock' not in files or 'Cargo.toml' not in files or
+                     any('/tests/' in path for path in owned)):
         return context
     # Named tests keep the entire test corpus. Only the managed lockfile
     # is read-only and redundant for a scoped source + regression edit.
     editing_tests=any('/tests/' in path for path in owned)
     omitted={path:dict(sha256=digest(value),bytes=len(value.encode()))
              for path,value in files.items()
-             if path not in owned and (path=='Cargo.lock' or
+             if path not in owned and ((path=='Cargo.lock' and not manifest) or
                 (not editing_tests and path.startswith('crates/') and '/tests/' in path and path.endswith('.rs')))}
     if not omitted:
         return context
@@ -181,11 +187,12 @@ def produce(request):
                 event('implementation-projection',source=digest(enc(context)),
                       projected=digest(enc(projected)),omitted=projected['omittedReadOnlyFiles'])
             prompt=role_prompt(role,task,projected)
-            if role=='delivery-review' and len(enc([SYSTEM,prefix,prompt]).encode())>1000000:
+            if role in ('delivery-review','implementation') and len(enc([SYSTEM,prefix,prompt]).encode())>1000000:
                 dense=role_prompt(role,task,projected,dense=True)
                 saving=len(enc(prompt).encode())-len(enc(dense).encode())
                 if saving>0:
-                    event('review-indent',savedWireBytes=saving,encoded=digest(dense))
+                    event('review-indent' if role=='delivery-review' else 'implementation-indent',
+                          savedWireBytes=saving,encoded=digest(dense))
                     prompt=dense
             guidance=edit_guidance(role,request.get('exactEdits'))
             if guidance:
