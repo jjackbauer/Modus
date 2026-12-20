@@ -80,7 +80,7 @@ def repeated_lines(body, protected=()):
     counts=Counter(line for n,line in enumerate(lines,1) if n not in protected)
     refs={}
     def emit(line):
-        if len(line)<25 or counts[line]<2:
+        if len(line)<13 or counts[line]<2:
             return line
         if line in refs:
             return refs[line]
@@ -139,7 +139,8 @@ def review_frame(path,body,changed,spans=None,*,dense=False):
             start,count=span['start'],span['count']
             require(1<=start<=len(lines)+1 and 0<=count<=len(lines)+1-start,'invalid review span')
             protected.update(range(start-1,start+count+1))
-    if (dense and (path not in changed or spans) and path.endswith(('.rs','.py'))
+    if (dense and ((path not in changed and (path=='fidelis' or path.endswith(('.css','.sh'))))
+            or ((path not in changed or spans) and path.endswith(('.rs','.py'))))
             and '\t' not in body and not re.search(r'(?m)^[1-9][0-9]*[|]',body)):
         def encode_line(m):
             return str(len(m[0])//4)+'|'
@@ -183,7 +184,7 @@ def compact_symbols(frame):
     words=re.compile(r'[a-zA-Z_][a-zA-Z_0-9]{8,}')
     counts=Counter(words.findall(body))
     names=sorted(counts,key=lambda w:(-(len(w)-5)*(counts[w]-1),w))
-    names=[w for w in names[:96] if (len(w)-5)*(counts[w]-1)>34]
+    names=[w for w in names[:192] if (len(w)-5)*(counts[w]-1)>22]
     if not names:
         return frame
     codes={v:'@S'+str(i) for i,v in enumerate(names)}
@@ -217,7 +218,7 @@ def role_prompt(role,task,context,*,dense=False,implementation_symbols=False):
             frame=review_frame(path,body,raw_paths,
                        context.get("changedLines",{}).get(path,{}).get("spans")
                        if role=="delivery-review" else None,dense=dense)
-            if (dense and path not in raw_paths and path.endswith(('.rs','.py'))
+            if (dense and path not in raw_paths and (path=='fidelis' or path.endswith(('.rs','.py','.css','.sh')))
                     and (role=='delivery-review' or (role=='implementation' and implementation_symbols))):
                 return compact_symbols(frame)
             return frame
