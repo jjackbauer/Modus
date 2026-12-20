@@ -37,6 +37,9 @@ def decode(role,content,*,exact_edits=False):
         require(role=='implementation','edit role')
         for body in result.values():
             markers=[line for line in body.splitlines(keepends=True) if line.startswith('@@')]
+            if body.startswith('@@CREATE\n'):
+                require(markers==['@@CREATE\n'] and body.removeprefix('@@CREATE\n').strip(),'invalid creation')
+                continue
             require(body.startswith('@@SEARCH\n') and
                     markers==['@@SEARCH\n','@@REPLACE\n']*(len(markers)//2),
                     'expected alternating search and replacement markers')

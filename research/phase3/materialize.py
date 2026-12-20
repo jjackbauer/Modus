@@ -63,8 +63,9 @@ def apply(req,out,run,revision,folder):
     source=[e for e in events if e['kind']=='source-proposed']
     original=proposal
     if req.get('exactEdits'):
-        from edits import expand
+        from edits import expand,creation_scope
         original=out['artifacts']['edits']
+        creation_scope(req['files'],original,req.get('scope'))
         require(expand(req['files'],original)==proposal,'edit mismatch')
     rows=[json.loads(l) for l in out['ledger'].splitlines()]
     head='0'*64

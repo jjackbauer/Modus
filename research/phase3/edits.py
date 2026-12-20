@@ -2,10 +2,23 @@
 from governance import fileset
 from web import require
 
+def creation_scope(base,raw,scope):
+    additions=set(raw['files'])-set(base)
+    if additions:
+        owned=scope.get('owned') if type(scope) is dict else None
+        require(type(owned) is list and all(path in owned for path in additions),
+                'new file requires explicit ownership')
+
 def expand(base,raw):
     fileset(raw['files'])
     changes={}
     for path,body in raw['files'].items():
+        if body.startswith('@@CREATE\n'):
+            new=body.removeprefix('@@CREATE\n')
+            require(path not in base and new.strip() and not any(
+                line.startswith('@@') for line in new.splitlines()),'invalid creation')
+            changes[path]=new
+            continue
         require(path in base and body.startswith('@@SEARCH\n'),'edit needs an existing file and a search block')
         original=base[path]
         spans=[]
@@ -34,4 +47,5 @@ def expand(base,raw):
             right=start
         changes[path]=original
     fileset(changes)
+    fileset(base|changes)
     return dict(files=changes)

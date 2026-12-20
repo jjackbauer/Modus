@@ -161,11 +161,16 @@ def implement(work,request,out,call,event):
         task+=' For this bounded correction, fulfill the current subtask specified in scope only, honoring its path ownership. Other defects stay in the backlog for subsequent runs. Do not rewrite any file that need not change.'
         task+=' An ownership violation discards the whole proposal. The exhaustive list of writable paths is '+str(scope['owned'])+'. Directory prefixes end with slash. Do NOT emit any other paths, including documentation, build scripts or unrelated tests. Never rename a file. If necessary, limit the proposal to the smallest safe subset that fits these boundaries.'
     if request.get('exactEdits'):
-        from edits import expand
+        from edits import expand,creation_scope
         require(target=='implementation' and request.get('scope'),'edit scope')
         task=task.replace('followed by literal unescaped full file content','followed by one or more exact replacement blocks').replace('Every file complete, compilable and raw text.','')
         task+=' EXACT EDIT MODE. Do not return whole files. Inside each @@FILE header, emit one or more blocks each consisting of a standalone @@SEARCH line, the exact full old lines including indentation, a standalone @@REPLACE line, and the new full lines. Then another @@SEARCH or a single @@END to close that file. No blank lines between blocks unless part of replacement. Each old block must be unique in the original file. Include adjacent unchanged lines on both sides when necessary for uniqueness. No ellipses. No overlapping blocks. Omit unchanged blocks. A search and replacement that are identical will reject every change in this response. Only existing files.'
+        additions=sorted(path for path in request['scope']['owned'] if path not in files and not path.endswith('/'))
+        if additions:
+            task=task.removesuffix(' Only existing files.')
+            task+=' For a NEW file explicitly listed here only: '+str(additions)+'. Use @@FILE path, then @@CREATE on its own line, raw complete new content, then @@END. No SEARCH or REPLACE in this record. All existing files still require exact replacement blocks.'
         raw=call(target,task,context,12000)
+        creation_scope(files,raw,request['scope'])
         out['artifacts']['edits']=raw
         result=expand(files,raw)
         event('expanded',edits=digest(raw),proposal=digest(result))
