@@ -428,6 +428,9 @@ def produce(request):
                 if request.get('replan'):
                     repair_plan(request,out,call,event)
                 implement(work,request,out,call,event)
+            elif request['event']=='reassess':
+                from reassess import reassess
+                reassess(request,out,call,event)
             elif request['event']=='amend':
                 from revise import revise
                 revise(request,out,call,event)
