@@ -79,12 +79,25 @@ def review_frame(path,body,changed,spans=None,*,dense=False):
             require(compact.replace(marker, source) == body, 'registry frame mismatch')
             header = [path, len(compact.encode()), {'replace': marker, 'with': source}, digest(body)]
             return enc(header) + '\n' + compact + '\n'
-    # Reserve this fallback for large, unchanged siblings. The transport
+    # Compress unchanged lines, including siblings of a small change. The transport
     # embeds tabs in JSON as two bytes each. A decimal level is cheaper for
     # deeply nested code. Avoid marker collisions even inside multiline data.
-    if (dense and path not in changed and path.endswith(('.rs','.py'))
+    protected=set()
+    if path in changed and spans and path.endswith(('.rs','.py')) and '\t' not in body:
+        lines=body.split('\n')
+        for span in spans:
+            start,count=span['start'],span['count']
+            require(1<=start<=len(lines)+1 and 0<=count<=len(lines)+1-start,'invalid review span')
+            protected.update(range(start-1,start+count+1))
+    if (dense and (path not in changed or spans) and path.endswith(('.rs','.py'))
             and '\t' not in body and not re.search(r'(?m)^[1-9][0-9]*[|]',body)):
-        compact=re.sub(r'(?m)^(?:    )+',lambda m:str(len(m[0])//4)+'|',body)
+        def encode_line(m):
+            return str(len(m[0])//4)+'|'
+        if protected:
+            compact='\n'.join(line if n in protected else re.sub(r'^(?:    )+',encode_line,line)
+                              for n,line in enumerate(lines,1))
+        else:
+            compact=re.sub(r'(?m)^(?:    )+',encode_line,body)
         if len(body)-len(compact)>256:
             restored=re.sub(r'(?m)^([1-9][0-9]*)[|]',lambda m:'    '*int(m[1]),compact)
             require(restored==body,'indent frame mismatch')
@@ -93,12 +106,6 @@ def review_frame(path,body,changed,spans=None,*,dense=False):
     # file change or missing span inventory still requires the original bytes.
     if path.endswith(('.rs','.py')) and '\t' not in body and (path not in changed or spans):
         if path in changed:
-            protected=set()
-            lines=body.split('\n')
-            for span in spans:
-                start,count=span['start'],span['count']
-                require(1<=start<=len(lines)+1 and 0<=count<=len(lines)+1-start,'invalid review span')
-                protected.update(range(start-1,start+count+1))
             compact='\n'.join(line if n in protected else
                 re.sub(r'^(?:    )+',lambda m:'\t'*(len(m[0])//4),line)
                 for n,line in enumerate(lines,1))
