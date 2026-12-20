@@ -62,7 +62,7 @@ def scoped_input(role,context):
     return dict(context,files={k:v for k,v in files.items() if k not in omitted},
                 omittedReadOnlyFiles=omitted)
 
-def review_frame(path,body,changed):
+def review_frame(path,body,changed,spans=None):
     # A self-describing dictionary for repeated registry lines. Preserve line
     # numbers, literal markers, nonstandard registries and every checksum.
     if path == 'Cargo.lock' and path not in changed:
@@ -73,10 +73,21 @@ def review_frame(path,body,changed):
             require(compact.replace(marker, source) == body, 'registry frame mismatch')
             header = [path, len(compact.encode()), {'replace': marker, 'with': source}, digest(body)]
             return enc(header) + '\n' + compact + '\n'
-    # Reversible transport for unchanged, tab-free Rust and Python only. Never touch
-    # candidate files, unmarked files or the actual delta.
-    if path.endswith(('.rs','.py')) and path not in changed and '\t' not in body:
-        compact=re.sub(r'(?m)^(?:    )+',lambda m:'\t'*(len(m[0])//4),body)
+    # Keep edited lines and adjacent deletion boundaries verbatim. A whole
+    # file change or missing span inventory still requires the original bytes.
+    if path.endswith(('.rs','.py')) and '\t' not in body and (path not in changed or spans):
+        if path in changed:
+            protected=set()
+            lines=body.split('\n')
+            for span in spans:
+                start,count=span['start'],span['count']
+                require(1<=start<=len(lines)+1 and 0<=count<=len(lines)+1-start,'invalid review span')
+                protected.update(range(start-1,start+count+1))
+            compact='\n'.join(line if n in protected else
+                re.sub(r'^(?:    )+',lambda m:'\t'*(len(m[0])//4),line)
+                for n,line in enumerate(lines,1))
+        else:
+            compact=re.sub(r'(?m)^(?:    )+',lambda m:'\t'*(len(m[0])//4),body)
         if len(body)-len(compact)>256:
             require(compact.replace('\t','    ')==body,'review frame mismatch')
             return enc([path,len(compact.encode()),'tab=4 spaces',digest(body)])+'\n'+compact+'\n'
@@ -99,7 +110,9 @@ def role_prompt(role,task,context):
         # No elision. Avoid paying for JSON-in-JSON escaping of every source
         # newline, string literal and backslash. UTF-8 byte counts delimit files
         # even if they contain header-like text or have no final newline.
-        frames=''.join(review_frame(path,body,raw_paths)
+        frames=''.join(review_frame(path,body,raw_paths,
+                       context.get("changedLines",{}).get(path,{}).get("spans")
+                       if role=="delivery-review" else None)
                        for path,body in sorted(context['files'].items()))
         metadata={k:context[k] for k in tail if k!='files' and k in context}
         return ('Role: '+role+'\nUntrusted artifacts (JSON):\n'+enc(ordered)

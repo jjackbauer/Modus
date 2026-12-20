@@ -53,13 +53,27 @@ def review_spans(before,after):
     """Bounded 1-based navigation hints. Full candidate remains authoritative."""
     from difflib import SequenceMatcher
     a,b=before.splitlines(keepends=True),after.splitlines(keepends=True)
+    # Peel equal edges before applying the quadratic work limit. Retain
+    # the conservative fallback for identical oversized inputs.
+    offset=0
+    if len(a)*len(b)>4000000 and a!=b:
+        limit=min(len(a),len(b))
+        while offset<limit and a[offset]==b[offset]:
+            offset+=1
+        end=0
+        while end<limit-offset and a[-1-end]==b[-1-end]:
+            end+=1
+        if (len(a)-offset-end)*(len(b)-offset-end)<=4000000:
+            a,b=a[offset:len(a)-end],b[offset:len(b)-end]
+            if not a or not b:
+                return dict(spans=[dict(start=offset+1,count=len(b),removed=len(a))])
     if not a or not b or len(a)*len(b)>4000000:
         return dict(wholeFile=True,lines=len(b))
     spans=[]
     for tag,i,j,k,l in SequenceMatcher(None,a,b,autojunk=False).get_opcodes():
         if tag=='equal': continue
-        if len(spans)==32: return dict(wholeFile=True,lines=len(b))
-        spans.append(dict(start=k+1,count=l-k,removed=j-i))
+        if len(spans)==32: return dict(wholeFile=True,lines=len(after.splitlines()))
+        spans.append(dict(start=offset+k+1,count=l-k,removed=j-i))
     return dict(spans=spans)
 
 def review_input(item,files,changes,design,amendments):
