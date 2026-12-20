@@ -2,7 +2,7 @@
 No implementation, alteration of prior votes, acceptance or publication.
 The supervising replay verifies the signed run bindings and audit inputs locally.
 """
-import hashlib
+import hashlib,re
 from governance import digest, fileset, approved
 from web import require
 
@@ -17,7 +17,33 @@ def validate(vote,keys):
     unresolved=any(r['status']=='open' for r in vote['judgments'].values())
     require((not unresolved or vote['blockers']) and vote['approve']==(not vote['blockers']),'inconsistent decision')
 
+def objections(vote):
+    """Keep each source of dissent. Never infer clearance from an absent summary."""
+    rows=vote['judgments']
+    opened={k:r['basis'] for k,r in rows.items() if r['status']=='open'}
+    named={}
+    other=[]
+    for reason in vote['blockers']:
+        match=re.fullmatch(r'([0-9]+-[0-9]+):\s*(.+)',reason.strip(),re.S)
+        if match and match[1] in rows and match[2].strip():
+            named.setdefault(match[1],[]).append(reason)
+        else:
+            other.append(reason)
+    ids=sorted(set(opened)|set(named))
+    return dict(ids=ids,openRows=opened,named=named,unassigned=other,
+                summaryOnly=sorted(set(named)-set(opened)),rowOnly=sorted(set(opened)-set(named)))
+
+def reconcile(combined):
+    """Add missing reasons to the derived summary. Raw topic ballots remain immutable."""
+    index=objections(combined)
+    combined['objections']=index
+    combined['blockers'].extend(k+': '+index['openRows'][k] for k in index['rowOnly'])
+    require(combined['approve']==(not index['ids'] and not index['unassigned']),'lost dissent')
+
 def reassess(request,out,call,event):
+    # Version one exists for historical replay only. Production requires version two.
+    protocol=request.get('reviewProtocol',1)
+    require(type(protocol) is int and protocol in (1,2),'unknown review protocol')
     scope=request['scopePin']
     plan=request['planning']
     require(plan['contract']==scope['contract']==out['contract'] and
@@ -76,6 +102,8 @@ def reassess(request,out,call,event):
         'exactCount':len(claims),
         'allowedStatuses':['open','resolved','refuted','outside'],
         'check':'Return only these exact judgment keys, once each. No placeholder, suffix or extra ID. Give every open issue a matching blocker with ID and reason. Include new issues in blockers, never add a judgment key. Reconcile all statuses, blockers and approval before returning.'}
+    if protocol==2:
+        context['voteInstructions'].update(protocol=2,objections='Use one ID: reason per open finding and NEW: reason for additional defects. Any open row, named blocker or further objection vetoes clearance.')
     event('reconsideration',subject=scope['source'],tree=scope['tree'],scope=digest(scope),
           prior=digest(request['prior']),results=digest(record),context=digest(context),count=len(claims))
     task="""First evaluate the original claims independently. For disputed claims consult
@@ -120,10 +148,20 @@ def reassess(request,out,call,event):
                     view['sourceExcerpts'][label]=body
                 if topic=='orders' and ('pricing.rs' in label or 'store/src/checkout.rs#497' in label):
                     view['sourceExcerpts'][label]=body
+            if protocol==2:
+                view['carryForward']={k:v['priorObjections'] for k,v in subset.items() if 'priorObjections' in v}
             vote=call(role,task+' Review only the IDs in this topic. Use the literal status outside for out-of-scope cases. An earlier review claim is not evidence that it occurred.',view,4200)
             try:
                 validate(vote,subset)
             except ValueError as invalid:
+                if protocol==2 and not (isinstance(vote,dict) and vote.get('approve') is True
+                        and vote.get('blockers')==[] and isinstance(vote.get('judgments'),dict)
+                        and all(isinstance(row,dict) and row.get('status') in ('resolved','refuted','outside')
+                                for row in vote['judgments'].values())):
+                    # Never solicit a replacement for a negative decision, even a
+                    # malformed one. Fail the dispatch closed with its raw record.
+                    out['artifacts'][key+'_'+topic+'_invalid']=vote
+                    raise
                 # A malformed ballot has no authority. Preserve the entire failed
                 # response and request one consistent ballot. Never retry a valid veto.
                 out['artifacts'][key+'_'+topic+'_invalid']=vote
@@ -135,6 +173,7 @@ def reassess(request,out,call,event):
             combined['blockers'].extend(vote['blockers'])
             combined['judgments'].update(vote['judgments'])
         validate(combined,claims)
+        if protocol==2:reconcile(combined)
         out['artifacts'][key]=combined
     ok=all(v['approve'] for v in out['artifacts'].values())
     out['state']='reassessment-clear' if ok else 'reassessment-veto'
