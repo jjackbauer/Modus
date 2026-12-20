@@ -40,6 +40,11 @@ def decode(role,content,*,exact_edits=False):
             if body.startswith('@@CREATE\n'):
                 require(markers==['@@CREATE\n'] and body.removeprefix('@@CREATE\n').strip(),'invalid creation')
                 continue
+            if '@@UNTIL\n' in markers:
+                require(markers==['@@SEARCH\n','@@UNTIL\n','@@REPLACE\n'] and
+                        body.startswith('@@SEARCH\n') and body.endswith('@@REPLACE\n'),
+                        'range deletion must be the only edit in its file')
+                continue
             require(body.startswith('@@SEARCH\n') and
                     markers==['@@SEARCH\n','@@REPLACE\n']*(len(markers)//2),
                     'expected alternating search and replacement markers')
