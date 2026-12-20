@@ -167,6 +167,12 @@ def generate_record(broker,role,prefix,prompt,limit,previous,exact,guidance,even
             if attempt:
                 suffix+=' Use only plain text inside string fields. Avoid quoted code, backslashes and literal newlines inside strings. Preserve every blocker.'
 
+def dispatch_cap(request):
+    # The controller may narrow the existing limit, never increase it.
+    cents=request.get('dispatchCents',100)
+    require(type(cents) is int and 1<=cents<=100,'invalid dispatch cap')
+    return f'{cents//100}.{cents%100:02d}'
+
 def produce(request):
     work,cases=parse(request)
     prefix='Application class '+CLASS+'\nFrozen input '+request['digest']+'\n'+enc(request['docs'])
@@ -175,7 +181,7 @@ def produce(request):
     state=out['artifacts']
     with tempfile.TemporaryDirectory() as folder:
         ledger=Path(folder)/'sessions.jsonl'
-        broker=Broker(ledger,budget_usd='1.00',max_calls=14,timeout=460)
+        broker=Broker(ledger,budget_usd=dispatch_cap(request),max_calls=14,timeout=460)
         start=time.monotonic()
         def event(kind,**data):
             out['events'].append(dict(kind=kind,ms=int((time.monotonic()-start)*1000),**data))
