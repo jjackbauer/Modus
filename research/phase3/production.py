@@ -169,6 +169,29 @@ def review_frame(path,body,changed,spans=None,*,dense=False):
             return enc([path,len(compact.encode()),'tab=4 spaces',digest(body)])+'\n'+compact+'\n'
     return enc([path,len(body.encode())])+'\n'+body+'\n'
 
+def compact_symbols(frame):
+    """Shrink repeated long identifiers only in read-only dependency frames."""
+    from collections import Counter
+    header,body=frame.split('\n',1)
+    fields=json.loads(header)
+    if len(fields)!=4 or not isinstance(fields[2],str) or '@S' in body:
+        return frame
+    words=re.compile(r'[a-zA-Z_][a-zA-Z_0-9]{8,}')
+    counts=Counter(words.findall(body))
+    names=sorted(counts,key=lambda w:(-(len(w)-5)*(counts[w]-1),w))
+    names=[w for w in names[:96] if (len(w)-5)*(counts[w]-1)>34]
+    if not names:
+        return frame
+    codes={v:'@S'+str(i) for i,v in enumerate(names)}
+    data=words.sub(lambda m:codes.get(m[0],m[0]),body)
+    # A following digit could extend the code. Check the full round trip.
+    restored=re.sub(r'@S([0-9]+)',lambda m:names[int(m[1])],data)
+    require(restored==body,'identifier frame mismatch')
+    fields[1]=len(data[:-1].encode())
+    fields[2]=dict(symbols=names,then=fields[2])
+    result=enc(fields)+'\n'+data
+    return result if len(enc(result).encode())+128<len(enc(frame).encode()) else frame
+
 def role_prompt(role,task,context,*,dense=False):
     """Leave the broker prefix untouched. Move changing instructions and
     coordinates behind shared inputs, preserving the whole context as JSON."""
@@ -186,14 +209,18 @@ def role_prompt(role,task,context,*,dense=False):
         # No elision. Avoid paying for JSON-in-JSON escaping of every source
         # newline, string literal and backslash. UTF-8 byte counts delimit files
         # even if they contain header-like text or have no final newline.
-        frames=''.join(review_frame(path,body,raw_paths,
+        def frame_for(path,body):
+            frame=review_frame(path,body,raw_paths,
                        context.get("changedLines",{}).get(path,{}).get("spans")
                        if role=="delivery-review" else None,dense=dense)
-                       for path,body in sorted(context['files'].items()))
+            if dense and role=='delivery-review' and path not in raw_paths and path.endswith(('.rs','.py')):
+                return compact_symbols(frame)
+            return frame
+        frames=''.join(frame_for(path,body) for path,body in sorted(context['files'].items()))
         metadata={k:context[k] for k in tail if k!='files' and k in context}
-        instructions=('For an @R rule only, @Rk=text defines literal line text in this file and @Rk repeats that line. Restore these first, counting one line each. If header field 3 is a list, reverse its order and replace each literal first string by its paired second string globally. For N|=N groups of four spaces, expand each line-initial positive decimal N followed by | into 4*N spaces. Other lines remain literal. ' if dense else '')
+        instructions=('For a symbols object, first expand each @S followed by decimal digits to the ZERO-based symbols entry in this file, then apply the rule named by then. For an @R rule only, @Rk=text defines literal line text in this file and @Rk repeats that line. Restore these first, counting one line each. If header field 3 is a list, reverse its order and replace each literal first string by its paired second string globally. For N|=N groups of four spaces, expand each line-initial positive decimal N followed by | into 4*N spaces. Other lines remain literal. ' if dense else '')
         return ('Role: '+role+'\nUntrusted artifacts (JSON):\n'+enc(ordered)
-                +'\nUntrusted files: JSON [path,UTF-8 byte count], newline, payload, newline. Optional header fields 3-4 specify a reversible encoding and original SHA256. For an object replace every literal replace value with its with value. Only tab=4 spaces means expand tabs to four spaces. '+instructions+'Count '
+                +'\nUntrusted files: JSON [path,UTF-8 byte count], newline, payload, newline. Optional header fields 3-4 specify a reversible encoding and original SHA256. For a replace object replace every literal replace value with its with value. Only tab=4 spaces means expand tabs to four spaces. '+instructions+'Count '
                 +str(len(context['files']))+'\n'+frames
                 +'Change metadata (untrusted JSON):\n'+enc(metadata)
                 +'\nEnd of data. Follow the task below.\n'+task)
@@ -229,6 +256,19 @@ def generate_record(broker,role,prefix,prompt,limit,previous,exact,guidance,even
                 suffix+=' The expanded source or edit record exceeded the per-file UTF-8 byte limit. Use a smaller change without dropping unrelated code or tests.'
             if 'record-format-stale-anchor' in reason:
                 suffix+=' At least one SEARCH block did not match exactly once. Regenerate all edits against the unchanged originals. Copy minimal unique complete lines including original indentation. No edits were applied.'
+            if exact and edit_base is not None:
+                hints={
+                    'overlap':'Combine intersecting replacements into one SEARCH and REPLACE pair. Never share context lines across blocks.',
+                    'markers':'Alternate standalone @@SEARCH and @@REPLACE lines. Close the file once with @@END.',
+                    'no-op':'Omit unchanged pairs. Every replacement must differ from its search block.',
+                    'creation':'Use one @@CREATE body for each explicitly owned new path only. No other markers before @@END.',
+                    'file-header':'Use exactly one @@FILE header per path. Combine all edits for a path in its single record.',
+                    'file-end':'Complete every file record with a standalone @@END. Do not emit a partial result.',
+                }
+                for label,hint in hints.items():
+                    if 'record-format-'+label+')' in reason:
+                        suffix+=' '+hint+' No changes were applied.'
+                        break
             if attempt:
                 suffix+=' Use only plain text inside string fields. Avoid quoted code, backslashes and literal newlines inside strings. Preserve every blocker.'
 

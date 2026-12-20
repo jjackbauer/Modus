@@ -299,7 +299,20 @@ class Broker:
                         value=_json(content)
                 except json.JSONDecodeError as e:
                     raise BrokerError("json-syntax-at-"+str(e.pos)) from None
-                except ValueError:
+                except ValueError as failure:
+                    # Never copy model text, paths or a parser exception into a retry.
+                    if framed and exact_edits and edit_base is not None:
+                        label={
+                            'overlapping replacements':'overlap',
+                            'expected alternating search and replacement markers':'markers',
+                            'expected a non-identical replacement':'no-op',
+                            'invalid creation':'creation',
+                            'duplicate file':'file-header',
+                            'unframed file':'file-header',
+                            'incomplete file':'file-end',
+                        }.get(str(failure))
+                        if label:
+                            raise BrokerError('record-format-'+label) from None
                     raise BrokerError("record-format" if framed else "json-duplicate-or-invalid") from None
                 end.update(status="succeeded", result=_hash(_encode(value)))
             except BrokerError as exc:
