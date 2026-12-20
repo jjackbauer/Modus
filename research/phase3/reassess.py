@@ -121,6 +121,14 @@ def reassess(request,out,call,event):
                 if topic=='orders' and ('pricing.rs' in label or 'store/src/checkout.rs#497' in label):
                     view['sourceExcerpts'][label]=body
             vote=call(role,task+' Review only the IDs in this topic. Use the literal status outside for out-of-scope cases. An earlier review claim is not evidence that it occurred.',view,4200)
+            try:
+                validate(vote,subset)
+            except ValueError as invalid:
+                # A malformed ballot has no authority. Preserve the entire failed
+                # response and request one consistent ballot. Never retry a valid veto.
+                out['artifacts'][key+'_'+topic+'_invalid']=vote
+                view=dict(view,invalidBallot=vote,validationError=str(invalid))
+                vote=call(role,task+' Prior ballot is invalid. Reconcile against the supplied evidence, preserve outstanding objections. Every open status requires approval false and a concrete reason in blockers. Use exactly the four allowed status names.',view,4200)
             out['artifacts'][key+'_'+topic]=vote
             validate(vote,subset)
             combined['approve'] &= vote['approve']
