@@ -59,6 +59,11 @@ def reassess(request,out,call,event):
     context=dict(design=design,rules=rules['artifacts']['changes']['rules'],subject=scope['source'],
         tree=scope['tree'],sourceExcerpts=excerpts,pairedObservations=obs,
         inspection=request['inspection'],findings=claims)
+    context['voteInstructions']={
+        'requiredJudgmentKeysInOrder':sorted(claims),
+        'exactCount':len(claims),
+        'allowedStatuses':['open','resolved','refuted','outside'],
+        'check':'Return only these exact judgment keys, once each. No placeholder, suffix or extra ID. Give every open issue a matching blocker with ID and reason. Include new issues in blockers, never add a judgment key. Reconcile all statuses, blockers and approval before returning.'}
     event('reconsideration',subject=scope['source'],tree=scope['tree'],scope=digest(scope),
           prior=digest(request['prior']),results=digest(record),context=digest(context),count=len(claims))
     task="""Reconsider the enumerated production objections after independent testing. This is a read-only
