@@ -71,13 +71,13 @@ def scoped_input(role,context):
     return dict(context,files={k:v for k,v in files.items() if k not in omitted},
                 omittedReadOnlyFiles=omitted)
 
-def repeated_lines(body):
+def repeated_lines(body, protected=()):
     """File-local dictionary. Literal line definitions precede every reuse."""
     from collections import Counter
     if '@R' in body:
         return body
     lines=body.split('\n')
-    counts=Counter(lines)
+    counts=Counter(line for n,line in enumerate(lines,1) if n not in protected)
     refs={}
     def emit(line):
         if len(line)<25 or counts[line]<2:
@@ -87,7 +87,7 @@ def repeated_lines(body):
         key='@R'+str(len(refs)+1)
         refs[line]=key
         return key+'='+line
-    result='\n'.join(map(emit,lines))
+    result='\n'.join(line if n in protected else emit(line) for n,line in enumerate(lines,1))
     if len(body)-len(result)<256:
         return body
     require(restore_lines(result)==body,'repeated line drift')
@@ -152,8 +152,9 @@ def review_frame(path,body,changed,spans=None,*,dense=False):
             restored=re.sub(r'(?m)^([1-9][0-9]*)[|]',lambda m:'    '*int(m[1]),compact)
             require(restored==body,'indent frame mismatch')
             rule='N|=N groups of four spaces'
-            if path not in changed:
-                packed=repeated_lines(compact)
+            # Keep every changed line and its immediate context literal.
+            if path not in changed or protected:
+                packed=repeated_lines(compact,protected)
                 if packed!=compact:
                     compact=packed
                     rule='@R then '+rule
