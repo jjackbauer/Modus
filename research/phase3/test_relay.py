@@ -90,6 +90,19 @@ class RelayTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             r.unseal(r.PrivateKey.generate(), self.runner, self.data["id"], "128", "request", self.raw)
 
+    def test_infer_only_pipes_to_fixed_factory_host(self):
+        with patch.object(r.subprocess, "run") as child:
+            child.return_value.stdout = b'{"accepted":false}'
+            self.assertEqual(r.infer(self.secret), {"accepted":False})
+            child.assert_called_once()
+            args, kw = child.call_args
+            self.assertEqual(args[0][0], "dotnet")
+            self.assertTrue(args[0][1].endswith("Wip.Factory.Host.dll"))
+            self.assertEqual(args[0][2:], ["factory", "web-produce"])
+            self.assertEqual(r.parse(kw["input"]), self.secret)
+            self.assertNotIn(self.marker, str(args))
+            self.assertIs(kw["stderr"], r.subprocess.DEVNULL)
+
     def test_nonowner_refused(self):
         with patch.dict(os.environ, {"GITHUB_ACTOR": "nobody"}), patch.object(r, "fetch") as fetch:
             with self.assertRaises(ValueError):

@@ -87,6 +87,9 @@ def apply(req,out,run,revision,folder,*,parent=None):
     fileset(files)
     require(source[0]['work']==req['work'] and source[0]['base']==req['base'] and
             source[0]['files']==digest(files),'source mismatch')
+    # Detached language check, including proposals from the C# host.
+    from implement import check_python_edits
+    check_python_edits(req['files'], proposal['files'])
     folder.mkdir(mode=0o700,exist_ok=False)
     for name,text in files.items():
         path=folder/name

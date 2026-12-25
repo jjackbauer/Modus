@@ -26,6 +26,7 @@ public static class FactoryCli
 
         return verb switch
         {
+            "web-produce" when rest.Length == 0 => await WebProduction.RunAsync(Console.In, output, error),
             "web-plan" => await WebIntake.InspectAsync(rest, output, error).ConfigureAwait(false),
             "requirement" => await RequirementAsync(rest, output, error).ConfigureAwait(false),
             "contract" => await ContractAsync(rest, output, error).ConfigureAwait(false),

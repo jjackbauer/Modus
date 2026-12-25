@@ -1,4 +1,4 @@
-"""Phase III event adapter. The inference job handles data only, never candidate commands."""
+"""Historical replay reference. Live inference runs only through factory web-produce."""
 from pathlib import Path, PurePosixPath
 import hashlib,json,os,tempfile,re,time
 from broker import Broker,BrokerError

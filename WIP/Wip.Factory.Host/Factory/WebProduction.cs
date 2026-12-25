@@ -1,0 +1,152 @@
+using System.Diagnostics;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Wip.Abstractions.Identifiers;
+using Wip.Factory.Adaptation;
+using Wip.Factory.Contracts.Identifiers;
+using Wip.Factory.Wip.Fanout;
+using Wip.Runtime.Runtime;
+using static Wip.Factory.Host.Factory.FactoryEnvelope;
+
+namespace Wip.Factory.Host.Factory;
+
+/// <summary>Rust web contract adapter. The host returns inert proposals only. A detached
+/// controller owns qualification, product staging and acceptance, including the total budget.</summary>
+internal sealed partial class WebProduction(JsonObject request, FactoryArtifactSession actors,
+    string revision, string run, CancellationToken token)
+{
+    private readonly JsonObject artifacts = new();
+    private readonly JsonArray events = [];
+    private readonly Stopwatch clock = Stopwatch.StartNew();
+    private string state = "hold";
+    private string Contract => request.S("digest");
+    private JsonArray Work => Read(request["docs"].S("contracts/work.json")).A("work");
+    private JsonObject Plan => request["planning"].O("artifacts");
+
+    internal static async Task<int> RunAsync(TextReader input, TextWriter output, TextWriter error)
+    {
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(1000));
+            var uri = new Uri(Environment.GetEnvironmentVariable("DEEPSEEK_BASE_URL")!);
+            Require(uri.Scheme == "https" && uri.Host == "api.deepseek.com" && uri.IsDefaultPort &&
+                uri.UserInfo == "" && uri.PathAndQuery is "/" or "/v1" or "/v1/" && uri.Fragment == "");
+            var options = new DeepSeekModelProviderOptions(new Uri(uri.AbsoluteUri.TrimEnd('/') + "/"),
+                Environment.GetEnvironmentVariable("DEEPSEEK_API_KEY")!, TimeSpan.FromSeconds(460), 0);
+            var result = await ProduceAsync(Read(await input.ReadToEndAsync(timeout.Token)), options,
+                new HttpClientHandler { AllowAutoRedirect = false }, Environment.GetEnvironmentVariable("GITHUB_SHA")!,
+                Environment.GetEnvironmentVariable("GITHUB_RUN_ID")!, timeout.Token);
+            await output.WriteAsync(Encode(result));
+            return FactoryCli.Ok;
+        }
+        catch (Exception)
+        {
+            await error.WriteLineAsync("web-production-refused");
+            return FactoryCli.Refused;
+        }
+    }
+
+    internal static async Task<JsonObject> ProduceAsync(JsonObject envelope, DeepSeekModelProviderOptions options,
+        HttpMessageHandler handler, string revision, string run, CancellationToken token = default)
+    {
+        var docs = envelope.O("docs");
+        var parts = WebIntake.Inputs.Select(docs.S).ToArray();
+        Require(!string.IsNullOrWhiteSpace(revision) && !string.IsNullOrWhiteSpace(run) && options.MaxTransientRetries == 0);
+        Require(docs.Count == parts.Length && parts.All(x => x.Length > 0) && Hash(string.Concat(parts)) == envelope.S("digest"));
+        WebIntake.Validate(Encoding.UTF8.GetBytes(parts[1]), Encoding.UTF8.GetBytes(parts[2]));
+        Require(envelope["proof"].S("fixture") == "e6b7c86dd64f62eb6effdfa26094501d1ec48840" &&
+            envelope["proof"].A("controls").Strings().SequenceEqual(["C01", "C02"]));
+        var prefix = "Application class " + SupportedAppClass.RustWebLocal + "\nFrozen input " +
+            envelope.S("digest") + "\n" + Encode(docs);
+        await using var scope = new FactoryArtifactSession(prefix, options, handler,
+            envelope.ContainsKey("dispatchCents") ? (int)envelope["dispatchCents"]! : 100);
+        return await new WebProduction(envelope, scope, revision, run, token).ExecuteAsync();
+    }
+
+    private void Event(string kind, object fields)
+    {
+        var record = Obj(fields);
+        record["kind"] = kind;
+        record["ms"] = clock.ElapsedMilliseconds;
+        events.Add(record);
+    }
+
+    private async Task<JsonObject> ExecuteAsync()
+    {
+        Event("admitted", new { fixture = request["proof"]!["fixture"], executor = "WipRuntimeOrchestrator" });
+        try
+        {
+            switch (request.S("event"))
+            {
+                case "plan": await PlanAsync(); break;
+                case "design": await DesignAsync(); break;
+                case "amend": await AmendAsync(); break;
+                case "implement": await ImplementAsync(); break;
+                case "trace-change": await TraceAsync(); break;
+                case "reassess": await ReassessAsync(); break;
+                default: throw new InvalidDataException("unknown event");
+            }
+        }
+        catch (Exception ex)
+        {
+            state = "hold";
+            Event("fault", new { origin = "factory", message = ex is InvalidDataException ? ex.Message : "invalid artifact or dispatch failure" });
+        }
+        return Obj(new
+        {
+            contract = Contract,
+            factory = revision,
+            run,
+            state,
+            accepted = false,
+            events,
+            artifacts,
+            usage = actors.Meter.Summary(),
+            ledger = actors.Meter.Ledger
+        });
+    }
+
+    private async Task<JsonObject> Ask(string role, string task, JsonObject context, int limit)
+    {
+        var profile = role == "designer" ? FactoryRolePack.DesignerProfile :
+            FactoryRolePack.Profiles.Single(x => x.DefinitionId.Value == "factory." + (role switch
+            {
+                "requirements" => "requirements-analyst",
+                "strategic" => "strategic-architecture-analyst",
+                "tactical" => "tactical-architecture-analyst",
+                "implementation" or "test-engineering" => "implementations-analyst",
+                "review" or "change-trace" => "review-analyst",
+                "delivery-review" => "deliver-analyst",
+                _ => throw new InvalidDataException()
+            }));
+        var projected = Project(role, context);
+        Event("requested", new
+        {
+            role,
+            context = Digest(context),
+            profile = profile.DefinitionId.Value,
+            version = 1,
+            projection = Digest(projected)
+        });
+        int? retry = null;
+        for (int attempt = 0; ; attempt++)
+        {
+            var dispatch = new FactoryWorkDispatch(new SessionId("session-" + Guid.NewGuid().ToString("N")),
+                new WorkItemId(request["work"]?.GetValue<string>() ?? "web-contract"), new StageName(role),
+                profile.DefinitionId, new AgentProfileVersion(1), task, Tools: []);
+            try
+            {
+                var result = await actors.InvokeAsync(profile, dispatch, projected, limit, retry, token);
+                Event("generated", new { role, session = actors.Meter.Count, artifact = Digest(result) });
+                return result;
+            }
+            catch (JsonException) when (attempt < (role == "delivery-review" ? 2 : 1) && actors.Meter.Count > 0)
+            {
+                retry = actors.Meter.Count;
+                Event("reformat", new { role, session = retry });
+                task += "\nReturn valid JSON only. Preserve all objections.";
+            }
+        }
+    }
+}

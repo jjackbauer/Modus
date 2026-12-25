@@ -187,13 +187,8 @@ public sealed partial class RealModelImplementationRunner : IImplementationStage
                 RepositoryPath: request.RepositoryPath, WorktreePath: worktree, UpdatedAtUtc: DateTimeOffset.UtcNow),
             cancellationToken).ConfigureAwait(false);
 
-        var orchestrator = new WipRuntimeOrchestrator(sessions, new NoOpPublisher());
-        var port = new WipRuntimeAgentExecutorPort(orchestrator);
-        var scopeFactory = provider.GetRequiredService<IServiceScopeFactory>();
         var traces = new LocalAgentSessionTraceStore(Path.Combine(_root.Root, "telemetry"));
-        var dispatcher = new FactoryAgentDispatcher(
-            registry, definitions, catalog, new AgentProfilePermissionResolver(),
-            port, scopeFactory, builder, traces);
+        var dispatcher = sessions.CreateDispatcher(registry, definitions, catalog, provider, builder, traces);
 
         if (rustDesktop && !(await registry.PublishAsync(FactoryRolePack.DesignerProfile, cancellationToken).ConfigureAwait(false)).Published)
             return ImplementationOutcome.Failed("designer-profile-publish-failed");
@@ -378,9 +373,7 @@ public sealed partial class RealModelImplementationRunner : IImplementationStage
             // its returned usage separately so it cannot become a productive failure sample.
             var reflectionRoot = Path.Combine(_root.Root, "reflection");
             var analyticalTraces = new LocalAgentSessionTraceStore(Path.Combine(reflectionRoot, "telemetry"));
-            var analyticalDispatcher = new FactoryAgentDispatcher(
-                registry, definitions, catalog, new AgentProfilePermissionResolver(),
-                port, scopeFactory, builder, analyticalTraces);
+            var analyticalDispatcher = sessions.CreateDispatcher(registry, definitions, catalog, provider, builder, analyticalTraces);
             var cycle = new EvidenceBoundReflectionCycle(
                 new EvidenceBoundReflectionAdmission(traces,
                     new DurableAgentReflectionPolicy(Path.Combine(reflectionRoot, "budget"))),
@@ -1418,25 +1411,7 @@ public sealed partial class RealModelImplementationRunner : IImplementationStage
         return stdout;
     }
 
-    private sealed class SessionStore : ISessionStore
-    {
-        private readonly Dictionary<string, SessionSnapshot> _snapshots = new(StringComparer.Ordinal);
 
-        public ValueTask SaveAsync(SessionSnapshot snapshot, CancellationToken cancellationToken)
-        {
-            _snapshots[snapshot.SessionId.Value] = snapshot;
-            return ValueTask.CompletedTask;
-        }
-
-        public ValueTask<SessionSnapshot?> LoadAsync(SessionId sessionId, CancellationToken cancellationToken)
-            => ValueTask.FromResult(_snapshots.TryGetValue(sessionId.Value, out var snapshot) ? snapshot : null);
-    }
-
-    private sealed class NoOpPublisher : ISessionEventPublisher
-    {
-        public ValueTask PublishAsync(SessionEvent sessionEvent, CancellationToken cancellationToken)
-            => ValueTask.CompletedTask;
-    }
 }
 
 /// <summary>Serialized by the implementation lease. Only the host can bind all four reviews to a revision.</summary>

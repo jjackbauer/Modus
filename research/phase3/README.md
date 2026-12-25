@@ -1,6 +1,25 @@
 # Local Rust web experiment
 
-This research adapter shares the Modus host intake vocabulary. It has its own Linux event runner. It does not run the desktop production path, provision cloud resources, or silently map web requirements to ASP.NET scenarios. See [architecture](architecture.md) for the baseline, role decisions and diagrams.
+The sealed worker now dispatches Rust web production through the same C# WIP host, profile registry, dispatcher and runtime as desktop production. Web requirements enter as a pinned graph. The host offers no workspace or command tools to the model. The separate controller still supplies the next event and owns the cross-job budget. Only the detached evaluator can qualify an actual build.
+
+## Production boundary
+
+The workflow builds the host in Release before it receives private inputs. The relay opens the envelope, pipes one request to `dotnet Wip.Factory.Host.dll factory web-produce` and seals the reply. Standard output is private. Never echo a live request or response into Actions logs. A refused or lost process has no fallback to Python. Reserve the dispatch ceiling until the ledger is reconciled.
+
+| Responsibility | Owner |
+| --- | --- |
+| Graph, digest and class checks | [WebIntake](../../WIP/Wip.Factory.Host/Factory/WebIntake.cs) |
+| Plan, design, amend, implement, trace-change, reassess | [WebProduction](../../WIP/Wip.Factory.Host/Factory/WebProduction.cs) and its partial class files |
+| Role and profile binding, blackboard references and isolated model turns | [FactoryArtifactSession](../../WIP/Wip.Factory.Host/Factory/FactoryArtifactSession.cs) |
+| Shared runtime composition for desktop, web and reflection | [FactorySessions](../../WIP/Wip.Factory.Host/Factory/FactorySessions.cs) |
+| Provider request reservation and usage receipts | [FactoryInferenceLedger](../../WIP/Wip.Factory.Host/Factory/FactoryInferenceLedger.cs) |
+| Sealing, historical replay, detached source checks, builds and qualification | Python research tools and private verifier |
+
+The C# host binds a fresh model-only profile session to each role and work item. The blackboard resolves the frozen product contract and the role's scoped evidence for that turn. Role-private context expires with the turn. Source frames expand losslessly, with literal writable paths and changed review files. A new dispatch reconstructs state from the supplied evidence. There is no shared conversational history or automatic cross-run learning.
+
+The model now returns JSON artifact objects, including file maps. The host validates ownership, exact edits, candidate identity and changed-line evidence. Rejected reviews stay rejected even when a trace supplement succeeds. A positive review yields only `build-pending`. Reassessment requires protocol 2. The host always returns `accepted=false`. Python syntax and binding checks run in the detached materializer before it writes any proposed source. Historical Python inference is disabled. Replay helpers retain the old inputs for ledger checks and comparison. An old continuation whose exact review coordinates no longer match is held for a new dispatch.
+
+Existing measurements describe the prior executor. Recorded responses test the migration's data transformations and verdicts. They cannot establish new model quality, reliability, latency or cost. Requalify those properties before counting a new production result.
 
 ## Entry points
 
@@ -9,15 +28,15 @@ This research adapter shares the Modus host intake vocabulary. It has its own Li
        python3 -B -m unittest discover -s research/integrity
        python3 -B -m unittest discover -s research/phase2
        python3 -B -m unittest discover -s research/phase3
-       dotnet test WIP/Wip.Factory.Host.Tests --filter FullyQualifiedName~WebIntakeTests
+       dotnet test WIP/Wip.Factory.Host.Tests --filter FullyQualifiedName~Web
 
 2. Reproduce the independent counter qualification using the two image builds and Python invocation in [phase3-web.yml](../../.github/workflows/phase3-web.yml). Start in a disposable Linux checkout with no credentials and no existing observations directory. Two independent network namespaces run on loopback. The browser lives in a sibling container without the source or data volume. Only the trusted CLI manages Docker. The source is read-only from each worker. Each test data volume has a unique name and owner label. Preserve the observations before disposing of the worker. Readiness is deadline-bound. Locking the two base image references by manifest remains open for this disposable fixture.
-3. Inspect a structured, externally pinned package with the command below. It checks the ordered digest over goal, work, cases, inventory and acceptance. A successful parse cannot authorize a build. The research service independently parses the exact same data. The experimental web executor is separate from the default prose workflow.
+3. Inspect a structured, externally pinned package with the command below. It checks the ordered digest over goal, work, cases, inventory and acceptance. A successful parse cannot authorize a build. The same graph validator runs before a production request reaches a role.
 
        dotnet run --project WIP/Wip.Factory.Host -- factory web-plan INPUT_DIR EXPECTED_SHA256
 
 4. The external controller verifies detached C01/C02 evidence and controls dispatch. The checked-in proof identity refers to a specific trial. It is a supervised trust anchor, not a receipt signature. Never expose the private input, plaintext output, endpoint secret, user secrets or evaluator in a public checkout. A fresh ephemeral relay dispatch requires the designated owner and exact branch. Only ciphertext, public keys and timing metadata are intended for publication. The private client is delivered separately. An operator must check repository, actor, immutable workflow revision, run ID and run attempt before sealing the request. Never reuse a private key. Client and runner use the authenticated Box API. Worker inputs are data and cannot select a Python entry point, shell, endpoint or raw executable.
-5. The implementation proposes inert files through a framed format. The private materializer checks the role, ledger, model artifact and tree identity. It can stage a rejected diagnostic snapshot. Running an arbitrary candidate launcher on the host remains forbidden. The diagnostic worker exports only a pinned Git tree, prepares the pinned toolchain and registry dependencies, then runs tests as a non-root user without network. A generated lockfile from this check is evidence only until recorded as a factory change. A green diagnostic cannot stand in for the actual product lifecycle or independent review.
+5. The implementation proposes inert files through JSON artifacts. The private materializer checks the role, ledger, model artifact and tree identity. It can stage a rejected diagnostic snapshot. Running an arbitrary candidate launcher on the host remains forbidden. The diagnostic worker exports only a pinned Git tree, prepares the pinned toolchain and registry dependencies, then runs tests as a non-root user without network. A generated lockfile from this check is evidence only until recorded as a factory change. A green diagnostic cannot stand in for the actual product lifecycle or independent review.
 
 ## Budget and decisions
 
@@ -45,4 +64,4 @@ Use the same relay revision for the client and the worker. Starting at 512,000 b
 
 ### Reducing a final dispatch reservation
 
-The external controller can set an integer `dispatchCents` from 1 through 100 in the sealed request. Omission retains the original one dollar ceiling. Use at most the whole cents remaining under the cumulative authorization after upper estimates and unresolved charges. The ledger binds the exact ceiling. Reconciliation must compare the ledger policy with the authorized request and preserve the cap on replay. Reserve the whole amount until the run is reconciled. Per-call reservation arithmetic, model, retry bounds and acceptance checks remain unchanged.
+The external controller can set an integer `dispatchCents` from 1 through 100 in the sealed request. Omission retains the original one dollar ceiling. Use at most the whole cents remaining under the cumulative authorization after upper estimates and unresolved charges. The ledger binds the exact ceiling. Reconciliation must compare the ledger policy with the authorized request and preserve the cap on replay. Reserve the whole amount until the run is reconciled. Each HTTP request receives its own reservation, including JSON repair attempts. Malformed negative decisions do not grant approval.

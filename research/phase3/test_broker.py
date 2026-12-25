@@ -165,12 +165,9 @@ class BrokerTests(unittest.TestCase):
             Broker(self.path).generate(*self.args)
         self.assertEqual(self.post.call_count, 1)
 
-    def test_no_redirect(self):
-        with patch.object(broker.http.client, "HTTPSConnection") as conn:
-            conn.return_value.getresponse.return_value.status = 307
-            with self.assertRaisesRegex(BrokerError, "http-307"):
-                self.original("fake", "/chat/completions", b"{}", 1)
-            self.assertEqual(conn.return_value.request.call_count, 1)
+    def test_legacy_transport_is_offline(self):
+        with self.assertRaisesRegex(BrokerError, "legacy inference disabled"):
+            self.original("fake", "/chat/completions", b"{}", 1)
 
     original = staticmethod(broker._post)
 

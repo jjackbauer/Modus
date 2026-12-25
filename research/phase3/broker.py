@@ -1,4 +1,4 @@
-"""Trusted, single-worker DeepSeek transport for Linux research jobs.
+"""Offline ledger reader and test double for historical Python dispatches.
 
 Only the orchestrator can choose a role, prompt, immutable prefix and budget.
 One session is one text request. There are no implicit retries, shell commands,
@@ -22,7 +22,6 @@ from __future__ import annotations
 
 import fcntl
 import hashlib
-import http.client
 import json
 import os
 import re
@@ -82,19 +81,8 @@ def _credentials():
 
 
 def _post(key, path, body, timeout):
-    conn = http.client.HTTPSConnection("api.deepseek.com", timeout=timeout)
-    try:
-        conn.request("POST", path, body, {"Content-Type": "application/json",
-                                          "Authorization": "Bearer " + key})
-        response = conn.getresponse()
-        if response.status != 200:
-            raise BrokerError(f"http-{response.status}")
-        raw = response.read(MAX_BYTES + 1)
-        if len(raw) > MAX_BYTES:
-            raise BrokerError("oversized-response")
-        return _json(raw)
-    finally:
-        conn.close()
+    # Replay tests supply captured responses. Live HTTP belongs to the WIP runtime.
+    raise BrokerError("legacy inference disabled")
 
 
 def _usage(response):

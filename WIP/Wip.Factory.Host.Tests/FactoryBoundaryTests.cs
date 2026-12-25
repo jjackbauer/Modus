@@ -124,28 +124,35 @@ public sealed class FactoryBoundaryTests
         Directory.CreateDirectory(outside);
 
         var junction = Path.Combine(worktree, "escape");
-        var start = new ProcessStartInfo("cmd.exe")
+        if (!OperatingSystem.IsWindows())
         {
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true
-        };
-        start.ArgumentList.Add("/c");
-        start.ArgumentList.Add("mklink");
-        start.ArgumentList.Add("/J");
-        start.ArgumentList.Add(junction);
-        start.ArgumentList.Add(outside);
-
-        using var process = Process.Start(start);
-        Assert.NotNull(process);
-        await process!.WaitForExitAsync();
-
-        if (process.ExitCode != 0)
+            Directory.CreateSymbolicLink(junction, outside);
+        }
+        else
         {
-            // Junction creation is unavailable in this environment; the traversal guard is still exercised by
-            // the absolute/traversal tests. Do not claim a pass for a test that never ran the scenario.
-            return;
+            var start = new ProcessStartInfo("cmd.exe")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true
+            };
+            start.ArgumentList.Add("/c");
+            start.ArgumentList.Add("mklink");
+            start.ArgumentList.Add("/J");
+            start.ArgumentList.Add(junction);
+            start.ArgumentList.Add(outside);
+
+            using var process = Process.Start(start);
+            Assert.NotNull(process);
+            await process!.WaitForExitAsync();
+
+            if (process.ExitCode != 0)
+            {
+                // Junction creation is unavailable in this environment; the traversal guard is still exercised by
+                // the absolute/traversal tests. Do not claim a pass for a test that never ran the scenario.
+                return;
+            }
         }
 
         try
@@ -163,14 +170,7 @@ public sealed class FactoryBoundaryTests
         {
             try
             {
-                using var remove = Process.Start(new ProcessStartInfo("cmd.exe")
-                {
-                    Arguments = "/c rmdir \"" + junction + "\"",
-                    UseShellExecute = false,
-                    CreateNoWindow = true
-                });
-                remove?.WaitForExit(5000);
-
+                Directory.Delete(junction);
                 Directory.Delete(worktree, recursive: true);
                 Directory.Delete(outside, recursive: true);
             }

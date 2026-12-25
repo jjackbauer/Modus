@@ -15,6 +15,7 @@ import json
 import os
 import re
 import secrets
+import subprocess
 import sys
 import time
 import zlib
@@ -200,8 +201,12 @@ def wait_for_message(data, run, token, seconds=720):
 
 def infer(payload):
     # No dynamic module, file, command or tool is selected by a message.
-    from production import produce
-    return produce(payload)
+    host = Path(__file__).resolve().parents[2] / "WIP/Wip.Factory.Host/bin/Release/net10.0/Wip.Factory.Host.dll"
+    # Only the fixed host receives plaintext, never argv, files, or job logs.
+    child = subprocess.run(["dotnet", str(host), "factory", "web-produce"],
+                           input=encode(payload), stdout=subprocess.PIPE,
+                           stderr=subprocess.DEVNULL, timeout=1050, check=True)
+    return parse(child.stdout)
 
 
 def main(action):
