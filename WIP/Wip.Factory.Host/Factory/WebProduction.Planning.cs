@@ -62,6 +62,11 @@ internal sealed partial class WebProduction
         var record = Plan.A("reviews").Last()!;
         var design = record.O("design");
         Require(Digest(design) == record.S("digest") && record.S("digest") == Plan.S("approved"));
+        if (record.AsObject().ContainsKey("snapshot") || Plan.ContainsKey("approvedSnapshot") || Plan.ContainsKey("repairs"))
+        {
+            var snapshot = Snapshot(Plan.O("inventory"), Plan.O("architecture"), design);
+            Require(record.S("snapshot") == snapshot && Plan.S("approvedSnapshot") == snapshot);
+        }
         ValidateVotes(record.O("votes"), Reviewers);
         return design;
     }
@@ -90,6 +95,12 @@ internal sealed partial class WebProduction
         else inventory = await Ask("requirements",
             "Decompose all cases once into {version,requirements:[{id,behavior,cases:[caseId],component}],milestones:[{id,requires,owner,outcome,criteria,budget,failure,recovery,commands}],routes,roleMatrix}. Preserve work order, edges and deferrals.", new(), 7800);
         artifacts["inventory"] = inventory.DeepClone();
+        ValidateInventory(inventory);
+        await GenerateArchitecture(inventory);
+    }
+
+    private void ValidateInventory(JsonObject inventory)
+    {
         var work = Work;
         Require(inventory.A("requirements").SelectMany(x => x.A("cases").Strings()).Order()
             .SequenceEqual(work.SelectMany(x => x.A("cases").Strings()).Order()));
@@ -102,6 +113,10 @@ internal sealed partial class WebProduction
             foreach (string key in new[] { "owner", "outcome", "criteria", "budget", "failure", "recovery", "commands" })
                 Require(m[key] != null && Encode(m[key]) is not ("[]" or "{}" or "\"\"" or "false" or "0"));
         }
+    }
+
+    private async Task GenerateArchitecture(JsonObject inventory)
+    {
         var architecture = await Ask("strategic",
             "Design incremental Rust/WASM components, HTTP routes, exact contracts and integration ownership. Return nonempty string arrays under domain, components, decisions, protocol, storage, dependencies, validation.", inventory, 16384);
         foreach (string key in new[] { "domain", "components", "decisions", "protocol", "storage", "dependencies", "validation" })
@@ -123,6 +138,11 @@ internal sealed partial class WebProduction
 
     private async Task DesignRounds()
     {
+        if (actors.Policy.PropagateVetoes)
+        {
+            await ResolveVetoes();
+            return;
+        }
         var reviews = artifacts.A("reviews");
         var architecture = artifacts.O("architecture");
         for (int round = 1; round <= 3; round++)

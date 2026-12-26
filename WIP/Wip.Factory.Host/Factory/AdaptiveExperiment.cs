@@ -31,9 +31,10 @@ internal static class AdaptiveExperiment
         try
         {
             var request = Read(await input.ReadToEndAsync());
-            Require(request.S("event") == "design" && request["planning"]!["artifacts"].A("reviews").Count == 0);
-            // Six disjoint reservations of at most 45 cents each.
-            Require((int)request["dispatchCents"]! is > 0 and <= 45 &&
+            bool resolve = request.S("event") == "resolve-veto";
+            Require((resolve || request.S("event") == "design") && request["planning"]!["artifacts"].A("reviews").Count == 0);
+            // A repair is one dispatch. Never multiply its ceiling by the comparison arm count.
+            Require((int)request["dispatchCents"]! > 0 && (int)request["dispatchCents"]! <= (resolve ? 95 : 45) &&
                 Digest(request) == Environment.GetEnvironmentVariable("WIP_TRIAL_INPUT_SHA256"));
             var revision = Environment.GetEnvironmentVariable("GITHUB_SHA")!;
             var run = Environment.GetEnvironmentVariable("GITHUB_RUN_ID")!;
@@ -49,7 +50,11 @@ internal static class AdaptiveExperiment
             using var series = new CancellationTokenSource(TimeSpan.FromSeconds(6000));
             try
             {
-                foreach (var (arm, policy) in Arms(root.FullName))
+                IEnumerable<(string, AdaptivePolicy)> jobs = resolve
+                    ? [("resolution", AdaptivePolicy.Baseline with { Comparison = true, PropagateVetoes = true,
+                        Context = ContextMode.Cached, Schedule = ScheduleMode.Adaptive, Workers = 3 })]
+                    : Arms(root.FullName);
+                foreach (var (arm, policy) in jobs)
                 {
                     if (series.IsCancellationRequested) break;
                     using var timeout = CancellationTokenSource.CreateLinkedTokenSource(series.Token);

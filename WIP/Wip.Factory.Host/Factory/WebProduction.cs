@@ -85,6 +85,7 @@ internal sealed partial class WebProduction(JsonObject request, FactoryArtifactS
             {
                 case "plan": await PlanAsync(); break;
                 case "design": await DesignAsync(); break;
+                case "resolve-veto" when actors.Policy.PropagateVetoes: await DesignAsync(); break;
                 case "amend": await AmendAsync(); break;
                 case "implement": await ImplementAsync(); break;
                 case "trace-change": await TraceAsync(); break;
@@ -127,17 +128,18 @@ internal sealed partial class WebProduction(JsonObject request, FactoryArtifactS
             }));
 
     private async Task<JsonObject> Ask(string role, string task, JsonObject context, int limit,
-        CancellationToken? cancellation = null)
+        CancellationToken? cancellation = null, Action<JsonObject>? validate = null)
     {
         var profile = Profile(role);
         var projected = Project(role, context);
         var routing = actors.Policy.Routing;
         var router = new ModelRouter(routing);
-        var review = role is "review" or "delivery-review" or "change-trace" || task.EndsWith(Vote, StringComparison.Ordinal) || context.ContainsKey("voteInstructions");
+        bool designVote = (task.EndsWith(Vote, StringComparison.Ordinal) ||
+            task.EndsWith(OriginInstructions, StringComparison.Ordinal)) && context.ContainsKey("design");
+        var review = designVote || role is "review" or "delivery-review" or "change-trace" || task.EndsWith(Vote, StringComparison.Ordinal) || context.ContainsKey("voteInstructions");
         var failures = context["diagnosis"] is JsonObject last
             ? request.A("findings").Count(f => JsonNode.DeepEquals(f!["case"], last["case"]) &&
                 JsonNode.DeepEquals(f["invariant"], last["invariant"])) : 0;
-        bool designVote = task.EndsWith(Vote, StringComparison.Ordinal) && context.ContainsKey("design");
         int retryLimit = actors.Policy.Comparison ? (role == "designer" ? 5 : 2)
             : (role is "designer" or "delivery-review" ? 2 : 1);
         int? retry = null;
@@ -161,7 +163,8 @@ internal sealed partial class WebProduction(JsonObject request, FactoryArtifactS
             var dispatch = new FactoryWorkDispatch(new SessionId("session-" + Guid.NewGuid().ToString("N")),
                 new WorkItemId(request["work"]?.GetValue<string>() ?? "web-contract"), new StageName(role),
                 profile.DefinitionId, new AgentProfileVersion(version), prompt, Tools: []);
-            var turn = new FactoryInferenceLedger.Turn(role, actors.PrefixDigest, consult ? Math.Min(limit, 1200) : limit, retry, route) { DesignVote = designVote };
+            var turn = new FactoryInferenceLedger.Turn(role, actors.PrefixDigest, consult ? Math.Min(limit, 1200) : limit, retry, route) { DesignVote = designVote, Validate = validate ??
+                    (designVote && actors.Policy.PropagateVetoes ? CheckOriginVote : null) };
             try
             {
                 var result = await actors.InvokeAsync(profile, dispatch, input, turn, cancellation ?? token);

@@ -29,6 +29,7 @@ internal sealed class FactoryInferenceLedger : DelegatingHandler
         internal int Reused;
         internal bool Truncated;
         internal bool DesignVote;
+        internal Action<JsonObject>? Validate;
         internal string? InvalidArtifact;
         internal int ContextBytes;
         internal string[] Lessons = [];
@@ -43,7 +44,7 @@ internal sealed class FactoryInferenceLedger : DelegatingHandler
     private string head = new('0', 64);
     private long spent;
     private readonly Stopwatch elapsed = Stopwatch.StartNew();
-    internal int MaxCalls => policy.Comparison ? 24 : 14;
+    internal int MaxCalls => policy.Comparison ? (policy.PropagateVetoes ? 48 : 24) : 14;
     internal int Count { get { lock (sync) return issued; } }
     internal string Ledger => rows.ToString();
 

@@ -1,0 +1,117 @@
+using System.Text.Json.Nodes;
+using Wip.Factory.Contracts.Identifiers;
+using Wip.Factory.Core.Fanout;
+using Wip.Factory.Host.Factory;
+using Xunit;
+using static Wip.Factory.Host.Factory.FactoryEnvelope;
+
+namespace Wip.Factory.Host.Tests;
+
+public partial class WebProductionTests
+{
+    private const string Veto = """{"approve":false,"blockers":[{"origin":"architecture","issue":"missing transition"}],"evidence":["not in protocol"]}""";
+    private const string Fix = """{"edits":{"protocol/0":"repaired transition"},"rationale":"added transition"}""";
+    private const string Compatible = """{"edits":{},"rationale":"existing screens already match"}""";
+    private static readonly AdaptivePolicy Routed = AdaptivePolicy.Baseline with { PropagateVetoes = true };
+
+    private static JsonObject Seed()
+    {
+        var request = Input();
+        var plan = PlanResponses();
+        var inventory = Read(plan[0]);
+        var architecture = Read(plan[1]);
+        var design = Read(plan[2]);
+        request["event"] = "resolve-veto";
+        request["sourcePin"] = Digest(Obj(new { inventory, architecture, design }));
+        request["planning"] = Obj(new { contract = request.S("digest"), run = "source",
+            artifacts = new { inventory, architecture, design, reviews = new JsonArray() } });
+        return request;
+    }
+
+    [Fact]
+    public async Task Resolve_GivenUpstreamVeto_RepairsOnceAndRechecksEvenUnchangedDesign()
+    {
+        var input = Seed();
+        var script = new Script(Yes, Veto, Veto, Fix, Compatible, Yes, Yes, Yes);
+        var result = await WebProduction.ProduceAsync(input, Options, script, "revision", "run", policy: Routed);
+        Assert.True(result.S("state") == "design-approved", Encode(result["events"]));
+        Assert.Equal(8, script.Requests.Count);
+        var data = result.O("artifacts");
+        var repairs = data.A("repairs");
+        Assert.Equal(2, repairs.Count);
+        Assert.Equal("strategic", repairs[0].S("owner"));
+        Assert.Equal("designer", repairs[1].S("owner"));
+        Assert.Contains("missing transition", Encode(script.Requests[3]));
+        Assert.All(script.Requests.Skip(4), request => Assert.Contains("repaired transition", Encode(request)));
+        Assert.Equal("a", input["planning"]!["artifacts"]!["architecture"]!["protocol"]![0]!.GetValue<string>());
+        var reviews = data.A("reviews");
+        Assert.Equal(reviews[0].S("digest"), reviews[1].S("digest"));
+        Assert.NotEqual(reviews[0].S("snapshot"), reviews[1].S("snapshot"));
+        Assert.Equal(reviews[1].S("snapshot"), data.S("approvedSnapshot"));
+        Assert.Equal(3, reviews[1].O("votes").Count);
+        Assert.False((bool)result["accepted"]!);
+        var impl = Implementation();
+        impl["planning"] = result;
+        data["architecture"]!["protocol"]![0] = "tampered";
+        var blocked = new Script();
+        Assert.Equal("hold", (await WebProduction.ProduceAsync(impl, Options, blocked, "r", "x")).S("state"));
+        Assert.Empty(blocked.Requests);
+    }
+
+    [Fact]
+    public async Task Resolve_GivenBadOriginOrOutOfScopeChange_DoesNotWriteOtherArtifacts()
+    {
+        const string wrong = """{"edits":{"protocol/0":"wrong owner"},"rationale":"invalid"}""";
+        const string correct = """{"edits":{"system/0":"green"},"rationale":"fixed contrast"}""";
+        var script = new Script(Veto.Replace("architecture", "unknown"), Veto.Replace("architecture", "design"),
+            Yes, Yes, wrong, correct, Yes, Yes, Yes);
+        var result = await WebProduction.ProduceAsync(Seed(), Options, script, "r", "x", policy: Routed);
+        Assert.True(result.S("state") == "design-approved", Encode(result["events"]));
+        Assert.Equal(2, result.A("events").Count(e => e.S("kind") == "reformat"));
+        var item = Assert.Single(result.O("artifacts").A("repairs"));
+        Assert.Equal("designer", item.S("owner"));
+        Assert.Equal("a", result["artifacts"]!["architecture"]!["protocol"]![0]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task Resolve_GivenFrozenContractVeto_StopsWithoutApproval()
+    {
+        var script = new Script(Yes, Yes, Veto.Replace("architecture", "contract"));
+        var result = await WebProduction.ProduceAsync(Seed(), Options, script, "r", "x", policy: Routed);
+        Assert.Equal("design-hold", result.S("state"));
+        Assert.Equal(3, script.Requests.Count);
+        Assert.Null(result["artifacts"]!["approved"]);
+        Assert.Empty(result.O("artifacts").A("repairs"));
+    }
+
+    [Fact]
+    public async Task Resolve_GivenSourceDrift_RefusesBeforeFirstCall()
+    {
+        var request = Seed();
+        request["sourcePin"] = "invalid";
+        var script = new Script();
+        var result = await WebProduction.ProduceAsync(request, Options, script, "r", "x", policy: Routed);
+        Assert.Equal("hold", result.S("state"));
+        Assert.Empty(script.Requests);
+    }
+
+    [Fact]
+    public void Route_GivenStaleOrUnknownVeto_RejectsAndPropagatesOnlyDownstream()
+    {
+        var actor = new AgentDefinitionId("producer");
+        var reviewer = new AgentDefinitionId("review");
+        var panel = new HashSet<AgentDefinitionId> { reviewer };
+        ActorJob[] graph = [new(new("input"), actor, [], new("v1"), 1, 1, []),
+            new(new("child"), actor, [new("input")], new("v2"), 1, 1, []),
+            new(new("sibling"), actor, [], new("v3"), 1, 1, [])];
+        var veto = new ArtifactVeto(new("input"), new("v1"), reviewer, new("issue"));
+        var affected = ArtifactVetoRouter.Route(graph, panel, [veto, veto]);
+        Assert.Equal(2, affected.Count);
+        Assert.Single(affected[0].Findings);
+        Assert.Empty(affected[1].Findings);
+        Assert.Equal(graph[1], affected[1].Producer);
+        Assert.Throws<InvalidDataException>(() => ArtifactVetoRouter.Route(graph, panel, [veto with { Version = new("old") }]));
+        Assert.Throws<InvalidDataException>(() => ArtifactVetoRouter.Route(graph, panel, [veto with { Origin = new("missing") }]));
+        Assert.Throws<InvalidDataException>(() => ArtifactVetoRouter.Route(graph, panel, [veto with { Reviewer = actor }]));
+    }
+}

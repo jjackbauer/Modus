@@ -16,7 +16,8 @@ internal enum MemoryScope { Off, Agent, Product, Domain, Factory }
 
 internal sealed record AdaptivePolicy(RoutingPolicy Routing, ContextMode Context = ContextMode.Baseline,
     ScheduleMode Schedule = ScheduleMode.Fixed, int Workers = 1, MemoryScope Memory = MemoryScope.Off,
-    string? Store = null, int ContextBudget = 1_048_576, string? EvidencePin = null, string? ReviewPin = null, bool TrialFormatLesson = false)
+    string? Store = null, int ContextBudget = 1_048_576, string? EvidencePin = null, string? ReviewPin = null, bool TrialFormatLesson = false,
+    bool PropagateVetoes = false)
 {
     // Only the sealed comparison entrypoint can enable recovery capacity.
     [JsonIgnore] internal bool Comparison { get; init; }
@@ -48,6 +49,7 @@ internal sealed record AdaptivePolicy(RoutingPolicy Routing, ContextMode Context
         _ = ModelCatalog.Resolve(Routing.Primary.Model);
         if (Routing.Expert != null) _ = ModelCatalog.Resolve(Routing.Expert.Model);
         Require(Enum.IsDefined(Context) && Enum.IsDefined(Schedule) && Enum.IsDefined(Memory));
+        Require(!PropagateVetoes || ReviewPin == null, "fresh reviews required");
         Require(ReviewPin == null || Store != null && Schedule != ScheduleMode.Fixed);
         Require(Workers is >= 1 and <= 8 && ContextBudget is > 0 and <= 1_048_576);
         Require(Store == null || Path.IsPathFullyQualified(Store));

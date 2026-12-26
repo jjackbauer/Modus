@@ -101,7 +101,16 @@ internal sealed class FactoryArtifactSession : IAsyncDisposable
             {
                 throw new System.Text.Json.JsonException("expected an object");
             }
-            if (turn.Route.Kind != RouteKind.Consultation && work.Stage.Value == "designer")
+            if (turn.Route.Kind != RouteKind.Consultation && turn.Validate != null)
+            {
+                try { turn.Validate(candidate); }
+                catch (System.Text.Json.JsonException ex)
+                {
+                    turn.InvalidArtifact = ex.Message;
+                    throw;
+                }
+            }
+            else if (turn.Route.Kind != RouteKind.Consultation && work.Stage.Value == "designer")
             {
                 try { WebProduction.CheckDesign(candidate); }
                 catch (System.Text.Json.JsonException ex)
