@@ -93,8 +93,14 @@ def replay(request, response, run, revision, opening):
         require(snapshot not in seen and rec['snapshot'] == snapshot and rec['design'] == current['design']
                 and rec['digest'] == digest(current['design']), 'stale panel')
         seen.add(snapshot)
-        context = digest(dict(current, snapshot=snapshot, priorFindings=previous))
         start = take('panel-opened')
+        if 'regressionCases' in start:
+            cases = {case for w in json.loads(request['docs']['contracts/work.json'])['work'] for case in w['cases']}
+            affected = sorted(case for case in cases if any(case in text for text in previous))
+            require(start['regressionCases'] == affected, 'regression cases')
+            context = digest(dict(current, snapshot=snapshot, regressionCases=affected))
+        else:
+            context = digest(dict(current, snapshot=snapshot, priorFindings=previous))
         require(start['round'] == i and start['snapshot'] == snapshot and start['context'] == context, 'panel')
         votes = rec['votes']
         require(set(votes) == set(PANEL), 'missing reviewer')
@@ -121,6 +127,7 @@ def replay(request, response, run, revision, opening):
         if i == len(records):
             break
         require(not any(f['origin'] == 'contract' for f in findings), 'changed frozen contract')
+        history = previous
         previous = [x['issue'] for x in findings]
         active = False
         upstream = []
@@ -134,6 +141,8 @@ def replay(request, response, run, revision, opening):
             other = {k: obj for k, obj in current.items() if k != origin}
             view = dict(origin=origin, snapshot=snapshot, writableRows=rows, otherArtifacts=other,
                         assigned=assigned, allFindings=findings, upstreamRepairs=upstream)
+            if 'regressionCases' in start:
+                view['historicalFindings'] = history
             route = take('veto-routed')
             require(route['round'] == i and route['snapshot'] == snapshot and route['origin'] == origin and
                     route['owner'] == owner and route['assigned'] == assigned and route['context'] == digest(view), 'routing')

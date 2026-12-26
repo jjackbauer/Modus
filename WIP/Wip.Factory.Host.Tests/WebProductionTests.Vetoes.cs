@@ -74,6 +74,9 @@ public partial class WebProductionTests
         Assert.True(result.S("state") == "design-approved", Encode(result["events"]));
         Assert.Equal(["requirements", "strategic", "designer"],
             result.O("artifacts").A("repairs").Select(r => r.S("owner")).ToArray());
+        Assert.DoesNotContain("incomplete behavior", Encode(script.Requests[0]));
+        Assert.Contains("incomplete behavior", Encode(script.Requests[3]));
+        Assert.DoesNotContain("missing transition", Encode(script.Requests[6]));
         Assert.Contains("mapped", Encode(script.Requests[4]));
         Assert.Contains("mapped", Encode(script.Requests[5]));
         if (Environment.GetEnvironmentVariable("WIP_EXPERIMENT_EXPORT") is { } folder)
