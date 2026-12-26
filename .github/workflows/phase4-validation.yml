@@ -28,3 +28,5 @@ jobs:
         run: |
           python3 -B research/phase3/materialize.py "$RUNNER_TEMP/fixture/adaptive-request.json" "$RUNNER_TEMP/fixture/adaptive-response.json" trial commit "$RUNNER_TEMP/stage"
           test "$(cat "$RUNNER_TEMP/stage/src/main.rs")" = new
+      - name: Check detached comparison criteria
+        run: python3 -B -m unittest discover -s research/phase4

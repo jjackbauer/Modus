@@ -29,7 +29,7 @@ Persistent observations and checkpoints require an operator-owned private store.
 
 ## Design-stage pilot
 
-The C# `AdaptiveExperiment` entry point binds one sealed, digest-checked request to six isolated dispatches. A single reservation covers all six per-arm ceilings. The order is context, memory, baseline, scheduler, router and combined. Each starts from the same prior inventory, architecture, contract and empty review history. Each may attempt three design rounds with three independent roles, subject to the existing call and time ceilings. Unpriced usage stops the sequence. A lost reply remains fully reserved until reconciled. Never reuse a relay key or resubmit an old ciphertext. The authenticated private controller must reconcile every prior attempt before issuing another dispatch.
+The C# `AdaptiveExperiment` entry point binds one sealed, digest-checked request to six isolated dispatches. The revised protocol caps each arm at 45 cents. Archived 60-cent receipts remain replayable. A single reservation covers all six per-arm ceilings. The order is context, memory, baseline, scheduler, router and combined. Each starts from the same prior inventory, architecture, contract and empty review history. Each may attempt three design rounds with three independent roles, subject to the existing call and time ceilings. Unpriced usage stops the sequence. A lost reply remains fully reserved until reconciled. Never reuse a relay key or resubmit an old ciphertext. The authenticated private controller must reconcile every prior attempt before issuing another dispatch.
 
 Measure the following from the private reply.
 
@@ -49,3 +49,16 @@ python3 -B -m unittest discover -s research/phase3
 ```
 
 The branch CI additionally checks the public scripted fixture with the independent materializer. These checks exercise protocol and implementation behavior. They are excluded from all live measurements. Keep private input, replies, evidence, keys and metrics outside this repository.
+
+## Recovery and comparison criteria
+
+The designer must provide a complete replacement with nonempty system, accessibility and screens arrays and a complete set of fields per screen. An incomplete design consumes its recorded usage and fails before publication. A bounded correction receives the missing field name. Reviews start with 16,384 output tokens. A length stop is a failed call and can double the next attempt's output allowance, subject to the same session, wall and spend limits. Completed negative decisions remain vetoes. If a parallel review fails, the scheduler stops admitting new jobs and lets the in-flight requests settle unless the caller cancels.
+
+The detached audit checks identity, all hash-chain links, tariff arithmetic, call ownership, round attribution and the three-role gate. It accepts a unanimous approval at any round or three complete rejected rounds as a comparable observation. A generic hold, missing usage, missing vote or partial round cannot demonstrate a saving. Report priced estimates and unresolved reservations separately. Route checks look for literal route templates in screen route fields, excluding prefixes. Viewport checks look for explicit dimensions. These are documentation coverage indicators only. A third rejection counts as a rejection but produces no fourth design, so it is not a third revision.
+
+Run the audit outside the public checkout with the unsealed private material and identities pinned by the operator. The report is private.
+
+```sh
+python3 -B research/phase4/audit.py "$REQUEST" "$REPLY" "$RUN_ID" "$FACTORY_REVISION"
+python3 -B -m unittest discover -s research/phase4
+```

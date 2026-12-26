@@ -97,6 +97,29 @@ public class AdaptiveMechanismTests
     }
 
     [Fact]
+    public async Task Adaptive_GivenPaidReviewFault_DrainsSiblingAndDoesNotStartQueuedWork()
+    {
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var started = new List<string>();
+        bool settled = false;
+        var group = new ActorScheduler().RunAsync([Job("a", 1), Job("b", 1), Job("c", 1)],
+            Admitted, 2, 3, async (job, token) =>
+            {
+                started.Add(job.Id.Value);
+                if (job.Id.Value == "a") throw new InvalidOperationException("review failed");
+                await release.Task.WaitAsync(token);
+                settled = true;
+                return job.Input;
+            }, drainOnFailure: true);
+        Assert.False(group.IsCompleted);
+        release.SetResult();
+        var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => group);
+        Assert.Equal("review failed", failure.Message);
+        Assert.Equal(["a", "b"], started);
+        Assert.True(settled);
+    }
+
+    [Fact]
     public void Adaptive_GivenVerifiedProgressOrLimit_RestoresPrimary()
     {
         var router = new ModelRouter(RoutingPolicy.Default with
