@@ -282,6 +282,19 @@ public partial class WebProductionTests
         }
     }
 
+    [Fact]
+    public void CheckContractEvidence_GivenGeneratedOrMissingQuotes_RequiresOriginalClauses()
+    {
+        var vote = Read(Veto.Replace("architecture", "contract"));
+        var docs = Obj(new { input = "First constraint. Second constraint." });
+        Assert.Throws<System.Text.Json.JsonException>(() => WebProduction.CheckContractEvidence(vote, docs));
+        var issue = vote.A("blockers")[0]!;
+        issue["clauses"] = new JsonArray("First constraint.", "generated requirement");
+        Assert.Throws<System.Text.Json.JsonException>(() => WebProduction.CheckContractEvidence(vote, docs));
+        issue["clauses"] = new JsonArray("First constraint.", "Second constraint.");
+        WebProduction.CheckContractEvidence(vote, docs);
+    }
+
     [Theory]
     [InlineData("pin")]
     [InlineData("contract")]

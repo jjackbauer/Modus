@@ -12,6 +12,7 @@ import base64
 import contextlib
 import http.client
 import json
+import lzma
 import os
 import re
 import secrets
@@ -131,11 +132,45 @@ def unseal(key, peer, nonce, run, direction, raw):
     return inner["payload"]
 
 
+# Long registered review series repeat most of the source on every snapshot.
+# Keep the ordinary envelope limit. Only the read-only prefix can use this codec.
+HISTORY_LIMIT = 32_000_000
+
+
+def pack_history(payload):
+    request = payload.get("request")
+    if not isinstance(request, dict) or request.get("individualConvergence") is not True or "convergencePrefix" not in request:
+        return payload
+    request = dict(request)
+    check("historyArchive" not in request and request.get("event") == "resolve-veto")
+    raw = encode(dict(items=request.pop("convergencePrefix")))
+    check(len(raw) <= HISTORY_LIMIT)
+    request["historyArchive"] = base64.b64encode(lzma.compress(raw, preset=3)).decode("ascii")
+    return dict(payload, request=request)
+
+
+def unpack_history(payload):
+    request = payload.get("request")
+    if not isinstance(request, dict) or "historyArchive" not in request:
+        return payload
+    request = dict(request)
+    check(request.get("individualConvergence") is True and request.get("event") == "resolve-veto"
+          and "convergencePrefix" not in request)
+    data = base64.b64decode(request.pop("historyArchive"), validate=True)
+    decoder = lzma.LZMADecompressor(format=lzma.FORMAT_XZ, memlimit=64_000_000)
+    raw = decoder.decompress(data, max_length=HISTORY_LIMIT + 1)
+    check(len(raw) <= HISTORY_LIMIT and decoder.eof and not decoder.unused_data)
+    history = parse(raw)
+    check(set(history) == {"items"} and isinstance(history["items"], list))
+    request["convergencePrefix"] = history["items"]
+    return dict(payload, request=request)
+
+
 def client_seal(folder, run, runner, payload):
     key = PrivateKey((folder / "client.private").read_bytes())
     data = dispatch((folder / "dispatch.json").read_bytes())
     check(bytes(key.public_key).hex() == data["sender"])
-    raw = seal(key, runner, data["id"], run, "request", payload)
+    raw = seal(key, runner, data["id"], run, "request", pack_history(payload))
     check(len(raw) <= LIMIT)
     store(folder / "binding.json", encode(dict(run=run, runner=runner)))
     store(folder / "request.json", raw)
@@ -242,7 +277,7 @@ def main(action):
     ok = True
     with open(os.devnull, "w") as sink, contextlib.redirect_stdout(sink), contextlib.redirect_stderr(sink):
         try:
-            result = infer(request)
+            result = infer(unpack_history(request) if COMPARISON else request)
             check(type(result) is dict)
             encode(result)
         except Exception as failure:

@@ -18,6 +18,10 @@ The sealed controller can opt into individual reviewer streaks with individualCo
 
 Before the first streak, two unproductive rounds alone cannot terminate this mode. The first streak for each reviewer starts a fresh window of at least two additional complete rounds for the other reviewers. An improvement against the best panel also resets the window. Repeating the same streak cannot extend it indefinitely. Stop on unanimity, two consecutive rounds without progress after that milestone, or the existing hard limits. Continue interrupted windows from their verified panel history. No approval carries forward.
 
+In individual mode a new claim of irreconcilable contract clauses must carry two distinct verbatim excerpts from the frozen inputs in the clauses array. This is a provenance check. It cannot establish a semantic contradiction. Conflicting generated specifications remain correctable by their producers. A proposal that loses an already verified invariant is returned to its owner for correction before a new panel is opened.
+
+The sealed client can compress the read-only convergence prefix separately using XZ. The authenticated worker accepts one complete stream, checks its expansion limit of 32,000,000 bytes and restores it before the existing input digest and panel replay checks. The wire limit and ordinary request limit remain unchanged.
+
 ## Controller boundary
 
 The register is an additional artifact. Existing architecture prose remains readable. For web-produce, set PropagateVetoes and DecisionPin on AdaptivePolicy, then include decisionRegister in every request that creates or consumes this plan. DecisionPin is the SHA-256 of the canonical register computed by FactoryEnvelope.Digest. For web-compare, only the sealed resolve-veto job derives that pin from the input already covered by WIP_TRIAL_INPUT_SHA256. Keep the original policy or sealed input outside model control. A hash alone cannot authenticate a rewritten history.

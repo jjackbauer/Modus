@@ -29,6 +29,23 @@ class RequestSize(unittest.TestCase):
             with self.assertRaises(ValueError):
                 r.expand_request(r.PACKED+bad)
 
+    def test_only_registered_history_can_expand(self):
+        item = {"source": "ação" * 20000}
+        payload = {"input": "pinned", "request": {"event": "resolve-veto", "individualConvergence": True,
+                   "convergencePrefix": [item] * 20}}
+        packed = r.pack_history(payload)
+        self.assertLess(len(r.encode(packed)), r.LIMIT)
+        self.assertEqual(r.unpack_history(packed), payload)
+        self.assertIn("convergencePrefix", payload["request"])
+        with self.assertRaises(ValueError):
+            r.unpack_history(dict(packed, request=dict(packed["request"], convergencePrefix=[])))
+        from unittest.mock import patch
+        with patch.object(r, "HISTORY_LIMIT", 128), self.assertRaises(ValueError):
+            r.unpack_history(packed)
+        packed["request"]["individualConvergence"] = False
+        with self.assertRaises(ValueError):
+            r.unpack_history(packed)
+
     def test_raw_compatibility_and_limit(self):
         self.assertEqual(r.request_bytes(b'{}'),b'{}')
         self.assertEqual(r.expand_request(b'{}'),b'{}')

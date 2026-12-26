@@ -35,6 +35,23 @@ internal sealed partial class WebProduction
                 throw new JsonException("each blocker requires origin and issue");
     }
 
+    internal static void CheckContractEvidence(JsonObject vote, JsonObject docs)
+    {
+        foreach (var item in vote.A("blockers").Where(b => b.S("origin") == "contract"))
+        {
+            if (item!["clauses"] is not JsonArray { Count: 2 } pair || !pair.All(Text) ||
+                pair.Strings().Distinct().Count() != 2 || pair.Strings().Any(quote =>
+                    quote.Trim().Length < 12 || !docs.Any(d => d.Value!.GetValue<string>().Contains(quote, StringComparison.Ordinal))))
+                throw new JsonException("contract conflict needs two distinct verbatim original clauses in clauses[]. Report generated conflicts at their actual origin. Put non-blocking observations in evidence.");
+        }
+    }
+
+    private void CheckSubmittedVote(JsonObject vote)
+    {
+        CheckOriginVote(vote);
+        if (progress.Individual) CheckContractEvidence(vote, request.O("docs"));
+    }
+
     private void CheckSource(string origin, JsonObject candidate)
     {
         switch (origin)
@@ -302,7 +319,10 @@ internal sealed partial class WebProduction
                         "tactical" => "protocol, state, failure recovery and implementability",
                         _ => "accessibility, responsive UI and localized copy"
                     };
-                    return new ReviewJob(role, role, "Review focus: " + focus + ". " + OriginInstructions +
+                    var guidance = progress.Individual
+                        ? " Only report blockers within your assigned focus. Verify the complete trace against all supplied sections before declaring a capability missing. Put confirmations and non-conflicts exclusively in evidence. For each contract blocker add clauses, an array of two distinct verbatim passages (at least 12 characters each) from the ORIGINAL documents, and explain why they cannot both hold. Contradictions in generated decisions are architecture blockers."
+                        : "";
+                    return new ReviewJob(role, role, "Review focus: " + focus + ". " + OriginInstructions + guidance +
                         (decisions == null ? "" : " Respect verified choices. Cite a decision ID and concrete counterexample for a conflict. Check all uncovered behavior independently."),
                         context.DeepClone().AsObject(), panelOnly ? 6144 : ReviewLimit);
                 }).ToList();
