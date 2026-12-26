@@ -174,13 +174,16 @@ internal sealed partial class WebProduction(JsonObject request, FactoryArtifactS
                     projected["untrustedAdvisory"] = advice;
                 }
             }
-            catch (JsonException) when (turn.Id > 0 && errors < (role == "delivery-review" ? 2 : 1))
+            catch (Exception ex) when (turn.Id > 0 && (turn.Truncated || ex is JsonException)
+                && !(cancellation ?? token).IsCancellationRequested && errors < (role is "designer" or "delivery-review" ? 2 : 1))
             {
                 retry = turn.Id;
-                Event("reformat", new { role, session = retry });
+                var reason = turn.Truncated ? "output-limit" : turn.InvalidArtifact ?? "invalid JSON";
+                Event("reformat", new { role, session = retry, reason });
+                if (turn.Truncated) limit = Math.Min(65536, 2 * limit);
                 if (consult) { consulted = true; failures = errors = 0; continue; }
                 errors++;
-                task += "\nReturn valid JSON only. Preserve all objections.";
+                task += "\nPrevious attempt failed (" + reason + "). Return a complete, concise JSON object only. Preserve all objections.";
             }
         }
     }

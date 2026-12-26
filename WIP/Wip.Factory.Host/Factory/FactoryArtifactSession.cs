@@ -90,7 +90,27 @@ internal sealed class FactoryArtifactSession : IAsyncDisposable
                 Tools = []
             }, token);
             Require(execution.Result.Completed && !string.IsNullOrWhiteSpace(execution.FinalContent), turn.Failure);
-            result = Read(execution.FinalContent!);
+            JsonObject candidate;
+            try
+            {
+                candidate = JsonNode.Parse(execution.FinalContent!, documentOptions:
+                    new System.Text.Json.JsonDocumentOptions { AllowDuplicateProperties = false }) as JsonObject
+                    ?? throw new System.Text.Json.JsonException("expected an object");
+            }
+            catch (InvalidOperationException)
+            {
+                throw new System.Text.Json.JsonException("expected an object");
+            }
+            if (turn.Route.Kind != RouteKind.Consultation && work.Stage.Value == "designer")
+            {
+                try { WebProduction.CheckDesign(candidate); }
+                catch (System.Text.Json.JsonException ex)
+                {
+                    turn.InvalidArtifact = ex.Message;
+                    throw;
+                }
+            }
+            result = candidate;
             return result;
         }
         finally

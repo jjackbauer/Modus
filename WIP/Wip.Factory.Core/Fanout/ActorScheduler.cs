@@ -17,7 +17,7 @@ public sealed class ActorScheduler
         IReadOnlySet<AgentDefinitionId> admitted, int parallelism, int budget,
         Func<ActorJob, CancellationToken, Task<ArtifactIdVersion>> execute,
         IReadOnlyDictionary<WorkItemId, ActorReceipt>? verified = null,
-        Action<ActorReceipt>? checkpoint = null, CancellationToken token = default)
+        Action<ActorReceipt>? checkpoint = null, CancellationToken token = default, bool drainOnFailure = false)
     {
         token.ThrowIfCancellationRequested();
         var jobs = plan.ToDictionary(n => n.Id);
@@ -73,7 +73,9 @@ public sealed class ActorScheduler
         }
         catch
         {
-            stop.Cancel();
+            // Already issued paid reviews must be allowed to settle their usage.
+            // The linked caller token still cancels the whole group on timeout.
+            if (!drainOnFailure) stop.Cancel();
             try { await Task.WhenAll(running.Values); } catch { /* preserve original failure */ }
             throw;
         }

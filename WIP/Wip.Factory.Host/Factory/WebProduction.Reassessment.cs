@@ -198,7 +198,7 @@ internal sealed partial class WebProduction
                     carryForward = subset.Where(x => x.Value!["priorObjections"] != null)
                         .ToDictionary(x => x.Key, x => x.Value!["priorObjections"])
                 });
-                batch.Add(new(topic, role, "Challenge all earlier claims and inspection notes against exact source, cases and observations. Return {approve:boolean,blockers:[ID: reason],judgments:{id:{status,basis}}}. Judge each supplied finding once. Status must be resolved, refuted, outside or open. Cite evidence. Every open or new issue must veto. No release authority.", view, 4200));
+                batch.Add(new(topic, role, "Challenge all earlier claims and inspection notes against exact source, cases and observations. Return {approve:boolean,blockers:[ID: reason],judgments:{id:{status,basis}}}. Judge each supplied finding once. Status must be resolved, refuted, outside or open. Cite evidence. Every open or new issue must veto. No release authority.", view, ReviewLimit));
             }
             var responses = await ReviewsAsync(batch);
             foreach (var job in batch)

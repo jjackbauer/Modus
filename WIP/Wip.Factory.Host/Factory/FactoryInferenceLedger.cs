@@ -25,6 +25,8 @@ internal sealed class FactoryInferenceLedger : DelegatingHandler
         internal string Failure = "model dispatch failed";
         internal int Id;
         internal int Reused;
+        internal bool Truncated;
+        internal string? InvalidArtifact;
         internal int ContextBytes;
         internal string[] Lessons = [];
         internal JsonObject? Pending;
@@ -185,7 +187,12 @@ internal sealed class FactoryInferenceLedger : DelegatingHandler
                 elapsedMs = timer.ElapsedMilliseconds
             });
             if (policy != AdaptivePolicy.Baseline) turn.Pending["cacheReported"] = cached != null;
-            Require(root.A("choices").Count == 1 && root["choices"]![0].S("finish_reason") == "stop");
+            Require(root.A("choices").Count == 1);
+            var reason = root["choices"]![0].S("finish_reason");
+            turn.Truncated = reason == "length";
+            if (turn.Truncated) turn.Failure = "output limit reached";
+            turn.Pending["stop"] = reason == "stop" ? "complete" : turn.Truncated ? "length" : "other";
+            Require(reason == "stop", turn.Failure);
             return response;
         }
         catch { response.Dispose(); throw; }
@@ -198,7 +205,7 @@ internal sealed class FactoryInferenceLedger : DelegatingHandler
         lock (sync)
         {
             pending["finished"] = DateTimeOffset.UtcNow.ToString("O");
-            if (artifact is null) pending["error"] = error;
+            if (artifact is null) pending["error"] = turn.Truncated ? "output-limit" : turn.InvalidArtifact ?? error;
             else
             {
                 pending["status"] = "succeeded";

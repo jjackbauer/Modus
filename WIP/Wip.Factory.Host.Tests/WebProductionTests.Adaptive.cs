@@ -45,7 +45,7 @@ public partial class WebProductionTests
                 Content = new StringContent(Encode(Obj(new
                 {
                     model = Mismatch ? "unknown" : payload.S("model"),
-                    choices = new[] { new { finish_reason = "stop", message = new { role = "assistant", content } } },
+                    choices = new[] { new { finish_reason = content == "<truncated>" ? "length" : "stop", message = new { role = "assistant", content } } },
                     usage
                 })))
             };
@@ -54,6 +54,25 @@ public partial class WebProductionTests
 
     private static Task<JsonObject> Dispatch(JsonObject input, Vendor vendor, AdaptivePolicy policy) =>
         WebProduction.ProduceAsync(input, Options, vendor, "commit", "trial", policy: policy, keys: s => "mock-" + s);
+
+    [Fact]
+    public async Task Adaptive_GivenMissingScreensAndTruncation_RepairsOnlyInvalidCalls()
+    {
+        var input = PlanResponses();
+        var vendor = new Vendor(input[0], input[1], "{}", input[2], "<truncated>", Yes, Yes, Yes);
+        var result = await Dispatch(Input(), vendor, new(new(1, RoutingMode.Economy, Glm), ContextMode.Cached));
+        Assert.True(result.S("state") == "design-approved", Encode(result["events"]));
+        Assert.Equal(8, vendor.Calls.Count);
+        Assert.Contains("missing system", Encode(vendor.Calls[3].Body));
+        Assert.Equal(16384, (int)vendor.Calls[4].Body["max_tokens"]!);
+        Assert.Equal(32768, (int)vendor.Calls[5].Body["max_tokens"]!);
+        var rows = result.S("ledger").Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(s => Read(s).O("data")).ToArray();
+        Assert.Equal("failed", rows[6].S("status"));
+        Assert.Equal("output-limit", rows[10].S("error"));
+        Assert.Equal(5, (int)rows[11]["retryOf"]!);
+        Assert.Equal(0, (int)result["usage"]!["unpriced"]!);
+    }
 
     private sealed class Refusal : HttpMessageHandler
     {

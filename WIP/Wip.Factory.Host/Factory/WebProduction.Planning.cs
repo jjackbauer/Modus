@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using static Wip.Factory.Host.Factory.FactoryEnvelope;
 
@@ -5,6 +6,26 @@ namespace Wip.Factory.Host.Factory;
 
 internal sealed partial class WebProduction
 {
+    private const int ReviewLimit = 16_384;
+    private const string DesignTask = """
+        Produce a complete replacement design, including every journey and recovery, even when the prior design is absent.
+        Treat each input section as evidence. Follow this output schema regardless of the input format.
+        Return one JSON object with three nonempty arrays named system, accessibility and screens.
+        Specify visual tokens, geometry and accessible layout. Every screen must include id, route, viewport, layout,
+        states and controls. Use the exact field names. Include loading, empty, pending, error, denial and success states.
+        Never return an acknowledgement, diff, wrapper, reference to an earlier version or empty object.
+        """;
+
+    internal static void CheckDesign(JsonObject design)
+    {
+        foreach (var name in new[] { "system", "accessibility", "screens" })
+            if (design[name] is not JsonArray { Count: > 0 }) throw new JsonException("missing " + name);
+        foreach (var screen in design.A("screens"))
+            foreach (var key in new[] { "id", "route", "viewport", "layout", "states", "controls" })
+                if (screen is not JsonObject row || row[key] == null || Encode(row[key]) is "[]" or "\"\"" or "{}")
+                    throw new JsonException("incomplete screen " + key);
+    }
+
     private const string Vote = " Return {approve:boolean,blockers:[concrete contradictions],evidence:[specific observations]}. Only approve with supporting evidence and no blockers.";
     private static readonly string[] Reviewers = ["strategic", "tactical", "review"];
 
@@ -93,12 +114,7 @@ internal sealed partial class WebProduction
         for (int round = 1; round <= 3; round++)
         {
             var input = Obj(new { inventory = artifacts["inventory"], architecture, prior = reviews.LastOrDefault() });
-            var design = await Ask("designer",
-                "Specify accessible layout, visual tokens, geometry, all journeys and recovery. Return {system:[rules],accessibility:[rules],screens:[{id,route,viewport,layout,states,controls}]}.", input, 16384);
-            Require(design.A("screens").Count > 0 && design.A("accessibility").Count > 0 && design.A("system").Count > 0);
-            foreach (var screen in design.A("screens"))
-                foreach (var key in new[] { "id", "route", "viewport", "layout", "states", "controls" })
-                    Require(screen![key] != null && Encode(screen[key]) is not ("[]" or "\"\"" or "{}"));
+            var design = await Ask("designer", DesignTask, input, 16384);
             var record = Obj(new { design, digest = Digest(design), votes = new { } });
             reviews.Add(record);
             bool approved = true;
@@ -111,7 +127,7 @@ internal sealed partial class WebProduction
                     "tactical" => "protocol, state and implementability",
                     _ => "accessibility, responsive UI and copy"
                 };
-                batch.Add(new(role, role, "Review this design for " + focus + "." + Vote, Obj(new { architecture, design }), 4200));
+                batch.Add(new(role, role, "Review this design for " + focus + "." + Vote, Obj(new { architecture, design }), ReviewLimit));
             }
             var responses = await ReviewsAsync(batch);
             foreach (var role in Reviewers)
@@ -175,7 +191,7 @@ internal sealed partial class WebProduction
         var roles = Reviewers.Where(r => before != null || r != "strategic").ToArray();
         var responses = await ReviewsAsync(roles.Select(role => new ReviewJob(role, role,
             "Audit amendments for contradictions, integration and design regressions." + Vote,
-            input.DeepClone().AsObject(), 4600)).ToList());
+            input.DeepClone().AsObject(), ReviewLimit)).ToList());
         foreach (var role in roles)
         {
             var vote = responses[role];

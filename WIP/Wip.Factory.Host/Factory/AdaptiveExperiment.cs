@@ -32,8 +32,8 @@ internal static class AdaptiveExperiment
         {
             var request = Read(await input.ReadToEndAsync());
             Require(request.S("event") == "design" && request["planning"]!["artifacts"].A("reviews").Count == 0);
-            // The pilot compares a fixed request with six disjoint 60-cent reservations.
-            Require((int)request["dispatchCents"]! == 60 &&
+            // Six disjoint reservations of at most 45 cents each.
+            Require((int)request["dispatchCents"]! is > 0 and <= 45 &&
                 Digest(request) == Environment.GetEnvironmentVariable("WIP_TRIAL_INPUT_SHA256"));
             var revision = Environment.GetEnvironmentVariable("GITHUB_SHA")!;
             var run = Environment.GetEnvironmentVariable("GITHUB_RUN_ID")!;

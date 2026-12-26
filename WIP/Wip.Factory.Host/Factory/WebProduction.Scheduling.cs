@@ -60,7 +60,7 @@ internal sealed partial class WebProduction
         {
             Event("checkpoint", receipt);
             actors.Checkpoint(receipt);
-        }, token: token);
+        }, token: token, drainOnFailure: true);
         return results;
     }
 }
