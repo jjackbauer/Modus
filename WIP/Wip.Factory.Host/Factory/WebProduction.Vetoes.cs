@@ -86,11 +86,19 @@ internal sealed partial class WebProduction
             }
             else if (parts[1] == "+")
             {
-                if (value is not JsonArray { Count: > 0 } additions || origin == "inventory")
+                if (value is not JsonArray { Count: > 0 } additions || origin == "inventory" && parts[0] != "roleMatrix")
                     throw new JsonException("append requires an array of new rows in architecture or design");
                 foreach (var row in additions)
                 {
-                    if (parts[0] != "screens" && !Text(row)) throw new JsonException("expected text rows");
+                    if (parts[0] == "roleMatrix")
+                    {
+                        if (row is not JsonObject entry || !Text(entry["actor"]) || !Text(entry["scope"]) ||
+                            entry["checks"] is not JsonArray { Count: > 0 } checks || !checks.All(Text) ||
+                            entry["permitted"] is not JsonArray allowed || !allowed.All(Text) ||
+                            rows.Any(existing => existing.S("actor").Equals(entry.S("actor"), StringComparison.OrdinalIgnoreCase)))
+                            throw new JsonException("expected distinct actor, scope, checks and permitted arrays");
+                    }
+                    else if (parts[0] != "screens" && !Text(row)) throw new JsonException("expected text rows");
                     rows.Add(row?.DeepClone());
                 }
             }
@@ -108,7 +116,7 @@ internal sealed partial class WebProduction
                     if (value is not JsonObject replacement || rows[i] is not JsonObject old ||
                         old.Any(pair => !replacement.ContainsKey(pair.Key) || replacement[pair.Key] == null))
                         throw new JsonException("incomplete inventory row");
-                    foreach (string field in new[] { "id", "cases", "path", "requires", "deferred" })
+                    foreach (string field in new[] { "id", "actor", "cases", "path", "requires", "deferred" })
                         if (!JsonNode.DeepEquals(old[field], replacement[field]))
                             throw new JsonException("preserve inventory identity, cases and dependencies");
                 }
@@ -163,7 +171,7 @@ internal sealed partial class WebProduction
         the user experiences it. Refer to upstream definitions rather than copying mutable protocol details.
         Return a JSON object with rationale (nonempty string) and edits (object). Keys are exact owned row keys
         from writableRows. Each value completely replaces the row, matching its original JSON type.
-        For a NEW row use the key field/+ with an array of new rows, never append to inventory.
+        For a NEW row use the key field/+ with an array of new rows, inventory permits only roleMatrix/+ for new actors.
         No deletions, markdown, nested edit wrappers or votes. Preserve IDs, case mappings and dependencies.
         In design, screens are complete objects with id, route, viewport, layout, states and controls.
         Use compact strings. When only reconciling upstream changes and nothing needs changing, return
@@ -187,7 +195,7 @@ internal sealed partial class WebProduction
         };
         var focus = origin switch
         {
-            "inventory" => "Specify prerequisites and observable outcomes. Avoid dictating DTO fields or internal persistence. Preserve all original test obligations and identify future evidence as pending.",
+            "inventory" => "Add missing test actors only via roleMatrix/+ as an array of {actor,scope,checks:[strings],permitted:[strings]}. Never address an index beyond writableRows. Specify prerequisites and observable outcomes. Avoid dictating DTO fields or internal persistence. Preserve all original test obligations and identify future evidence as pending.",
             "architecture" => "Walk each reported interaction from its setup, through the first request, concurrency, commit, replay and restart. Specify ordering, authority, lifecycle and recovery once per operation. Ensure reads, version sources and transitions needed by the UI actually exist.",
             _ => "Name a single focus and announcement owner per state. Specify exact visible copy, errors and recovery. Ensure action visibility and geometry agree across screen, overlay and system definitions. Define future visual comparisons against these proposed states."
         };
@@ -229,7 +237,13 @@ internal sealed partial class WebProduction
         Require(prior.All(Text), "invalid prior findings");
         var seen = new HashSet<string>();
         int rounds = !actors.Policy.Comparison ? 3 : (int)request["dispatchCents"]! < 50 ? 4 : 8;
-        for (int round = 1; round <= rounds; round++)
+        var resume = request["rejectedPanel"]?.AsObject();
+        if (resume != null)
+        {
+            Require(request.S("event") == "resolve-veto" && actors.Policy.Comparison);
+            if ((int)request["dispatchCents"]! < 25) rounds = 1;
+        }
+        for (int round = resume == null ? 1 : 0; round <= rounds; round++)
         {
             inventory = current.O("inventory");
             architecture = current.O("architecture");
@@ -238,26 +252,37 @@ internal sealed partial class WebProduction
             Require(seen.Add(snapshot), "repair cycle");
             foreach (var field in Origins) artifacts[field] = current[field]!.DeepClone();
             var record = Obj(new { snapshot, design, digest = Digest(design), votes = new { } });
-            reviews.Add(record);
-            // Prior prose can describe a different version. Reviewers get the affected case IDs and
-            // the complete current artifacts. Producers retain the original findings for reconciliation.
-            var regressionCases = Work.SelectMany(w => w.A("cases").Strings()).Distinct()
-                .Where(id => prior.Any(f => f!.GetValue<string>().Contains(id, StringComparison.Ordinal)))
-                .Order(StringComparer.Ordinal).ToArray();
-            var context = Obj(new { inventory, architecture, design, snapshot, regressionCases });
-            Event("panel-opened", new { round, snapshot, context = Digest(context), regressionCases });
-            var batch = Reviewers.Select(role =>
+            IReadOnlyDictionary<string, JsonObject> responses;
+            if (round == 0)
             {
-                var focus = role switch
+                // The sealed controller can resume objections, never approvals.
+                Require(resume!.S("snapshot") == snapshot && resume.O("votes").Count == Reviewers.Length);
+                responses = Reviewers.ToDictionary(r => r, r => resume.O("votes").O(r).DeepClone().AsObject());
+                Event("resumed-veto", new { snapshot, parent = request["planning"]!["run"], panel = Digest(resume) });
+            }
+            else
+            {
+                reviews.Add(record);
+                // Prior prose can describe a different version. Reviewers get the affected case IDs and
+                // the complete current artifacts. Producers retain the original findings for reconciliation.
+                var regressionCases = Work.SelectMany(w => w.A("cases").Strings()).Distinct()
+                    .Where(id => prior.Any(f => f!.GetValue<string>().Contains(id, StringComparison.Ordinal)))
+                    .Order(StringComparer.Ordinal).ToArray();
+                var context = Obj(new { inventory, architecture, design, snapshot, regressionCases });
+                Event("panel-opened", new { round, snapshot, context = Digest(context), regressionCases });
+                var batch = Reviewers.Select(role =>
                 {
-                    "strategic" => "journeys, domain boundaries and requirement coverage",
-                    "tactical" => "protocol, state, failure recovery and implementability",
-                    _ => "accessibility, responsive UI and localized copy"
-                };
-                return new ReviewJob(role, role, "Review focus: " + focus + ". " + OriginInstructions,
-                    context.DeepClone().AsObject(), ReviewLimit);
-            }).ToList();
-            var responses = await ReviewsAsync(batch);
+                    var focus = role switch
+                    {
+                        "strategic" => "journeys, domain boundaries and requirement coverage",
+                        "tactical" => "protocol, state, failure recovery and implementability",
+                        _ => "accessibility, responsive UI and localized copy"
+                    };
+                    return new ReviewJob(role, role, "Review focus: " + focus + ". " + OriginInstructions,
+                        context.DeepClone().AsObject(), ReviewLimit);
+                }).ToList();
+                responses = await ReviewsAsync(batch);
+            }
             var findings = new JsonArray();
             var vetoes = new List<ArtifactVeto>();
             foreach (var role in Reviewers)
@@ -273,6 +298,8 @@ internal sealed partial class WebProduction
                         vetoes.Add(new(new(origin), new(Digest(current[origin])), Profile(role).DefinitionId, new(Digest(issue))));
                 }
             }
+            if (round == 0) Require(findings.Count > 0 && findings.All(f => f.S("origin") != "contract"),
+                "require unresolved owned findings");
             if (findings.Count == 0)
             {
                 ValidateVotes(record.O("votes"), Reviewers);
@@ -283,7 +310,7 @@ internal sealed partial class WebProduction
                 return;
             }
 
-            Event("design-rejected", new { attempt = round, snapshot, count = findings.Count });
+            if (round != 0) Event("design-rejected", new { attempt = round, snapshot, count = findings.Count });
             if (findings.Any(f => f.S("origin") == "contract"))
             {
                 Event("contract-conflict", new { snapshot });
@@ -308,8 +335,15 @@ internal sealed partial class WebProduction
                 var assigned = Arr(findings.Where(f => f.S("origin") == origin));
                 var dependencies = next.DeepClone().AsObject();
                 dependencies.Remove(origin);
+                if (round == 0)
+                {
+                    // Keep all findings and the direct dependency, without duplicating the input history.
+                    dependencies.Remove("design");
+                    if (origin != "architecture") dependencies.Remove("inventory");
+                    if (origin != "design") dependencies.Remove("architecture");
+                }
                 var input = Obj(new { origin, snapshot, writableRows, otherArtifacts = dependencies,
-                    assigned, allFindings = findings, historicalFindings = prior, upstreamRepairs = Arr(changes.Where(c =>
+                    assigned, allFindings = findings, historicalFindings = round == 0 ? new JsonArray() : prior, upstreamRepairs = Arr(changes.Where(c =>
                         (int)c!["round"]! == round).Select(c => c!["proposal"]!["rationale"])) });
                 Event("veto-routed", new { round, snapshot, origin, owner, context = Digest(input), assigned });
                 var proposal = await Ask(owner, RepairPrompt(origin, round == 1 && origin != "inventory" &&

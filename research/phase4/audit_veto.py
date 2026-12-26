@@ -26,13 +26,13 @@ def apply_change(current, receipt, direct):
                     and sum(k.startswith(field + '/') for k in proposal['edits']) == 1, 'section')
             item[field] = deepcopy(value)
         elif index == '+':
-            require(origin != 'inventory' and isinstance(value, list) and value, 'append')
+            require((origin != 'inventory' or field == 'roleMatrix') and isinstance(value, list) and value, 'append')
             item[field].extend(deepcopy(value))
         else:
             i = int(index)
             require(str(i) == index and 0 <= i < len(item[field]), 'index')
             if origin == 'inventory':
-                for name in ('id', 'cases', 'path', 'requires', 'deferred'):
+                for name in ('id', 'actor', 'cases', 'path', 'requires', 'deferred'):
                     require(item[field][i].get(name) == value.get(name), 'changed scope')
             if field == 'screens':
                 require(item[field][i]['id'] == value['id'], 'screen identity')
@@ -58,16 +58,23 @@ def replay(request, response, run, revision, opening):
                   heldUSD=usage['heldUSD'], remainingUSD=str(opening-total), calls=len(reserves), peak=peak,
                   wallMs=v['wallMs'], inputTokens=usage['input'], hits=usage['hit'], outputTokens=usage['output'],
                   failed=sum(f['status'] == 'failed' for f in finishes.values()), panels=[], changes=[])
-    if v['state'] not in ('design-hold', 'design-approved'):
-        return result
     a = v['artifacts']
+    events_for_replay = v['events']
+    if v['state'] not in ('design-hold', 'design-approved'):
+        # Recover a fully decided prefix only when the next repair failed before producing any edits.
+        rejected = [i for i, e in enumerate(v['events']) if e['kind'] == 'design-rejected']
+        if not rejected or len(rejected) != len(a['reviews']) or any(
+                e['kind'] == 'generated' for e in v['events'][rejected[-1]+1:]):
+            return result
+        events_for_replay = v['events'][:rejected[-1]+1]
+        result['interruptedAfterVeto'] = True
     current = {k: deepcopy(request['planning']['artifacts'][k]) for k in OWNERS}
     require(request['sourcePin'] == digest(current) and request['planning']['contract'] == request['digest'], 'seed')
     previous = request.get('priorFindings', [])
     records = a['reviews']
     require(1 <= len(records) <= 8, 'round count')
-    events = iter(e for e in v['events'] if e['kind'] in
-                  ('panel-opened', 'generated', 'design-approved', 'design-rejected', 'veto-routed',
+    events = iter(e for e in events_for_replay if e['kind'] in
+                  ('resumed-veto', 'panel-opened', 'generated', 'design-approved', 'design-rejected', 'veto-routed',
                    'artifact-reconciled', 'requested', 'retry-requested'))
     changes = iter(a['repairs'])
     seen = set()
@@ -93,23 +100,34 @@ def replay(request, response, run, revision, opening):
                         e['artifact'] == digest(expected[role]), 'model output')
                 outstanding.remove(role)
 
-    for i, rec in enumerate(records, 1):
+    iterations = list(enumerate(records, 1))
+    if 'rejectedPanel' in request:
+        iterations.insert(0, (0, request['rejectedPanel']))
+    for i, rec in iterations:
         snapshot = digest(dict(current, contract=request['digest']))
-        require(snapshot not in seen and rec['snapshot'] == snapshot and rec['design'] == current['design']
-                and rec['digest'] == digest(current['design']), 'stale panel')
-        seen.add(snapshot)
-        start = take('panel-opened')
-        if 'regressionCases' in start:
-            cases = {case for w in json.loads(request['docs']['contracts/work.json'])['work'] for case in w['cases']}
-            affected = sorted(case for case in cases if any(case in text for text in previous))
-            require(start['regressionCases'] == affected, 'regression cases')
-            context = digest(dict(current, snapshot=snapshot, regressionCases=affected))
+        if i == 0:
+            start = take('resumed-veto')
+            require(start['snapshot'] == rec['snapshot'] == snapshot and start['panel'] == digest(rec)
+                    and start['parent'] == request['planning']['run'], 'invalid resume')
+            votes = rec['votes']
+            require(set(votes) == set(PANEL), 'incomplete veto')
+            seen.add(snapshot)
         else:
-            context = digest(dict(current, snapshot=snapshot, priorFindings=previous))
-        require(start['round'] == i and start['snapshot'] == snapshot and start['context'] == context, 'panel')
-        votes = rec['votes']
-        require(set(votes) == set(PANEL), 'missing reviewer')
-        generated(votes, context)
+            require(snapshot not in seen and rec['snapshot'] == snapshot and rec['design'] == current['design']
+                    and rec['digest'] == digest(current['design']), 'stale panel')
+            seen.add(snapshot)
+            start = take('panel-opened')
+            if 'regressionCases' in start:
+                cases = {case for w in json.loads(request['docs']['contracts/work.json'])['work'] for case in w['cases']}
+                affected = sorted(case for case in cases if any(case in text for text in previous))
+                require(start['regressionCases'] == affected, 'regression cases')
+                context = digest(dict(current, snapshot=snapshot, regressionCases=affected))
+            else:
+                context = digest(dict(current, snapshot=snapshot, priorFindings=previous))
+            require(start['round'] == i and start['snapshot'] == snapshot and start['context'] == context, 'panel')
+            votes = rec['votes']
+            require(set(votes) == set(PANEL), 'missing reviewer')
+            generated(votes, context)
         findings = []
         for reviewer in PANEL:
             vote = votes[reviewer]
@@ -118,19 +136,22 @@ def replay(request, response, run, revision, opening):
             for issue in vote['blockers']:
                 require(issue['origin'] in (*OWNERS, 'contract') and issue['issue'].strip(), 'invalid finding')
                 findings.append(dict(reviewer=reviewer, origin=issue['origin'], issue=issue['issue']))
-        result['panels'].append(dict(snapshot=snapshot, votes={k: v['approve'] for k, v in votes.items()},
-                                     blockers=len(findings), byOrigin={k: sum(x['origin'] == k for x in findings)
-                                     for k in (*OWNERS, 'contract')}))
-        if not findings:
-            e = take('design-approved')
-            require(i == len(records) and e['round'] == i and e['snapshot'] == a['approvedSnapshot'] == snapshot
-                    and e['digest'] == a['approved'] == rec['digest'] and not held, 'approval')
-            result['approved'] = True
-            break
-        reject = take('design-rejected')
-        require(reject['attempt'] == i and reject['snapshot'] == snapshot and reject['count'] == len(findings), 'veto')
-        if i == len(records):
-            break
+        if i == 0:
+            require(findings, 'cannot inherit approval')
+        else:
+            result['panels'].append(dict(snapshot=snapshot, votes={k: v['approve'] for k, v in votes.items()},
+                                         blockers=len(findings), byOrigin={k: sum(x['origin'] == k for x in findings)
+                                         for k in (*OWNERS, 'contract')}))
+            if not findings:
+                e = take('design-approved')
+                require(i == len(records) and e['round'] == i and e['snapshot'] == a['approvedSnapshot'] == snapshot
+                        and e['digest'] == a['approved'] == rec['digest'] and not held, 'approval')
+                result['approved'] = True
+                break
+            reject = take('design-rejected')
+            require(reject['attempt'] == i and reject['snapshot'] == snapshot and reject['count'] == len(findings), 'veto')
+            if i == len(records):
+                break
         require(not any(f['origin'] == 'contract' for f in findings), 'changed frozen contract')
         history = previous
         previous = [x['issue'] for x in findings]
@@ -144,10 +165,13 @@ def replay(request, response, run, revision, opening):
             rows = {f'{k}/{j}': row for k, items in current[origin].items()
                     if isinstance(items, list) for j, row in enumerate(items)}
             other = {k: obj for k, obj in current.items() if k != origin}
+            if i == 0:
+                parent = {'architecture':'inventory','design':'architecture'}.get(origin)
+                other = {k: obj for k, obj in other.items() if k == parent}
             view = dict(origin=origin, snapshot=snapshot, writableRows=rows, otherArtifacts=other,
                         assigned=assigned, allFindings=findings, upstreamRepairs=upstream)
-            if 'regressionCases' in start:
-                view['historicalFindings'] = history
+            if i == 0 or 'regressionCases' in start:
+                view['historicalFindings'] = [] if i == 0 else history
             route = take('veto-routed')
             require(route['round'] == i and route['snapshot'] == snapshot and route['origin'] == origin and
                     route['owner'] == owner and route['assigned'] == assigned and route['context'] == digest(view), 'routing')

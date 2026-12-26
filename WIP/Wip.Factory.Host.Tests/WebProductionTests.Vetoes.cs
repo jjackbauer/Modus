@@ -119,6 +119,45 @@ public partial class WebProductionTests
     }
 
     [Fact]
+    public async Task Resolve_GivenSealedVeto_ResumesOnlyFindingsAndCollectsThreeNewVotes()
+    {
+        var input = Seed();
+        input["dispatchCents"] = 18;
+        var plan = input.O("planning").O("artifacts");
+        plan.O("inventory")["roleMatrix"] = new JsonArray();
+        var material = plan.DeepClone().AsObject();
+        material.Remove("reviews");
+        input["sourcePin"] = Digest(material);
+        material["contract"] = input["digest"]!.DeepClone();
+        input["rejectedPanel"] = Obj(new { snapshot = Digest(material), votes = new
+            { strategic = Read(Yes), review = Read(Yes), tactical = Read(Veto.Replace("architecture", "inventory")) } });
+        var policy = Routed with { Comparison = true, Context = ContextMode.Cached };
+        const string append = """
+            {"edits":{"roleMatrix/+":[{"actor":"verifier","scope":"test","checks":["receipt"],"permitted":["observe"]}]},"rationale":"catalogue test actor"}
+            """;
+        var script = new Script(append, Compatible, Compatible, Yes, Yes, Yes);
+        var result = await WebProduction.ProduceAsync(input, Options, script, "revision", "run", policy: policy);
+        Assert.True(result.S("state") == "design-approved", Encode(result["events"]));
+        Assert.Equal(6, script.Requests.Count);
+        Assert.Single(result.O("artifacts").A("reviews"));
+        Assert.Equal(3, result.O("artifacts").A("repairs").Count);
+        if (Environment.GetEnvironmentVariable("WIP_EXPERIMENT_EXPORT") is { } folder)
+        {
+            Directory.CreateDirectory(folder);
+            result["wallMs"] = result["usage"]!["wallMs"]!.DeepClone();
+            var response = Obj(new { input = Digest(input), run = "run", revision = "revision",
+                results = new { resolution = result } });
+            File.WriteAllText(Path.Combine(folder, "resume-request.json"), Encode(input));
+            File.WriteAllText(Path.Combine(folder, "resume-response.json"), Encode(response));
+        }
+        input["rejectedPanel"]!["votes"]!["tactical"] = Read(Yes);
+        var refusal = new Script();
+        var denied = await WebProduction.ProduceAsync(input, Options, refusal, "revision", "run", policy: policy);
+        Assert.Equal("hold", denied.S("state"));
+        Assert.Empty(refusal.Requests);
+    }
+
+    [Fact]
     public async Task Resolve_GivenFrozenContractVeto_StopsWithoutApproval()
     {
         var script = new Script(Yes, Yes, Veto.Replace("architecture", "contract"));

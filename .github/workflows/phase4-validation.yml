@@ -34,3 +34,4 @@ jobs:
         run: |
           python3 -B -m unittest discover -s research/phase4
           python3 -B research/phase4/audit_veto.py "$RUNNER_TEMP/fixture/veto-request.json" "$RUNNER_TEMP/fixture/veto-response.json" run revision 0.75
+          python3 -B research/phase4/audit_veto.py "$RUNNER_TEMP/fixture/resume-request.json" "$RUNNER_TEMP/fixture/resume-response.json" run revision 0.18
