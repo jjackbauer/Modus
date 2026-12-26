@@ -44,6 +44,27 @@ internal sealed partial class WebProduction
         });
     }
 
+    // The sealed controller can carry completed, rejected snapshots across a transport boundary.
+    // Rebuild the score from the original sources and ballots. Never import counters or approvals.
+    private void RestoreProgress(HashSet<string> seen)
+    {
+        if (!request.ContainsKey("convergencePrefix")) return;
+        var prefix = request.A("convergencePrefix");
+        Require(register != null && actors.Policy.Comparison && request.S("event") == "resolve-veto" &&
+            prefix.Count > 0 && request.S("prefixPin") == Digest(prefix), "invalid convergence prefix");
+        foreach (var item in prefix)
+        {
+            var source = item.O("source");
+            var snapshot = Snapshot(source.O("inventory"), source.O("architecture"), source.O("design"));
+            Require(source.Count == 3 && snapshot == item.S("snapshot") && seen.Add(snapshot), "stale prior panel");
+            var evidence = Evidence(actors.Policy.DecisionPin!, snapshot, register!.Evaluate(source, Digest));
+            var observation = Obj(new { evidence });
+            ScorePanel(progress, observation, item.O("votes"));
+            Require(!progress.Unanimous && !progress.Stopped, "terminal prior panel");
+        }
+        Event("convergence-restored", new { count = prefix.Count, pin = Digest(prefix), stagnant = progress.Stagnant });
+    }
+
     private static DecisionRegister Compile(JsonObject spec, string pin, string contract, JsonArray work)
     {
         Require(Digest(spec) == pin && spec.Count == 3 && (int)spec["version"]! == 1 &&

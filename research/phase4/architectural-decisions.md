@@ -62,6 +62,8 @@ Objections are distinct by reviewer, artifact of origin and whitespace-normalize
 
 To replay the panel metric, include the three original votes in the votes property of every session. Supply the same register throughout and distinct snapshot IDs. The verifier reconstructs the historical session from its snapshot and requires all three votes. The old replay format without votes retains its separate invariant coverage statistic for historical comparisons. Live registered panels never use that statistic. The detached auditor checks both receipt versions.
 
+For a sealed continuation after an interruption, the controller may supply convergencePrefix with the complete previous rejected session sources, snapshots and votes, plus prefixPin over that array. Verify provenance using the original ledgers before sealing the request. The host recomputes eligibility and the streak from those panels, refuses terminal or repeated snapshots, and never gives the previous ballots to the new reviewers. When resuming a rejectedPanel for repair, omit that panel from the prefix because round zero scores it once. An unresolved conflict of the frozen inputs still blocks the current dispatch.
+
 ## Verification
 
 Run the Web and Adaptive host tests with WIP_EXPERIMENT_EXPORT set to a temporary directory, then run `python3 -B -m unittest discover -s research/phase4` in the same environment. The detached auditor recomputes the decisions from source, compares model contexts to their receipts, checks routing and replays scoped edits. Public fixtures use scripted HTTP responses.

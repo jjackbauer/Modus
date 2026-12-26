@@ -59,6 +59,17 @@ class AuditTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'decision receipt'):
             verify()
 
+    def test_restored_score(self):
+        folder = Path(os.environ['WIP_EXPERIMENT_EXPORT'])
+        req = json.loads((folder / 'prefix-request.json').read_bytes())
+        res = json.loads((folder / 'prefix-response.json').read_bytes())
+        result = replay(req, res, 'run', 'r', Decimal('0.75'))
+        self.assertFalse(result['approved'])
+        self.assertEqual(len(result['panels']), 2)
+        res['results']['resolution']['artifacts']['decisionHistory'][0]['stagnant'] = 0
+        with self.assertRaisesRegex(ValueError, 'convergence receipt'):
+            replay(req, res, 'run', 'r', Decimal('0.75'))
+
     def test_approved_fixture(self):
         self.assertTrue(self.verify()['approved'])
 

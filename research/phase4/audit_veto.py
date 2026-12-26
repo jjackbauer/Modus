@@ -97,6 +97,50 @@ def replay(request, response, run, revision, opening):
     else:
         require(not any(k in a for k in ('decisionRegister', 'decisionHistory', 'approvedDecisions')), 'unsealed register')
 
+    def score_panel(entry, evidence, votes, findings):
+        nonlocal best, stagnant, prior_yes, previous_ids
+        eligible = not any(d['reopened'] for d in evidence['decisions'])
+        yes = {role for role, vote in votes.items() if vote['approve']}
+        ids = {(f['reviewer'], f['origin'], ' '.join(f['issue'].split())) for f in findings}
+        score = len(yes), len(ids)
+        unanimous = eligible and len(yes) == len(PANEL)
+        advanced = eligible and best is not None and score != best and score[0] >= best[0] and score[1] <= best[1]
+        if best is None or advanced or unanimous:
+            best, stagnant = score, 0
+        else:
+            stagnant += 1
+        added = ids - previous_ids if previous_ids is not None else set()
+        panel = dict(votes=digest(votes), eligible=eligible, approvals=score[0], open=score[1],
+                     bestApprovals=best[0], bestOpen=best[1], removed=len((previous_ids or set()) - ids),
+                     added=len(added), reappeared=len(added & encountered), lostApprovals=len(prior_yes - yes),
+                     unanimous=unanimous)
+        entry.update(panel=panel, advanced=advanced, stagnant=stagnant, stopped=stagnant >= 2)
+        previous_ids, prior_yes = ids, yes
+        encountered.update(ids)
+
+    if 'convergencePrefix' in request:
+        prefix = request['convergencePrefix']
+        require(version == 2 and prefix and digest(prefix) == request['prefixPin'], 'prefix pin')
+        for item in prefix:
+            source = item['source']
+            snapshot = digest(dict(source, contract=request['digest']))
+            require(set(source) == set(OWNERS) and snapshot == item['snapshot'] and snapshot not in seen, 'prefix snapshot')
+            seen.add(snapshot)
+            votes = item['votes']
+            require(set(votes) == set(PANEL), 'prefix votes')
+            findings = []
+            for role, vote in votes.items():
+                require(vote['approve'] is (not vote['blockers']) and vote['evidence'], 'prefix vote')
+                for b in vote['blockers']:
+                    require(b['origin'] in (*OWNERS, 'contract') and b['issue'].strip(), 'prefix origin')
+                    findings.append(dict(reviewer=role, origin=b['origin'], issue=b['issue']))
+            prior_score = {}
+            score_panel(prior_score, evaluate(spec, source, snapshot), votes, findings)
+            require(not prior_score['stopped'] and not prior_score['panel']['unanimous'], 'terminal prefix')
+        restored = [e for e in v['events'] if e['kind'] == 'convergence-restored']
+        require(len(restored) == 1 and restored[0]['pin'] == digest(prefix) and restored[0]['count'] == len(prefix)
+                and restored[0]['stagnant'] == stagnant, 'prefix restoration')
+
     def take(kind):
         event = next(events)
         require(event['kind'] == kind, kind)
@@ -178,27 +222,10 @@ def replay(request, response, run, revision, opening):
         if i == 0:
             require(findings, 'cannot inherit approval')
         if version == 2:
-            eligible = not any(d['reopened'] for d in evidence['decisions'])
-            yes = {role for role, vote in votes.items() if vote['approve']}
-            ids = {(f['reviewer'], f['origin'], ' '.join(f['issue'].split())) for f in findings}
-            score = len(yes), len(ids)
-            unanimous = eligible and len(yes) == len(PANEL)
-            advanced = eligible and best is not None and score != best and score[0] >= best[0] and score[1] <= best[1]
-            if best is None or advanced or unanimous:
-                best, stagnant = score, 0
-            else:
-                stagnant += 1
-            added = ids - previous_ids if previous_ids is not None else set()
-            panel = dict(votes=digest(votes), eligible=eligible, approvals=score[0], open=score[1],
-                         bestApprovals=best[0], bestOpen=best[1], removed=len((previous_ids or set()) - ids),
-                         added=len(added), reappeared=len(added & encountered), lostApprovals=len(prior_yes - yes),
-                         unanimous=unanimous)
-            entry.update(panel=panel, advanced=advanced, stagnant=stagnant, stopped=stagnant >= 2)
+            score_panel(entry, evidence, votes, findings)
             scored = take('panel-scored')
             require(entry == stored and scored['receipt'] == digest(entry) and scored['round'] == i
                     and scored['snapshot'] == snapshot, 'convergence receipt')
-            previous_ids, prior_yes = ids, yes
-            encountered |= ids
         if spec is not None:
             findings.extend(violations(evidence))
         if i != 0:

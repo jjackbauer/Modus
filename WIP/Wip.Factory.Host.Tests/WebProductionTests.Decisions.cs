@@ -119,6 +119,48 @@ public partial class WebProductionTests
         Assert.False(result.O("artifacts").ContainsKey("approvedDecisions"));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Resolve_GivenSealedPriorPanel_ContinuesStreakWithoutImportingVotes(bool tampered)
+    {
+        var input = Registered();
+        input["dispatchCents"] = 75;
+        var src = input["planning"].O("artifacts").DeepClone().AsObject();
+        src.Remove("reviews");
+        src["architecture"]!["protocol"]![0] = "repaired transition before";
+        var snapshot = Digest(Obj(new { contract = input.S("digest"), inventory = src["inventory"],
+            architecture = src["architecture"], design = src["design"] }));
+        input["convergencePrefix"] = new JsonArray(Obj(new { snapshot, source = src,
+            votes = new { strategic = Read(Yes), tactical = Read(Veto), review = Read(Yes) } }));
+        input["prefixPin"] = Digest(input["convergencePrefix"]);
+        if (tampered) input["convergencePrefix"]![0]!["snapshot"] = "other";
+        src["architecture"]!["protocol"]![0] = "repaired transition now";
+        input["planning"]!["artifacts"]!["architecture"] = src["architecture"]!.DeepClone();
+        input["sourcePin"] = Digest(src);
+        var script = new Script(Yes, Veto, Yes, Fix, Compatible, Yes, Veto, Yes);
+        var result = await WebProduction.ProduceAsync(input, Options, script, "r", "run",
+            policy: Pin(input) with { Comparison = true });
+        if (tampered)
+        {
+            Assert.Equal("hold", result.S("state"));
+            Assert.Empty(script.Requests);
+            return;
+        }
+        Assert.Equal("design-hold", result.S("state"));
+        Assert.Equal(8, script.Requests.Count);
+        Assert.Equal([1, 2], result.O("artifacts").A("decisionHistory").Select(e => (int)e!["stagnant"]!).ToArray());
+        Assert.Equal("decision-progress-stalled", result.A("events").Last().S("kind"));
+        if (Environment.GetEnvironmentVariable("WIP_EXPERIMENT_EXPORT") is { } folder)
+        {
+            Directory.CreateDirectory(folder);
+            result["wallMs"] = result["usage"]!["wallMs"]!.DeepClone();
+            var response = Obj(new { input = Digest(input), run = "run", revision = "r", results = new { resolution = result } });
+            File.WriteAllText(Path.Combine(folder, "prefix-request.json"), Encode(input));
+            File.WriteAllText(Path.Combine(folder, "prefix-response.json"), Encode(response));
+        }
+    }
+
     [Fact]
     public void Observe_GivenTradeoffsAndRepeatedObjections_RequiresStrictImprovementOverBestPanel()
     {
