@@ -64,8 +64,19 @@ public partial class WebProductionTests
         var impl = Implementation();
         impl["planning"] = result;
         impl["decisionRegister"] = input["decisionRegister"]!.DeepClone();
+        impl["designPin"] = data.S("approvedSnapshot");
+        impl["approvalPin"] = data.S("approvedDecisions");
+        var bound = AdaptiveExperiment.ImplementationPolicy(impl);
+        Assert.Equal(policy.DecisionPin, bound.DecisionPin);
+        var stale = impl.DeepClone().AsObject();
+        stale["designPin"] = "obsolete";
+        Assert.Throws<InvalidDataException>(() => AdaptiveExperiment.ImplementationPolicy(stale));
+        stale = impl.DeepClone().AsObject();
+        stale["approvalPin"] = "other";
+        Assert.Throws<InvalidDataException>(() => AdaptiveExperiment.ImplementationPolicy(stale));
         var valid = new Script(Edit, Approved, Approved, Approved);
-        await WebProduction.ProduceAsync(impl, Options, valid, "r", "next", policy: policy);
+        var produced = await WebProduction.ProduceAsync(impl, Options, valid, "r", "next", policy: bound);
+        Assert.Contains(produced.A("events"), e => e.S("kind") == "implementation-bound");
         Assert.NotEmpty(valid.Requests);
         Assert.Contains("Recover after interruption", Encode(valid.Requests[0]));
         foreach (string path in new[] { "receipt", "history", "choice", "votes", "snapshot", "approval", "omission" })

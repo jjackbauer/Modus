@@ -230,6 +230,13 @@ internal sealed partial class WebProduction
             changedLines = coordinates,
             caseOwners = Work.SelectMany(w => w.A("cases").Strings().Select(c => (c, w.S("id")))).ToDictionary(x => x.c, x => x.Item2)
         });
+        if (register != null && request.ContainsKey("designPin"))
+        {
+            review["scope"] = request["scope"]!.DeepClone();
+            AttachRegister(review);
+            Event("implementation-bound", new { snapshot = Plan.S("approvedSnapshot"),
+                approval = Plan.S("approvedDecisions"), scope = Digest(request["scope"]), candidate = Digest(candidate) });
+        }
         if (context["gateDependencies"] != null) review["gateDependencies"] = context["gateDependencies"]!.DeepClone();
         if (parent != null)
         {
@@ -239,7 +246,7 @@ internal sealed partial class WebProduction
             Require(source.S("files") == Digest(candidate) && decision.S("context") == Digest(review) &&
                 prior.IndexOf(source) < prior.IndexOf(decision) && prior.IndexOf(prior.Single(x => x.S("kind") == "generated")) < prior.IndexOf(source));
         }
-        var verdict = await Ask("delivery-review", "Inspect actual changes, unchanged callers, lifecycle, storage, integration, clean startup and false passes against milestone obligations. Never infer execution. Return {approve:boolean,blockers:[{path,defect,requirement}],unverified:[],evidence:[{path,line,trace,negative}]}. Give each changed file a concrete trace and counterexample on a changed line. List missing runtime evidence under unverified. No release authority.", review, ReviewLimit);
+        var verdict = await Ask("delivery-review", (review.ContainsKey("scope") ? "Assess this scoped increment. Distinguish unrelated pending milestone work from regressions and unmet obligations of this change. " : "") + "Inspect actual changes, unchanged callers, lifecycle, storage, integration, clean startup and false passes against milestone obligations. Never infer execution. Return {approve:boolean,blockers:[{path,defect,requirement}],unverified:[],evidence:[{path,line,trace,negative}]}. Give each changed file a concrete trace and counterexample on a changed line. List missing runtime evidence under unverified. No release authority.", review, ReviewLimit);
         artifacts["review"] = verdict;
         bool pass = Approval(verdict);
         Require(verdict["unverified"] is JsonArray);

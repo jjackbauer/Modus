@@ -26,15 +26,32 @@ internal static class AdaptiveExperiment
             Schedule = ScheduleMode.Adaptive, Workers = 3 });
     }
 
+    internal static AdaptivePolicy ImplementationPolicy(JsonObject request)
+    {
+        var plan = request.O("planning");
+        var data = plan.O("artifacts");
+        var register = request.O("decisionRegister");
+        Require(request.S("event") == "implement" && plan.S("state") == "design-approved" &&
+            plan.S("contract") == request.S("digest") && request.S("designPin") == data.S("approvedSnapshot") &&
+            request.S("approvalPin") == data.S("approvedDecisions") &&
+            JsonNode.DeepEquals(data["decisionRegister"], register) &&
+            request.O("scope").A("owned").Count > 0 && !request.ContainsKey("replan"),
+            "registered implementation requires bound design, decisions and ownership");
+        return AdaptivePolicy.Baseline with { Comparison = true, PropagateVetoes = true,
+            DecisionPin = Digest(register), Context = ContextMode.Cached };
+    }
+
     internal static async Task<int> RunAsync(TextReader input, TextWriter output, TextWriter error)
     {
         try
         {
             var request = Read(await input.ReadToEndAsync());
             bool resolve = request.S("event") == "resolve-veto";
-            Require((resolve || request.S("event") == "design") && request["planning"]!["artifacts"].A("reviews").Count == 0);
+            bool implement = request.S("event") == "implement";
+            Require(implement || ((resolve || request.S("event") == "design") &&
+                request["planning"]!["artifacts"].A("reviews").Count == 0));
             // A repair is one dispatch. Never multiply its ceiling by the comparison arm count.
-            Require((int)request["dispatchCents"]! > 0 && (int)request["dispatchCents"]! <= (resolve ? 95 : 45) &&
+            Require((int)request["dispatchCents"]! > 0 && (int)request["dispatchCents"]! <= (resolve || implement ? 95 : 45) &&
                 Digest(request) == Environment.GetEnvironmentVariable("WIP_TRIAL_INPUT_SHA256"));
             var revision = Environment.GetEnvironmentVariable("GITHUB_SHA")!;
             var run = Environment.GetEnvironmentVariable("GITHUB_RUN_ID")!;
@@ -50,7 +67,9 @@ internal static class AdaptiveExperiment
             using var series = new CancellationTokenSource(TimeSpan.FromSeconds(6000));
             try
             {
-                IEnumerable<(string, AdaptivePolicy)> jobs = resolve
+                IEnumerable<(string, AdaptivePolicy)> jobs = implement
+                    ? [("implementation", ImplementationPolicy(request))]
+                    : resolve
                     ? [("resolution", AdaptivePolicy.Baseline with { Comparison = true, PropagateVetoes = true,
                         DecisionPin = request["decisionRegister"] is { } spec ? Digest(spec) : null,
                         Context = ContextMode.Cached, Schedule = ScheduleMode.Adaptive, Workers = 3 })]
