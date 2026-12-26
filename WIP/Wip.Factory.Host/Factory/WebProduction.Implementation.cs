@@ -193,7 +193,32 @@ internal sealed partial class WebProduction
         string task = "Implement only the scoped milestone or diagnosis, including required tests. Preserve unrelated behavior, gates and dependencies. Return {files:{relativePath:string}} for changed files only. Never edit Cargo.lock or paths outside scope. ";
         if (role == "test-engineering") task += "Repair only defective Rust test witnesses. No weakened assertions, ignored tests or altered case IDs. ";
         task += exact ? "Each value is one or more exact @@SEARCH\\nold lines\\n@@REPLACE\\nnew lines\\n blocks against the original file. Use @@CREATE\\n then full content only for explicitly owned new paths." : "Return complete file contents.";
-        var raw = parent == null ? await Ask(role, task, context, exact ? 12000 : 40000) : Resume(parent, context);
+        void ValidateExact(JsonObject reply)
+        {
+            if (reply["files"] is not JsonObject { Count: > 0 } delta)
+                throw new System.Text.Json.JsonException("provide changed files as a non-empty files object");
+            foreach (var (path, value) in delta)
+            {
+                if (!Text(value) || !owned!.Any(p => p == path || p.EndsWith('/') && path.StartsWith(p, StringComparison.Ordinal)))
+                    throw new System.Text.Json.JsonException("each edit needs a literal owned path and string value");
+                try { Expand(files[path]?.GetValue<string>(), value!.GetValue<string>()); }
+                catch (InvalidDataException ex)
+                {
+                    int block = 0;
+                    foreach (var edit in value!.GetValue<string>().Split("@@SEARCH\n").Skip(1))
+                    {
+                        block++;
+                        var before = edit.Split("@@REPLACE\n")[0];
+                        if (files[path] is JsonValue file && !before.Contains("@@UNTIL\n", StringComparison.Ordinal)
+                            && file.GetValue<string>().Split(before).Length != 2)
+                            throw new System.Text.Json.JsonException($"SEARCH {block} of {path} must match exactly once including indentation. Use a short unique complete line from the original. Return ALL edits.");
+                    }
+                    throw new System.Text.Json.JsonException($"invalid edit in {path}: {ex.Message}. Use disjoint, complete, unique lines from the original.");
+                }
+            }
+        }
+        var raw = parent == null ? await Ask(role, task, context, exact ? 12000 : 40000,
+            validate: exact && register != null && request.ContainsKey("designPin") ? ValidateExact : null) : Resume(parent, context);
         var changes = raw.O("files").DeepClone().AsObject();
         Files(changes);
         foreach (var path in changes.Select(x => x.Key).ToArray())

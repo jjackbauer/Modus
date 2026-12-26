@@ -74,12 +74,12 @@ public partial class WebProductionTests
         stale = impl.DeepClone().AsObject();
         stale["approvalPin"] = "other";
         Assert.Throws<InvalidDataException>(() => AdaptiveExperiment.ImplementationPolicy(stale));
-        var valid = new Script(Edit, """{"type":"json_object"}""", Approved.Replace("\"line\":1", "\"line\":9"), Approved);
+        var valid = new Script(Edit.Replace("old", "not present"), Edit, """{"type":"json_object"}""", Approved.Replace("\"line\":1", "\"line\":9"), Approved);
         var produced = await WebProduction.ProduceAsync(impl, Options, valid, "r", "next", policy: bound);
         Assert.Contains(produced.A("events"), e => e.S("kind") == "implementation-bound");
         Assert.Equal("build-pending", produced.S("state"));
-        Assert.Equal(4, valid.Requests.Count);
-        Assert.Equal(2, produced.A("events").Count(e => e.S("kind") == "reformat"));
+        Assert.Equal(5, valid.Requests.Count);
+        Assert.Equal(3, produced.A("events").Count(e => e.S("kind") == "reformat"));
         Assert.Contains("Recover after interruption", Encode(valid.Requests[0]));
         foreach (string path in new[] { "receipt", "history", "choice", "votes", "snapshot", "approval", "omission" })
         {
