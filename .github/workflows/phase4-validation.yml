@@ -1,0 +1,30 @@
+name: WIP Phase IV validation
+on:
+  push:
+    branches: [feature/fidelis-wip-runtime]
+    paths:
+      - '.github/workflows/phase4-validation.yml'
+      - 'WIP/Wip.Factory.*/**'
+      - 'research/phase4/**'
+permissions:
+  contents: read
+jobs:
+  validate:
+    if: github.repository == 'jjackbauer/Modus'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Run isolated factory checks and export the public test fixture
+        env:
+          WIP_EXPERIMENT_EXPORT: ${{ runner.temp }}/fixture
+        run: dotnet test WIP/Wip.Factory.Host.Tests -c Release --filter 'FullyQualifiedName~Web|FullyQualifiedName~Adaptive'
+      - name: Check consultation provenance with the detached materializer
+        run: |
+          python3 -B research/phase3/materialize.py "$RUNNER_TEMP/fixture/adaptive-request.json" "$RUNNER_TEMP/fixture/adaptive-response.json" trial commit "$RUNNER_TEMP/stage"
+          test "$(cat "$RUNNER_TEMP/stage/src/main.rs")" = new
