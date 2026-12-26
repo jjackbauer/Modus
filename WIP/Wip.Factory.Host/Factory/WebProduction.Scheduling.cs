@@ -11,14 +11,18 @@ internal sealed partial class WebProduction
 {
     private sealed record ReviewJob(string Key, string Role, string Task, JsonObject Context, int Limit);
 
-    private async Task<IReadOnlyDictionary<string, JsonObject>> ReviewsAsync(List<ReviewJob> batch)
+    private async Task<IReadOnlyDictionary<string, JsonObject>> ReviewsAsync(List<ReviewJob> batch,
+        Action<string, JsonObject>? onVote = null)
     {
         var results = new ConcurrentDictionary<string, JsonObject>();
         var policy = actors.Policy;
         if (policy.Schedule == ScheduleMode.Fixed)
         {
             foreach (var job in batch)
+            {
                 results[job.Key] = await Ask(job.Role, job.Task, job.Context, job.Limit);
+                onVote?.Invoke(job.Key, results[job.Key]);
+            }
             return results;
         }
 
@@ -55,6 +59,7 @@ internal sealed partial class WebProduction
             var input = inputs[job.Id];
             var vote = await Ask(input.Role, input.Task, input.Context, input.Limit, ct);
             results[input.Key] = vote;
+            onVote?.Invoke(input.Key, vote);
             return new ArtifactIdVersion(Digest(vote));
         }, verified, checkpoint: receipt =>
         {

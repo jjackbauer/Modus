@@ -238,6 +238,9 @@ internal sealed partial class WebProduction
         var seen = new HashSet<string>();
         int rounds = !actors.Policy.Comparison ? 3 : (int)request["dispatchCents"]! < 50 ? 4 : 8;
         var resume = request["rejectedPanel"]?.AsObject();
+        bool panelOnly = actors.Policy.Comparison && request.S("event") == "resolve-veto" &&
+            resume == null && (int)request["dispatchCents"]! <= 12;
+        if (panelOnly) rounds = 1;
         if (resume != null)
         {
             Require(request.S("event") == "resolve-veto" && actors.Policy.Comparison);
@@ -279,9 +282,12 @@ internal sealed partial class WebProduction
                         _ => "accessibility, responsive UI and localized copy"
                     };
                     return new ReviewJob(role, role, "Review focus: " + focus + ". " + OriginInstructions,
-                        context.DeepClone().AsObject(), ReviewLimit);
+                        context.DeepClone().AsObject(), panelOnly ? 6144 : ReviewLimit);
                 }).ToList();
-                responses = await ReviewsAsync(batch);
+                responses = await ReviewsAsync(batch, (role, vote) =>
+                {
+                    lock (record) record.O("votes")[role] = vote.DeepClone();
+                });
             }
             var findings = new JsonArray();
             var vetoes = new List<ArtifactVeto>();

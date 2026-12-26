@@ -63,11 +63,17 @@ def replay(request, response, run, revision, opening):
     if v['state'] not in ('design-hold', 'design-approved'):
         # Recover a fully decided prefix only when the next repair failed before producing any edits.
         rejected = [i for i, e in enumerate(v['events']) if e['kind'] == 'design-rejected']
-        if not rejected or len(rejected) != len(a['reviews']) or any(
+        if (request.get('rejectedPanel') and len(a.get('reviews', [])) == 1 and not rejected
+                and any(e['kind'] == 'panel-opened' for e in v['events'])):
+            opened = next(i for i,e in enumerate(v['events']) if e['kind'] == 'panel-opened')
+            events_for_replay = v['events'][:opened+1]
+            result['incompletePanel'] = True
+        elif not rejected or len(rejected) != len(a['reviews']) or any(
                 e['kind'] == 'generated' for e in v['events'][rejected[-1]+1:]):
             return result
-        events_for_replay = v['events'][:rejected[-1]+1]
-        result['interruptedAfterVeto'] = True
+        else:
+            events_for_replay = v['events'][:rejected[-1]+1]
+            result['interruptedAfterVeto'] = True
     current = {k: deepcopy(request['planning']['artifacts'][k]) for k in OWNERS}
     require(request['sourcePin'] == digest(current) and request['planning']['contract'] == request['digest'], 'seed')
     previous = request.get('priorFindings', [])
@@ -125,6 +131,8 @@ def replay(request, response, run, revision, opening):
             else:
                 context = digest(dict(current, snapshot=snapshot, priorFindings=previous))
             require(start['round'] == i and start['snapshot'] == snapshot and start['context'] == context, 'panel')
+            if result.get('incompletePanel'):
+                break
             votes = rec['votes']
             require(set(votes) == set(PANEL), 'missing reviewer')
             generated(votes, context)

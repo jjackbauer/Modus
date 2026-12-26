@@ -158,6 +158,25 @@ public partial class WebProductionTests
     }
 
     [Fact]
+    public async Task Resolve_GivenPanelOnlyBudget_PreservesVetoAndDoesNotSpendOnAnotherBatch()
+    {
+        var request = Seed();
+        request["dispatchCents"] = 11;
+        var script = new Script(Yes, Veto, Yes);
+        var policy = Routed with { Comparison = true, Schedule = ScheduleMode.Adaptive, Workers = 3 };
+        var result = await WebProduction.ProduceAsync(request, Options, script, "revision", "run", policy: policy);
+        Assert.Equal("design-hold", result.S("state"));
+        Assert.Equal(3, script.Requests.Count);
+        Assert.All(script.Requests, body => Assert.Equal(6144, (int)body["max_tokens"]!));
+        Assert.Empty(result.O("artifacts").A("repairs"));
+        var broken = new Script(Yes, Yes, "{}", "{}", "{}");
+        var partial = await WebProduction.ProduceAsync(request, Options, broken, "revision", "run", policy: policy);
+        Assert.Equal("hold", partial.S("state"));
+        Assert.Equal(2, partial.O("artifacts").A("reviews")[0].O("votes").Count);
+        Assert.Null(partial["artifacts"]!["approved"]);
+    }
+
+    [Fact]
     public async Task Resolve_GivenFrozenContractVeto_StopsWithoutApproval()
     {
         var script = new Script(Yes, Yes, Veto.Replace("architecture", "contract"));
