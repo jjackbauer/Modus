@@ -105,6 +105,7 @@ internal sealed partial class WebProduction
     private void LoadRegister()
     {
         var pin = actors.Policy.DecisionPin;
+        if (Conditional) Require(actors.Policy.Comparison && request.S("event") == "resolve-veto" && pin != null);
         if (request["individualConvergence"]?.GetValue<bool>() == true)
         {
             Require(actors.Policy.Comparison && request.S("event") == "resolve-veto" && pin != null);
@@ -191,6 +192,15 @@ internal sealed partial class WebProduction
         var source = Obj(new { inventory = Plan["inventory"], architecture = Plan["architecture"], design });
         var checks = register.Evaluate(source, Digest);
         var evidence = Evidence(pin, record.S("snapshot"), checks);
+        var last = Plan.A("decisionHistory").Last()!.AsObject();
+        if (last.ContainsKey("continuity") || record.ContainsKey("assessments"))
+            foreach (var role in Reviewers)
+            {
+                var receipt = last.O("continuity").O(role);
+                var assessment = record.O("assessments").O(role);
+                Require(Approval(assessment) && receipt.S("assessment") == Digest(assessment) &&
+                    receipt.S("effective") == Digest(record.O("votes")[role]), "approval lineage drift");
+            }
         Require(checks.All(d => !d.Reopened) && JsonNode.DeepEquals(Plan.A("decisionHistory").Last()!["evidence"], evidence)
             && record.S("decisionEvidence") == Digest(evidence) &&
             Plan.S("approvedDecisions") == DecisionApproval(Plan, record),

@@ -41,6 +41,22 @@ class AuditTests(unittest.TestCase):
     def verify(self):
         return replay(self.request, self.response, 'run', 'revision', Decimal('0.75'))
 
+    def test_retained_approval_requires_current_assessment_and_original_ballot(self):
+        folder = Path(os.environ['WIP_EXPERIMENT_EXPORT'])
+        request = json.loads((folder / 'conditional-request.json').read_bytes())
+        response = json.loads((folder / 'conditional-response.json').read_bytes())
+        def verify():
+            return replay(request, response, 'run', 'revision', Decimal('0.75'))
+        self.assertTrue(verify()['approved'])
+        record = response['results']['resolution']['artifacts']['reviews'][0]
+        record['votes']['review']['evidence'] = ['replacement']
+        with self.assertRaisesRegex(ValueError, 'substituted vote'):
+            verify()
+        record['votes']['review'] = request['rejectedPanel']['votes']['review']
+        record['assessments']['review']['quotes'] = ['fabricated quotation']
+        with self.assertRaisesRegex(ValueError, 'impact citations'):
+            verify()
+
     def test_decision_gate_and_tampering(self):
         folder = Path(os.environ['WIP_EXPERIMENT_EXPORT'])
         request = json.loads((folder / 'decision-request.json').read_bytes())

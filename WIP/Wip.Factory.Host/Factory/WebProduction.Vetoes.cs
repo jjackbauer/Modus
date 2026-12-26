@@ -49,7 +49,7 @@ internal sealed partial class WebProduction
     private void CheckSubmittedVote(JsonObject vote)
     {
         CheckOriginVote(vote);
-        if (progress.Individual) CheckContractEvidence(vote, request.O("docs"));
+        if (progress.Individual || Conditional) CheckContractEvidence(vote, request.O("docs"));
     }
 
     private void CheckSource(string origin, JsonObject candidate)
@@ -144,7 +144,7 @@ internal sealed partial class WebProduction
         try { CheckSource(origin, result); }
         catch (Exception ex) when (ex is InvalidDataException or InvalidOperationException or NullReferenceException)
         { throw new JsonException("invalid repaired artifact"); }
-        if (progress.Individual && register != null)
+        if ((progress.Individual || Conditional) && register != null)
         {
             // Reformat a regressive proposal before it becomes another reviewer's input.
             var prior = artifacts.A("decisionHistory").Last()!["evidence"].A("decisions")
@@ -281,6 +281,11 @@ internal sealed partial class WebProduction
             Require(request.S("event") == "resolve-veto" && actors.Policy.Comparison);
             if ((int)request["dispatchCents"]! < 25) rounds = 1;
         }
+        PriorPanel? parent = null;
+        if (Conditional)
+            Require(resume != null && register != null && !progress.Individual &&
+                request.S("approvalPin") == Digest(Obj(new { panel = resume, register = actors.Policy.DecisionPin,
+                    run = request.O("planning").S("run") })), "unbound approval seed");
         for (int round = resume == null ? 1 : 0; round <= rounds; round++)
         {
             inventory = current.O("inventory");
@@ -295,7 +300,7 @@ internal sealed partial class WebProduction
             IReadOnlyDictionary<string, JsonObject> responses;
             if (round == 0)
             {
-                // The sealed controller can resume objections, never approvals.
+                // A rejected seed never clears the gate. All roles must assess the next version.
                 Require(resume!.S("snapshot") == snapshot && resume.O("votes").Count == Reviewers.Length);
                 responses = Reviewers.ToDictionary(r => r, r => resume.O("votes").O(r).DeepClone().AsObject());
                 Event("resumed-veto", new { snapshot, parent = request["planning"]!["run"], panel = Digest(resume) });
@@ -319,17 +324,31 @@ internal sealed partial class WebProduction
                         "tactical" => "protocol, state, failure recovery and implementability",
                         _ => "accessibility, responsive UI and localized copy"
                     };
-                    var guidance = progress.Individual
+                    var guidance = progress.Individual || Conditional
                         ? " Only report blockers within your assigned focus. Verify the complete trace against all supplied sections before declaring a capability missing. Put confirmations and non-conflicts exclusively in evidence. For each contract blocker add clauses, an array of two distinct verbatim passages (at least 12 characters each) from the ORIGINAL documents, and explain why they cannot both hold. Contradictions in generated decisions are architecture blockers."
                         : "";
+                    var view = context.DeepClone().AsObject();
+                    if (Conditional && parent is { Eligible: true } && Eligible(decisions!) &&
+                        (bool)parent.Votes.O(role)["approve"]!)
+                    {
+                        view["approval"] = Obj(new { snapshot = parent.Snapshot, register = actors.Policy.DecisionPin,
+                            vote = parent.Votes[role], before = BeforeRows(parent.Source, current) });
+                        guidance += "\n" + ImpactInstructions;
+                    }
                     return new ReviewJob(role, role, "Review focus: " + focus + ". " + OriginInstructions + guidance +
                         (decisions == null ? "" : " Respect verified choices. Cite a decision ID and concrete counterexample for a conflict. Check all uncovered behavior independently."),
-                        context.DeepClone().AsObject(), panelOnly ? 6144 : ReviewLimit);
+                        view, panelOnly ? 6144 : ReviewLimit);
                 }).ToList();
+                if (Conditional) record["assessments"] = new JsonObject();
                 responses = await ReviewsAsync(batch, (role, vote) =>
                 {
-                    lock (record) record.O("votes")[role] = vote.DeepClone();
+                    lock (record) record.O(Conditional ? "assessments" : "votes")[role] = vote.DeepClone();
                 }, designPanel: true);
+                if (Conditional)
+                {
+                    BindAssessments(record, artifacts.A("decisionHistory").Last()!.AsObject(), batch, responses);
+                    responses = Reviewers.ToDictionary(r => r, r => record.O("votes").O(r).DeepClone().AsObject());
+                }
             }
             var findings = new JsonArray();
             var vetoes = new List<ArtifactVeto>();
@@ -351,6 +370,7 @@ internal sealed partial class WebProduction
             if (decisions != null)
             {
                 var observation = artifacts.A("decisionHistory").Last()!.AsObject();
+                if (Conditional) parent = new(snapshot, current, record.O("votes"), Eligible(decisions));
                 ScorePanel(progress, observation, record.O("votes"));
                 Event("panel-scored", new { round, snapshot, receipt = Digest(observation) });
                 RouteDecisions(decisions.O("evidence"), current, findings, vetoes);

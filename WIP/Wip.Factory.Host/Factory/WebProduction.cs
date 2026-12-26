@@ -164,7 +164,7 @@ internal sealed partial class WebProduction(JsonObject request, FactoryArtifactS
                 new WorkItemId(request["work"]?.GetValue<string>() ?? "web-contract"), new StageName(role),
                 profile.DefinitionId, new AgentProfileVersion(version), prompt, Tools: []);
             var turn = new FactoryInferenceLedger.Turn(role, actors.PrefixDigest, consult ? Math.Min(limit, 1200) : limit, retry, route) { DesignVote = designVote, Validate = validate ??
-                    (designVote && actors.Policy.PropagateVetoes ? CheckSubmittedVote : null) };
+                    (designVote && actors.Policy.PropagateVetoes ? vote => AssessImpact(role, context, vote) : null) };
             try
             {
                 var result = await actors.InvokeAsync(profile, dispatch, input, turn, cancellation ?? token);

@@ -42,6 +42,57 @@ def apply_change(current, receipt, direct):
     current[origin] = item
 
 
+def contains(node, quote):
+    if isinstance(node, str):
+        return quote in node
+    if isinstance(node, dict):
+        return any(contains(v, quote) for v in node.values())
+    return isinstance(node, list) and any(contains(v, quote) for v in node)
+
+
+def verify_impact(parent, view, record, docs):
+    old, snapshot, votes, eligible = parent
+    before, changed = {}, []
+    for origin, artifact in old.items():
+        for field, rows in artifact.items():
+            if not isinstance(rows, list):
+                continue
+            now = view[origin][field]
+            for j in range(max(len(rows), len(now))):
+                left = rows[j] if j < len(rows) else None
+                right = now[j] if j < len(now) else None
+                if left != right:
+                    before[f'{origin}/{field}/{j}'] = left
+                    changed.append(right)
+    enabled = eligible and not violations(view['decisions']['evidence'])
+    contexts, chain = {}, {}
+    require(set(record['assessments']) == set(PANEL), 'missing impact assessment')
+    for role in PANEL:
+        assessment = record['assessments'][role]
+        require(assessment['approve'] is (not assessment['blockers']) and
+                isinstance(assessment['blockers'], list) and assessment['evidence'], 'impact ballot')
+        action, context, effective = 'fresh', view, assessment
+        if enabled and votes[role]['approve']:
+            context = dict(view, approval=dict(snapshot=snapshot, vote=votes[role],
+                           register=digest(view['decisions']['register']), before=before))
+            passages = [q.strip() for q in assessment['quotes']]
+            require(all(len(q) >= 12 for q in passages), 'short impact quote')
+            if not passages:
+                require(assessment['approve'], 'unsupported reversal')
+                action, effective = 'retain', votes[role]
+            else:
+                require((len(passages) == 1 and contains(changed, passages[0])) or
+                        (len(passages) == 2 and passages[0] not in passages[1] and passages[1] not in passages[0]
+                         and all(contains([view[o] for o in OWNERS] + [docs], q) for q in passages)),
+                        'impact citations')
+                action = 'renew' if assessment['approve'] else 'reopen'
+            require(assessment['impact'] == action, 'impact action')
+        require(record['votes'][role] == effective, 'substituted vote')
+        contexts[role] = digest(context)
+        chain[role] = dict(action=action, context=contexts[role], assessment=digest(assessment), effective=digest(effective))
+    return contexts, chain
+
+
 def replay(request, response, run, revision, opening):
     require(response['run'] == run and response['revision'] == revision and response['input'] == digest(request)
             and set(response['results']) == {'resolution'} and request['event'] == 'resolve-veto', 'dispatch')
@@ -91,6 +142,11 @@ def replay(request, response, run, revision, opening):
     require(version in (1, 2) and (version == 1 or spec is not None), 'invalid convergence version')
     previous_ids, encountered, prior_yes = None, set(), set()
     individual = request.get('individualConvergence') is True
+    conditional = request.get('conditionalApprovals') is True
+    parent = None
+    if conditional:
+        require(version == 2 and not individual and request['approvalPin'] == digest(dict(
+            panel=request['rejectedPanel'], register=digest(spec), run=request['planning']['run'])), 'approval pin')
     prev_eligible, reached, stopped = False, set(), False
     require(not individual or version == 2, 'panel scores required')
     if spec is not None:
@@ -167,7 +223,8 @@ def replay(request, response, run, revision, opening):
             role = e['role']
             require(role in outstanding, 'wrong producer or reviewer')
             if e['kind'] in ('requested', 'retry-requested'):
-                require(e['context'] == context and e['projection'] == context, 'context mismatch')
+                projection = context[role] if isinstance(context, dict) else context
+                require(e['context'] == projection and e['projection'] == projection, 'context mismatch')
                 require((role in called) == (e['kind'] == 'retry-requested'), 'request sequence')
                 called.add(role)
             else:
@@ -215,7 +272,8 @@ def replay(request, response, run, revision, opening):
                 cases = {case for w in json.loads(request['docs']['contracts/work.json'])['work'] for case in w['cases']}
                 affected = sorted(case for case in cases if any(case in text for text in previous))
                 require(start['regressionCases'] == affected, 'regression cases')
-                context = digest(dict(current, snapshot=snapshot, regressionCases=affected, **extra))
+                view = dict(current, snapshot=snapshot, regressionCases=affected, **extra)
+                context = digest(view)
             else:
                 context = digest(dict(current, snapshot=snapshot, priorFindings=previous))
             require(start['round'] == i and start['snapshot'] == snapshot and start['context'] == context, 'panel')
@@ -223,7 +281,12 @@ def replay(request, response, run, revision, opening):
                 break
             votes = rec['votes']
             require(set(votes) == set(PANEL), 'missing reviewer')
-            generated(votes, context)
+            if conditional:
+                require('regressionCases' in start and parent, 'missing impact history')
+                contexts, entry['continuity'] = verify_impact(parent, view, rec, request['docs'])
+                generated(rec['assessments'], contexts)
+            else:
+                generated(votes, context)
         findings = []
         for reviewer in PANEL:
             vote = votes[reviewer]
@@ -232,6 +295,8 @@ def replay(request, response, run, revision, opening):
             for issue in vote['blockers']:
                 require(issue['origin'] in (*OWNERS, 'contract') and issue['issue'].strip(), 'invalid finding')
                 findings.append(dict(reviewer=reviewer, origin=issue['origin'], issue=issue['issue']))
+        if conditional:
+            parent = deepcopy(current), snapshot, votes, not violations(evidence)
         if i == 0:
             require(findings, 'cannot inherit approval')
         if version == 2:
@@ -271,8 +336,8 @@ def replay(request, response, run, revision, opening):
                     if isinstance(items, list) for j, row in enumerate(items)}
             other = {k: obj for k, obj in current.items() if k != origin}
             if i == 0:
-                parent = {'architecture':'inventory','design':'architecture'}.get(origin)
-                other = {k: obj for k, obj in other.items() if k == parent}
+                dependency = {'architecture':'inventory','design':'architecture'}.get(origin)
+                other = {k: obj for k, obj in other.items() if k == dependency}
             view = dict(origin=origin, snapshot=snapshot, writableRows=rows, otherArtifacts=other,
                         assigned=assigned, allFindings=findings, upstreamRepairs=upstream, **extra)
             if i == 0 or 'regressionCases' in start:
