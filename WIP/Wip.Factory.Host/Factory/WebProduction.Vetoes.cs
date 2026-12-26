@@ -293,7 +293,7 @@ internal sealed partial class WebProduction
                 responses = await ReviewsAsync(batch, (role, vote) =>
                 {
                     lock (record) record.O("votes")[role] = vote.DeepClone();
-                });
+                }, designPanel: true);
             }
             var findings = new JsonArray();
             var vetoes = new List<ArtifactVeto>();
@@ -369,8 +369,10 @@ internal sealed partial class WebProduction
                         (int)c!["round"]! == round).Select(c => c!["proposal"]!["rationale"])) });
                 if (decisions != null) input["decisions"] = decisions.DeepClone();
                 Event("veto-routed", new { round, snapshot, origin, owner, context = Digest(input), assigned });
-                var proposal = await Ask(owner, RepairPrompt(origin, round == 1 && origin != "inventory" &&
-                    Encode(source).Length > 40000), input, 16384,
+                var prompt = RepairPrompt(origin, round == 1 && origin != "inventory" && Encode(source).Length > 40000);
+                if (decisions != null)
+                    prompt += " Check all registered invariants for your origin against the edited rows. Keep SameRow literals together, including defaults. Preserve the substance of each choice and report conflicts in the rationale.";
+                var proposal = await Ask(owner, prompt, input, 16384,
                     validate: p => ApplyRepair(origin, source, p, assigned.Count != 0));
                 var result = ApplyRepair(origin, source, proposal, assigned.Count != 0);
                 next[origin] = result;

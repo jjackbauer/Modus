@@ -166,7 +166,7 @@ internal sealed partial class WebProduction
                 };
                 batch.Add(new(role, role, "Review this design for " + focus + ". Stay within this review focus. Group issues by root cause and cite one concrete trace per cause. Keep the JSON concise, preserving every distinct blocker." + Vote, Obj(new { architecture, design }), ReviewLimit));
             }
-            var responses = await ReviewsAsync(batch);
+            var responses = await ReviewsAsync(batch, designPanel: true);
             foreach (var role in Reviewers)
             {
                 var vote = responses[role];

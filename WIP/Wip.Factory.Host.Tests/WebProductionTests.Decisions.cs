@@ -84,6 +84,22 @@ public partial class WebProductionTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Resolve_GivenMisspelledOriginWithDecisionGuidance_RetriesInsideReviewerSession(bool adaptive)
+    {
+        var input = Registered();
+        var script = new Script(Veto.Replace("architecture", "architecure"), Yes, Yes, Yes, Fix, Compatible, Yes, Yes, Yes);
+        var result = await WebProduction.ProduceAsync(input, Options, script, "r", "run",
+            policy: Pin(input) with { Schedule = adaptive ? ScheduleMode.Adaptive : ScheduleMode.Fixed, Workers = 1 });
+        Assert.True(result.S("state") == "design-approved", Encode(result["events"]));
+        var retry = Assert.Single(result.A("events"), e => e.S("kind") == "reformat");
+        Assert.Contains("each blocker requires origin", retry.S("reason"));
+        Assert.Equal(9, script.Requests.Count);
+        Assert.DoesNotContain("architecure", Encode(result["artifacts"]));
+    }
+
     [Fact]
     public async Task Resolve_GivenRepeatedUnrelatedEdits_HaltsWithoutClosingTheDecision()
     {

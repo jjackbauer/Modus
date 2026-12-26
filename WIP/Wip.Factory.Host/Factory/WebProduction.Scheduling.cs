@@ -12,7 +12,7 @@ internal sealed partial class WebProduction
     private sealed record ReviewJob(string Key, string Role, string Task, JsonObject Context, int Limit);
 
     private async Task<IReadOnlyDictionary<string, JsonObject>> ReviewsAsync(List<ReviewJob> batch,
-        Action<string, JsonObject>? onVote = null)
+        Action<string, JsonObject>? onVote = null, bool designPanel = false)
     {
         var results = new ConcurrentDictionary<string, JsonObject>();
         var policy = actors.Policy;
@@ -20,7 +20,7 @@ internal sealed partial class WebProduction
         {
             foreach (var job in batch)
             {
-                results[job.Key] = await Ask(job.Role, job.Task, job.Context, job.Limit);
+                results[job.Key] = await Ask(job.Role, job.Task, job.Context, job.Limit, designVote: designPanel);
                 onVote?.Invoke(job.Key, results[job.Key]);
             }
             return results;
@@ -57,7 +57,7 @@ internal sealed partial class WebProduction
         await new ActorScheduler().RunAsync(plan, admitted, workers, actors.Meter.MaxCalls - actors.Meter.Count, async (job, ct) =>
         {
             var input = inputs[job.Id];
-            var vote = await Ask(input.Role, input.Task, input.Context, input.Limit, ct);
+            var vote = await Ask(input.Role, input.Task, input.Context, input.Limit, ct, designVote: designPanel);
             results[input.Key] = vote;
             onVote?.Invoke(input.Key, vote);
             return new ArtifactIdVersion(Digest(vote));

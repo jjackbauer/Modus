@@ -129,14 +129,13 @@ internal sealed partial class WebProduction(JsonObject request, FactoryArtifactS
             }));
 
     private async Task<JsonObject> Ask(string role, string task, JsonObject context, int limit,
-        CancellationToken? cancellation = null, Action<JsonObject>? validate = null)
+        CancellationToken? cancellation = null, Action<JsonObject>? validate = null, bool designVote = false)
     {
         var profile = Profile(role);
         var projected = Project(role, context);
         var routing = actors.Policy.Routing;
         var router = new ModelRouter(routing);
-        bool designVote = (task.EndsWith(Vote, StringComparison.Ordinal) ||
-            task.EndsWith(OriginInstructions, StringComparison.Ordinal)) && context.ContainsKey("design");
+        // Validation belongs to the job contract, independent of advisory text and retry prompts.
         var review = designVote || role is "review" or "delivery-review" or "change-trace" || task.EndsWith(Vote, StringComparison.Ordinal) || context.ContainsKey("voteInstructions");
         var failures = context["diagnosis"] is JsonObject last
             ? request.A("findings").Count(f => JsonNode.DeepEquals(f!["case"], last["case"]) &&
