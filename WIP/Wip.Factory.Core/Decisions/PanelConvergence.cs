@@ -9,7 +9,8 @@ public sealed record PanelScore(int Approvals, int Open);
 public sealed record PanelTransition(PanelScore Current, PanelScore Best, bool Eligible, bool Advanced,
     int Stagnant, int Removed, int Added, int Reappeared, int LostApprovals, bool Unanimous)
 {
-    public bool Stopped => !Unanimous && Stagnant >= 2;
+    public bool AwaitingFirstStreak { get; init; }
+    public bool Stopped => !Unanimous && !AwaitingFirstStreak && Stagnant >= 2;
 }
 
 /// <summary>Only a complete panel over a new revision consumes a step. The invariant gate never adds points.</summary>
@@ -21,12 +22,19 @@ public sealed class PanelConvergence
     private HashSet<PanelFindingId>? previous;
     private HashSet<AgentDefinitionId> approvals = [];
     private PanelScore? best;
+    private readonly HashSet<AgentDefinitionId> reached = [];
+    private HashSet<AgentDefinitionId> consecutive = [];
+    private bool previousEligible;
+    public bool Individual { get; }
+    public bool Consecutive(AgentDefinitionId reviewer) => consecutive.Contains(reviewer);
+    public bool Reached(AgentDefinitionId reviewer) => reached.Contains(reviewer);
     public int Stagnant { get; private set; }
     public bool Stopped { get; private set; }
     public bool Unanimous { get; private set; }
 
-    public PanelConvergence(IReadOnlyCollection<AgentDefinitionId> panel)
+    public PanelConvergence(IReadOnlyCollection<AgentDefinitionId> panel, bool individual = false)
     {
+        Individual = individual;
         reviewers = panel.ToHashSet();
         if (panel.Count == 0 || reviewers.Count != panel.Count || panel.Any(r => string.IsNullOrWhiteSpace(r.Value)))
             throw new InvalidDataException("invalid review panel");
@@ -56,10 +64,21 @@ public sealed class PanelConvergence
             Stagnant = 0;
         }
         else Stagnant++;
-        Stopped = Stagnant >= 2;
+        if (Individual)
+        {
+            consecutive = eligible && previousEligible ? approvals.Intersect(yes).ToHashSet() : [];
+            if (consecutive.Any(r => !reached.Contains(r))) Stagnant = 0;
+            reached.UnionWith(consecutive);
+            previousEligible = eligible;
+        }
+        bool awaiting = Individual && reached.Count == 0 && !Unanimous;
+        Stopped = !awaiting && Stagnant >= 2;
         encountered.UnionWith(open);
         previous = open;
         approvals = yes;
-        return new(score, best, eligible, advanced, Stagnant, removed, added.Count, returned, lost, Unanimous);
+        return new(score, best, eligible, advanced, Stagnant, removed, added.Count, returned, lost, Unanimous)
+        {
+            AwaitingFirstStreak = awaiting
+        };
     }
 }

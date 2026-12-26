@@ -10,10 +10,10 @@ internal sealed partial class WebProduction
 {
     private static readonly AgentDefinitionId DecisionVerifier = new("factory.decision-verifier");
     private DecisionRegister? register;
-    private readonly PanelConvergence progress = NewPanel();
+    private PanelConvergence progress = NewPanel();
 
-    private static PanelConvergence NewPanel() =>
-        new(Reviewers.Select(r => Profile(r).DefinitionId).ToArray());
+    private static PanelConvergence NewPanel(bool individual = false) =>
+        new(Reviewers.Select(r => Profile(r).DefinitionId).ToArray(), individual);
 
     private static void ScorePanel(PanelConvergence tracker, JsonObject observation, JsonObject votes)
     {
@@ -42,6 +42,13 @@ internal sealed partial class WebProduction
             added = step.Added, reappeared = step.Reappeared, lostApprovals = step.LostApprovals,
             unanimous = step.Unanimous
         });
+        if (tracker.Individual)
+            observation["individual"] = Obj(new
+            {
+                waiting = step.AwaitingFirstStreak,
+                consecutive = Reviewers.Where(r => tracker.Consecutive(Profile(r).DefinitionId)),
+                reached = Reviewers.Where(r => tracker.Reached(Profile(r).DefinitionId))
+            });
     }
 
     // The sealed controller can carry completed, rejected snapshots across a transport boundary.
@@ -98,6 +105,11 @@ internal sealed partial class WebProduction
     private void LoadRegister()
     {
         var pin = actors.Policy.DecisionPin;
+        if (request["individualConvergence"]?.GetValue<bool>() == true)
+        {
+            Require(actors.Policy.Comparison && request.S("event") == "resolve-veto" && pin != null);
+            progress = NewPanel(true);
+        }
         if (pin == null)
         {
             Require(!request.ContainsKey("decisionRegister") &&
@@ -195,7 +207,7 @@ internal sealed partial class WebProduction
             var rules = Compile(batch.O("register"), pin, contract, batch.A("work"));
             // Legacy, evidence-only datasets have no votes. Never apply their coverage statistic to production.
             var tracker = new DecisionProgress();
-            var convergence = NewPanel();
+            var convergence = NewPanel(batch["individualConvergence"]?.GetValue<bool>() == true);
             bool reviewed = batch.A("sessions").Any(s => s!.AsObject().ContainsKey("votes"));
             var sessions = new HashSet<string>();
             var history = new JsonArray();

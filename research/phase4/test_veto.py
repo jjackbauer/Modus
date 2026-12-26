@@ -70,6 +70,17 @@ class AuditTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'convergence receipt'):
             replay(req, res, 'run', 'r', Decimal('0.75'))
 
+    def test_individual_convergence(self):
+        folder = Path(os.environ['WIP_EXPERIMENT_EXPORT'])
+        req = json.loads((folder / 'individual-request.json').read_bytes())
+        res = json.loads((folder / 'individual-response.json').read_bytes())
+        result = replay(req, res, 'run', 'r', Decimal('0.95'))
+        self.assertFalse(result['approved'])
+        self.assertEqual(len(result['panels']), 5)
+        res['results']['resolution']['artifacts']['decisionHistory'][2]['individual']['reached'] = []
+        with self.assertRaisesRegex(ValueError, 'convergence receipt'):
+            replay(req, res, 'run', 'r', Decimal('0.95'))
+
     def test_approved_fixture(self):
         self.assertTrue(self.verify()['approved'])
 

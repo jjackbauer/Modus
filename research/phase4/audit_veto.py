@@ -90,6 +90,9 @@ def replay(request, response, run, revision, opening):
     version = a.get('convergenceVersion', 1)
     require(version in (1, 2) and (version == 1 or spec is not None), 'invalid convergence version')
     previous_ids, encountered, prior_yes = None, set(), set()
+    individual = request.get('individualConvergence') is True
+    prev_eligible, reached, stopped = False, set(), False
+    require(not individual or version == 2, 'panel scores required')
     if spec is not None:
         require(spec == a['decisionRegister'] and spec['version'] == 1 and spec['contract'] == request['digest']
                 and spec['decisions'] and len(a['decisionHistory']) == len(records) + int('rejectedPanel' in request),
@@ -98,7 +101,7 @@ def replay(request, response, run, revision, opening):
         require(not any(k in a for k in ('decisionRegister', 'decisionHistory', 'approvedDecisions')), 'unsealed register')
 
     def score_panel(entry, evidence, votes, findings):
-        nonlocal best, stagnant, prior_yes, previous_ids
+        nonlocal best, stagnant, prior_yes, previous_ids, prev_eligible, stopped
         eligible = not any(d['reopened'] for d in evidence['decisions'])
         yes = {role for role, vote in votes.items() if vote['approve']}
         ids = {(f['reviewer'], f['origin'], ' '.join(f['issue'].split())) for f in findings}
@@ -114,7 +117,17 @@ def replay(request, response, run, revision, opening):
                      bestApprovals=best[0], bestOpen=best[1], removed=len((previous_ids or set()) - ids),
                      added=len(added), reappeared=len(added & encountered), lostApprovals=len(prior_yes - yes),
                      unanimous=unanimous)
-        entry.update(panel=panel, advanced=advanced, stagnant=stagnant, stopped=stagnant >= 2)
+        if individual:
+            streak = yes & prior_yes if eligible and prev_eligible else set()
+            if streak - reached:
+                stagnant = 0
+            reached.update(streak)
+            prev_eligible = eligible
+            entry['individual'] = dict(waiting=not reached and not unanimous,
+                                       consecutive=[r for r in PANEL if r in streak],
+                                       reached=[r for r in PANEL if r in reached])
+        stopped = stagnant >= 2 and (not individual or bool(reached))
+        entry.update(panel=panel, advanced=advanced, stagnant=stagnant, stopped=stopped)
         previous_ids, prior_yes = ids, yes
         encountered.update(ids)
 
@@ -169,7 +182,7 @@ def replay(request, response, run, revision, opening):
         snapshot = digest(dict(current, contract=request['digest']))
         extra = {}
         if spec is not None:
-            require(stagnant < 2, 'progress exhausted')
+            require((stagnant < 2 if version == 1 else not stopped), 'progress exhausted')
             evidence = evaluate(spec, current, snapshot)
             entry = dict(session=f'{run}/{i}', evidence=evidence)
             stored = a['decisionHistory'][i - (0 if 'rejectedPanel' in request else 1)]

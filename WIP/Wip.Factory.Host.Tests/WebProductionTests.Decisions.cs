@@ -231,6 +231,57 @@ public partial class WebProductionTests
         Assert.Equal(2, await Run());
     }
 
+    [Fact]
+    public void Observe_GivenIndividualMode_WaitsForStreakThenExtendsForNewReviewersOnly()
+    {
+        AgentDefinitionId a = new("a"), b = new("b"), c = new("c");
+        var tracker = new PanelConvergence([a, b, c], individual: true);
+        static PanelVote Vote(AgentDefinitionId id, bool yes) => new(id, yes, yes ? [] : [new(id.Value)]);
+        PanelTransition Next(int i, bool first, bool second, bool valid = true) =>
+            tracker.Observe(new(i.ToString()), [Vote(a, first), Vote(b, second), Vote(c, false)], valid);
+        Next(1, true, false);
+        Next(2, false, true);
+        Assert.True(Next(3, false, true, false).AwaitingFirstStreak);
+        Assert.False(Next(4, false, true).Stopped);
+        Assert.False(tracker.Reached(b));
+        Assert.Equal(0, Next(5, false, true).Stagnant);
+        Assert.True(tracker.Reached(b));
+        Assert.Equal(1, Next(6, true, false).Stagnant);
+        Assert.Equal(0, Next(7, true, false).Stagnant);
+        Assert.True(tracker.Reached(a));
+        Assert.False(tracker.Consecutive(b));
+        Assert.False(Next(8, true, false).Stopped);
+        Assert.True(Next(9, true, false).Stopped);
+    }
+
+    [Fact]
+    public async Task Resolve_GivenIndividualMode_RetriesBrokenInvariantsAndKeepsReviewingOtherRoles()
+    {
+        var input = Registered();
+        input["dispatchCents"] = 95;
+        input["individualConvergence"] = true;
+        var script = new Script(Yes, Veto, Yes, Fix, Compatible, Yes, Veto, Yes,
+            Fix.Replace("repaired transition", "lost"), Fix.Replace("transition", "transition two"),
+            Compatible, Yes, Veto, Yes, Fix.Replace("transition", "transition three"), Compatible, Yes, Veto, Yes,
+            Fix.Replace("transition", "transition four"), Compatible, Yes, Veto, Yes);
+        var result = await WebProduction.ProduceAsync(input, Options, script, "r", "run",
+            policy: Pin(input) with { Comparison = true });
+        Assert.True(result.S("state") == "design-hold", Encode(result["events"]));
+        var history = result.O("artifacts").A("decisionHistory");
+        Assert.Equal(5, history.Count);
+        Assert.Equal(["strategic", "review"], history[2]!["individual"].A("reached").Strings());
+        Assert.True((bool)history[4]!["stopped"]!);
+        Assert.Contains("restore registered checks", Encode(result["events"]));
+        if (Environment.GetEnvironmentVariable("WIP_EXPERIMENT_EXPORT") is { } folder)
+        {
+            Directory.CreateDirectory(folder);
+            result["wallMs"] = result["usage"]!["wallMs"]!.DeepClone();
+            var response = Obj(new { input = Digest(input), run = "run", revision = "r", results = new { resolution = result } });
+            File.WriteAllText(Path.Combine(folder, "individual-request.json"), Encode(input));
+            File.WriteAllText(Path.Combine(folder, "individual-response.json"), Encode(response));
+        }
+    }
+
     [Theory]
     [InlineData("pin")]
     [InlineData("contract")]

@@ -127,6 +127,19 @@ internal sealed partial class WebProduction
         try { CheckSource(origin, result); }
         catch (Exception ex) when (ex is InvalidDataException or InvalidOperationException or NullReferenceException)
         { throw new JsonException("invalid repaired artifact"); }
+        if (progress.Individual && register != null)
+        {
+            // Reformat a regressive proposal before it becomes another reviewer's input.
+            var prior = artifacts.A("decisionHistory").Last()!["evidence"].A("decisions")
+                .SelectMany(d => d.A("checks")).Where(c => c.S("origin") == origin && (bool)c!["passed"]!)
+                .Select(c => c.S("id")).ToHashSet();
+            var candidate = new JsonObject { [origin] = result.DeepClone() };
+            var lost = register.Evaluate(candidate, Digest).SelectMany(d => d.Checks)
+                .Where(c => c.Origin.Value == origin && !c.Passed && prior.Contains(c.Id.Value))
+                .Select(c => c.Id.Value).ToArray();
+            if (lost.Length > 0)
+                throw new JsonException("restore registered checks in the edited rows: " + string.Join(", ", lost));
+        }
         return result;
     }
 

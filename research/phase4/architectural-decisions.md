@@ -10,6 +10,14 @@ Mechanisms: structured versioned C# decisions, executable invariants over source
 
 Mechanisms include a hard invariant gate, comparison of simultaneous votes and open objections, auditable panel evidence, and a stopping rule after two completed revisions without improvement.
 
+## Individual reviewer convergence
+
+> só continue até alguém convergir, então dê mais chances para quem não convergir também.
+
+The sealed controller can opt into individual reviewer streaks with individualConvergence set to true. Each reviewer needs two consecutive favorable ballots over distinct eligible snapshots. An ineligible revision or dissent breaks the streak. A resumed verified rejection can provide the first observation. Only simultaneous fresh unanimous approval can pass the design.
+
+Before the first streak, two unproductive rounds alone cannot terminate this mode. The first streak for each reviewer starts a fresh window of at least two additional complete rounds for the other reviewers. An improvement against the best panel also resets the window. Repeating the same streak cannot extend it indefinitely. Stop on unanimity, two consecutive rounds without progress after that milestone, or the existing hard limits. Continue interrupted windows from their verified panel history. No approval carries forward.
+
 ## Controller boundary
 
 The register is an additional artifact. Existing architecture prose remains readable. For web-produce, set PropagateVetoes and DecisionPin on AdaptivePolicy, then include decisionRegister in every request that creates or consumes this plan. DecisionPin is the SHA-256 of the canonical register computed by FactoryEnvelope.Digest. For web-compare, only the sealed resolve-veto job derives that pin from the input already covered by WIP_TRIAL_INPUT_SHA256. Keep the original policy or sealed input outside model control. A hash alone cannot authenticate a rewritten history.
