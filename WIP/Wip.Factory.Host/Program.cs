@@ -38,7 +38,7 @@ public static class Program
 
         // Operator verbs (v0.3 §8). These are the production path; demos are secondary regression.
         if (verb is "requirement" or "contract" or "run" or "status" or "approve" or "serve" or "template" or "acceptance"
-            or "web-plan" or "web-produce")
+            or "web-plan" or "web-produce" or "web-compare")
         {
             return await FactoryCli.ExecuteAsync(args, Console.Out, Console.Error);
         }

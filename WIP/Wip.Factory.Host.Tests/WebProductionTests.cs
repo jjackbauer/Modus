@@ -24,8 +24,8 @@ public partial class WebProductionTests
             string content;
             lock (Requests)
             {
-                content = responses[Requests.Count];
                 Requests.Add(payload);
+                content = responses[Requests.Count - 1];
             }
             return new HttpResponseMessage(HttpStatusCode.OK)
             {

@@ -94,6 +94,12 @@ public partial class WebProductionTests(ITestOutputHelper log)
         finally { root.Delete(true); }
     }
 
+    [Fact]
+    public async Task Adaptive_GivenInvalidComparison_EntrypointRecognizesVerbAndRefusesInput()
+    {
+        Assert.Equal(FactoryCli.Refused, await Program.Main(["factory", "web-compare"]));
+    }
+
     private static JsonObject Pairs(int count, bool regression = false)
     {
         var pairs = new JsonArray();
