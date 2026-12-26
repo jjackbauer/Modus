@@ -1,0 +1,162 @@
+"""Offline replay of a single authorized owner-directed design revision series."""
+import argparse
+from copy import deepcopy
+from decimal import Decimal
+import json
+from pathlib import Path
+
+from audit import check_ledger, design_coverage, digest, require
+
+OWNERS = {'inventory': 'requirements', 'architecture': 'strategic', 'design': 'designer'}
+PANEL = ('strategic', 'tactical', 'review')
+
+
+def apply_change(current, receipt, direct):
+    origin = receipt['origin']
+    require(receipt['owner'] == OWNERS[origin] and digest(current[origin]) == receipt['before'], 'producer')
+    item = deepcopy(current[origin])
+    proposal = receipt['proposal']
+    require(set(proposal) == {'edits', 'rationale'} and proposal['rationale'].strip(), 'repair explanation')
+    for key, value in proposal['edits'].items():
+        field, index = key.split('/')
+        require(isinstance(item[field], list), 'owned field')
+        if index == '+':
+            require(origin != 'inventory' and isinstance(value, list) and value, 'append')
+            item[field].extend(deepcopy(value))
+        else:
+            i = int(index)
+            require(str(i) == index and 0 <= i < len(item[field]), 'index')
+            if origin == 'inventory':
+                for name in ('id', 'cases', 'path', 'requires', 'deferred'):
+                    require(item[field][i].get(name) == value.get(name), 'changed scope')
+            if field == 'screens':
+                require(item[field][i]['id'] == value['id'], 'screen identity')
+            item[field][i] = deepcopy(value)
+    require(digest(item) == receipt['after'] and (not direct or receipt['before'] != receipt['after']), 'repair')
+    current[origin] = item
+
+
+def replay(request, response, run, revision, opening):
+    require(response['run'] == run and response['revision'] == revision and response['input'] == digest(request)
+            and set(response['results']) == {'resolution'} and request['event'] == 'resolve-veto', 'dispatch')
+    cents = request['dispatchCents']
+    require(0 < cents <= 95 and Decimal(cents) / 100 <= opening, 'budget')
+    v = response['results']['resolution']
+    reserves, finishes, generations, peak, held = check_ledger(
+        v, request['digest'], run, revision, cents * 10000000, 48)
+    require(len({e['session'] for e in generations}) == len(generations), 'reused session')
+    usage = v['usage']
+    total = Decimal(usage['estimateHighUSD']) + Decimal(usage['heldUSD'])
+    require(total <= opening, 'balance')
+    result = dict(run=run, revision=revision, input=response['input'], state=v['state'], approved=False,
+                  openingUSD=str(opening), lowUSD=usage['estimateLowUSD'], highUSD=usage['estimateHighUSD'],
+                  heldUSD=usage['heldUSD'], remainingUSD=str(opening-total), calls=len(reserves), peak=peak,
+                  wallMs=v['wallMs'], inputTokens=usage['input'], hits=usage['hit'], outputTokens=usage['output'],
+                  failed=sum(f['status'] == 'failed' for f in finishes.values()), panels=[], changes=[])
+    if v['state'] not in ('design-hold', 'design-approved'):
+        return result
+    a = v['artifacts']
+    current = {k: deepcopy(request['planning']['artifacts'][k]) for k in OWNERS}
+    require(request['sourcePin'] == digest(current) and request['planning']['contract'] == request['digest'], 'seed')
+    previous = request.get('priorFindings', [])
+    records = a['reviews']
+    require(1 <= len(records) <= 8, 'round count')
+    events = iter(e for e in v['events'] if e['kind'] in
+                  ('panel-opened', 'generated', 'design-approved', 'design-rejected', 'veto-routed',
+                   'artifact-reconciled', 'requested', 'retry-requested'))
+    changes = iter(a['repairs'])
+    seen = set()
+
+    def take(kind):
+        event = next(events)
+        require(event['kind'] == kind, kind)
+        return event
+
+    def generated(expected, context):
+        outstanding = set(expected)
+        called = set()
+        while outstanding:
+            e = next(events)
+            role = e['role']
+            require(role in outstanding, 'wrong producer or reviewer')
+            if e['kind'] in ('requested', 'retry-requested'):
+                require(e['context'] == context and e['projection'] == context, 'context mismatch')
+                require((role in called) == (e['kind'] == 'retry-requested'), 'request sequence')
+                called.add(role)
+            else:
+                require(e['kind'] == 'generated' and role in called and
+                        e['artifact'] == digest(expected[role]), 'model output')
+                outstanding.remove(role)
+
+    for i, rec in enumerate(records, 1):
+        snapshot = digest(dict(current, contract=request['digest']))
+        require(snapshot not in seen and rec['snapshot'] == snapshot and rec['design'] == current['design']
+                and rec['digest'] == digest(current['design']), 'stale panel')
+        seen.add(snapshot)
+        context = digest(dict(current, snapshot=snapshot, priorFindings=previous))
+        start = take('panel-opened')
+        require(start['round'] == i and start['snapshot'] == snapshot and start['context'] == context, 'panel')
+        votes = rec['votes']
+        require(set(votes) == set(PANEL), 'missing reviewer')
+        generated(votes, context)
+        findings = []
+        for reviewer in PANEL:
+            vote = votes[reviewer]
+            require(vote['approve'] is (not vote['blockers']) and isinstance(vote['blockers'], list)
+                    and isinstance(vote['evidence'], list) and vote['evidence'], 'invalid vote')
+            for issue in vote['blockers']:
+                require(issue['origin'] in (*OWNERS, 'contract') and issue['issue'].strip(), 'invalid finding')
+                findings.append(dict(reviewer=reviewer, origin=issue['origin'], issue=issue['issue']))
+        result['panels'].append(dict(snapshot=snapshot, votes={k: v['approve'] for k, v in votes.items()},
+                                     blockers=len(findings), byOrigin={k: sum(x['origin'] == k for x in findings)
+                                     for k in (*OWNERS, 'contract')}))
+        if not findings:
+            e = take('design-approved')
+            require(i == len(records) and e['round'] == i and e['snapshot'] == a['approvedSnapshot'] == snapshot
+                    and e['digest'] == a['approved'] == rec['digest'] and not held, 'approval')
+            result['approved'] = True
+            break
+        reject = take('design-rejected')
+        require(reject['attempt'] == i and reject['snapshot'] == snapshot and reject['count'] == len(findings), 'veto')
+        if i == len(records):
+            break
+        require(not any(f['origin'] == 'contract' for f in findings), 'changed frozen contract')
+        previous = [x['issue'] for x in findings]
+        active = False
+        upstream = []
+        for origin, owner in OWNERS.items():
+            assigned = [x for x in findings if x['origin'] == origin]
+            active = active or bool(assigned)
+            if not active:
+                continue
+            rows = {f'{k}/{j}': row for k, items in current[origin].items()
+                    if isinstance(items, list) for j, row in enumerate(items)}
+            other = {k: obj for k, obj in current.items() if k != origin}
+            view = dict(origin=origin, snapshot=snapshot, writableRows=rows, otherArtifacts=other,
+                        assigned=assigned, allFindings=findings, upstreamRepairs=upstream)
+            route = take('veto-routed')
+            require(route['round'] == i and route['snapshot'] == snapshot and route['origin'] == origin and
+                    route['owner'] == owner and route['assigned'] == assigned and route['context'] == digest(view), 'routing')
+            receipt = next(changes)
+            require(receipt['round'] == i and receipt['origin'] == origin and receipt['snapshot'] == snapshot, 'receipt')
+            generated({owner: receipt['proposal']}, route['context'])
+            apply_change(current, receipt, assigned)
+            require(take('artifact-reconciled')['receipt'] == digest(receipt), 'commit')
+            upstream.append(receipt['proposal']['rationale'])
+            result['changes'].append(dict(round=i, origin=origin, owner=owner, assigned=len(assigned),
+                                          edits=len(receipt['proposal']['edits'])))
+    require(next(events, None) is None and next(changes, None) is None, 'extra evidence')
+    require(result['approved'] == (v['state'] == 'design-approved') and
+            all(current[k] == a[k] for k in current), 'final version')
+    result['coverage'] = design_coverage(a['design'], a['inventory'])
+    result['sourcePin'] = digest(current)
+    return result
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    for field in ('request', 'reply', 'run', 'revision', 'opening'):
+        parser.add_argument(field)
+    args = parser.parse_args()
+    print(json.dumps(replay(json.loads(Path(args.request).read_bytes()), json.loads(Path(args.reply).read_bytes()),
+                            args.run, args.revision, Decimal(args.opening)), indent=2))

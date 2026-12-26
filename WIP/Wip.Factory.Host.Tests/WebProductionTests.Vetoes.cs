@@ -59,6 +59,35 @@ public partial class WebProductionTests
     }
 
     [Fact]
+    public async Task Resolve_GivenInventoryVeto_ReconcilesEveryDependentAndExportsReplay()
+    {
+        var input = Seed();
+        input["dispatchCents"] = 75;
+        input["priorFindings"] = new JsonArray("incomplete behavior");
+        const string inventory = """
+            {"edits":{"requirements/0":{"cases":["C","B","D"],"behavior":"mapped"}},"rationale":"map missing behavior"}
+            """;
+        var script = new Script(Yes, Veto.Replace("architecture", "inventory"), Yes,
+            inventory, Compatible, Compatible, Yes, Yes, Yes);
+        var policy = Routed with { Comparison = true, Context = ContextMode.Cached };
+        var result = await WebProduction.ProduceAsync(input, Options, script, "revision", "run", policy: policy);
+        Assert.True(result.S("state") == "design-approved", Encode(result["events"]));
+        Assert.Equal(["requirements", "strategic", "designer"],
+            result.O("artifacts").A("repairs").Select(r => r.S("owner")).ToArray());
+        Assert.Contains("mapped", Encode(script.Requests[4]));
+        Assert.Contains("mapped", Encode(script.Requests[5]));
+        if (Environment.GetEnvironmentVariable("WIP_EXPERIMENT_EXPORT") is { } folder)
+        {
+            Directory.CreateDirectory(folder);
+            result["wallMs"] = result["usage"]!["wallMs"]!.DeepClone();
+            var response = Obj(new { input = Digest(input), run = "run", revision = "revision",
+                results = new { resolution = result } });
+            File.WriteAllText(Path.Combine(folder, "veto-request.json"), Encode(input));
+            File.WriteAllText(Path.Combine(folder, "veto-response.json"), Encode(response));
+        }
+    }
+
+    [Fact]
     public async Task Resolve_GivenBadOriginOrOutOfScopeChange_DoesNotWriteOtherArtifacts()
     {
         const string wrong = """{"edits":{"protocol/0":"wrong owner"},"rationale":"invalid"}""";

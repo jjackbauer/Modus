@@ -61,8 +61,12 @@ internal sealed partial class WebProduction
     // Apply changes to a clone. The producer only has write access to its own rows.
     private JsonObject ApplyRepair(string origin, JsonObject source, JsonObject proposal, bool direct)
     {
-        if (proposal.Count != 2 || proposal["edits"] is not JsonObject edits || !Text(proposal["rationale"]))
-            throw new JsonException("expected edits object and rationale string");
+        if (proposal["edits"] is not JsonObject edits)
+            throw new JsonException("edits must be an object keyed by field/index, not a list");
+        if (!Text(proposal["rationale"]))
+            throw new JsonException("rationale must be a single nonempty string");
+        if (proposal.Count != 2)
+            throw new JsonException("remove extra top-level keys, only rationale and edits are permitted");
         var result = source.DeepClone().AsObject();
         foreach (var (key, value) in edits)
         {
@@ -135,6 +139,26 @@ internal sealed partial class WebProduction
         Use compact strings. When only reconciling upstream changes and nothing needs changing, return
         empty edits and explain compatibility. Every direct finding requires a substantive repair.
         """;
+
+    private static string RepairPrompt(string origin)
+    {
+        var example = origin switch
+        {
+            "architecture" => """
+                {"rationale":"Summary of the corrected protocol","edits":{"protocol/0":"Complete revised row","decisions/+":["One additional rule"]}}
+                """,
+            "inventory" => """
+                {"rationale":"Summary of the corrected mapping","edits":{"requirements/0":{"id":"original id","behavior":"corrected behavior","cases":["original case"],"component":"original component"}}}
+                """,
+            "design" => """
+                {"rationale":"Summary of the corrected layout","edits":{"system/0":"Complete revised rule","screens/0":{"id":"original id","route":"path","viewport":"dimensions","layout":"geometry","controls":["control and action"],"states":["state and recovery"]}}}
+                """,
+            _ => throw new InvalidDataException("unknown artifact")
+        };
+        return ChangeInstructions + "\nYour sole writable artifact is " + origin +
+            ". Output exactly two keys, rationale and edits. No other metadata. JSON example for shape only," +
+            " replace the sample keys and values using actual writableRows. Use each key once.\n" + example;
+    }
 
     private async Task ResolveVetoes()
     {
@@ -236,7 +260,7 @@ internal sealed partial class WebProduction
                     assigned, allFindings = findings, upstreamRepairs = Arr(changes.Where(c =>
                         (int)c!["round"]! == round).Select(c => c!["proposal"]!["rationale"])) });
                 Event("veto-routed", new { round, snapshot, origin, owner, context = Digest(input), assigned });
-                var proposal = await Ask(owner, ChangeInstructions, input, 16384,
+                var proposal = await Ask(owner, RepairPrompt(origin), input, 16384,
                     validate: p => ApplyRepair(origin, source, p, assigned.Count != 0));
                 var result = ApplyRepair(origin, source, proposal, assigned.Count != 0);
                 next[origin] = result;

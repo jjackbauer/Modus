@@ -140,7 +140,7 @@ internal sealed partial class WebProduction(JsonObject request, FactoryArtifactS
         var failures = context["diagnosis"] is JsonObject last
             ? request.A("findings").Count(f => JsonNode.DeepEquals(f!["case"], last["case"]) &&
                 JsonNode.DeepEquals(f["invariant"], last["invariant"])) : 0;
-        int retryLimit = actors.Policy.Comparison ? (role == "designer" ? 5 : 2)
+        int retryLimit = actors.Policy.Comparison ? (role == "designer" || validate != null ? 5 : 2)
             : (role is "designer" or "delivery-review" ? 2 : 1);
         int? retry = null;
         int interventions = 0, errors = 0;

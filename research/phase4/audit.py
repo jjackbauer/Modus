@@ -51,7 +51,7 @@ def check_rounds(events, reviews):
             require(decision['kind'] == 'design-rejected' and decision['attempt'] == index + 1, 'rejection event')
 
 
-def audit_arm(name, value, contract, run, revision, ceiling, max_calls=24):
+def check_ledger(value, contract, run, revision, ceiling, max_calls):
     require(value['accepted'] is False and value['run'] == run and value['factory'] == revision
             and value['contract'] == contract, 'identity')
     head = '0' * 64
@@ -107,6 +107,12 @@ def audit_arm(name, value, contract, run, revision, ceiling, max_calls=24):
         i = event['session']
         require(reserves[i]['role'] == event['role'] and finishes[i]['status'] == 'succeeded'
                 and finishes[i]['result'] == event['artifact'], 'generation')
+    return reserves, finishes, generations, peak, held
+
+
+def audit_arm(name, value, contract, run, revision, ceiling, max_calls=24):
+    reserves, finishes, generations, peak, held = check_ledger(value, contract, run, revision, ceiling, max_calls)
+    usage = value['usage']
     reviews = value['artifacts']['reviews']
     for record in reviews:
         require(record['digest'] == digest(record['design']) and any(
