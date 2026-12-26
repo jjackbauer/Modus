@@ -7,7 +7,7 @@ using static Wip.Factory.Host.Factory.FactoryEnvelope;
 
 namespace Wip.Factory.Host.Tests;
 
-public class WebProductionTests
+public partial class WebProductionTests
 {
     private const string Yes = """{"approve":true,"blockers":[],"evidence":["covered"]}""";
     private const string Approved = """{"approve":true,"blockers":[],"unverified":["runtime"],"evidence":[{"path":"src/main.rs","line":1,"trace":"entry","negative":"missing main"}]}""";
@@ -82,6 +82,17 @@ public class WebProductionTests
     [Fact]
     public async Task Produce_GivenFrozenPlan_UsesSixIndependentToolFreeSessions()
     {
+        var handler = new Script(PlanResponses());
+        var output = await WebProduction.ProduceAsync(Input(), Options, handler, "commit", "1");
+        Assert.True(output.S("state") == "design-approved", Encode(output["events"]));
+        Assert.Equal(6, handler.Requests.Count);
+        Assert.All(handler.Requests, x => Assert.Null(x["tools"]));
+        Assert.Equal(6, (int)output["usage"]!["sessions"]!);
+        Assert.False((bool)output["accepted"]!);
+    }
+
+    private static string[] PlanResponses()
+    {
         var inventory = Obj(new
         {
             requirements = new[] { new { cases = new[] { "C", "B", "D" } } },
@@ -99,16 +110,10 @@ public class WebProductionTests
                 commands = new[] { "check" }
             })
         });
-        var handler = new Script(Encode(inventory),
+        return [Encode(inventory),
             """{"domain":["a"],"components":["a"],"decisions":["a"],"protocol":["a"],"storage":["a"],"dependencies":["a"],"validation":["a"]}""",
             """{"system":["blue"],"accessibility":["labels"],"screens":[{"id":"home","route":"/","viewport":"mobile","layout":"column","states":"ready","controls":"go"}]}""",
-            Yes, Yes, Yes);
-        var output = await WebProduction.ProduceAsync(Input(), Options, handler, "commit", "1");
-        Assert.True(output.S("state") == "design-approved", Encode(output["events"]));
-        Assert.Equal(6, handler.Requests.Count);
-        Assert.All(handler.Requests, x => Assert.Null(x["tools"]));
-        Assert.Equal(6, (int)output["usage"]!["sessions"]!);
-        Assert.False((bool)output["accepted"]!);
+            Yes, Yes, Yes];
     }
 
     [Fact]

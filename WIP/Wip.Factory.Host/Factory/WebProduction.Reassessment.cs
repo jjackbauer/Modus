@@ -158,6 +158,7 @@ internal sealed partial class WebProduction
         {
             var key = role.Replace('-', '_');
             var combined = Obj(new { approve = true, blockers = Array.Empty<string>(), judgments = new { } });
+            var batch = new List<ReviewJob>();
             foreach (var topic in topics)
             {
                 var ids = exhibits.Where(x => x.Value.S("topic") == topic).Select(x => x.Key).Order().ToArray();
@@ -197,7 +198,14 @@ internal sealed partial class WebProduction
                     carryForward = subset.Where(x => x.Value!["priorObjections"] != null)
                         .ToDictionary(x => x.Key, x => x.Value!["priorObjections"])
                 });
-                var vote = await Ask(role, "Challenge all earlier claims and inspection notes against exact source, cases and observations. Return {approve:boolean,blockers:[ID: reason],judgments:{id:{status,basis}}}. Judge each supplied finding once. Status must be resolved, refuted, outside or open. Cite evidence. Every open or new issue must veto. No release authority.", view, 4200);
+                batch.Add(new(topic, role, "Challenge all earlier claims and inspection notes against exact source, cases and observations. Return {approve:boolean,blockers:[ID: reason],judgments:{id:{status,basis}}}. Judge each supplied finding once. Status must be resolved, refuted, outside or open. Cite evidence. Every open or new issue must veto. No release authority.", view, 4200));
+            }
+            var responses = await ReviewsAsync(batch);
+            foreach (var job in batch)
+            {
+                var topic = job.Key;
+                var subset = job.Context.O("verificationExhibits");
+                var vote = responses[topic];
                 artifacts[key + "_" + topic] = vote;
                 Ballot(vote, subset);
                 foreach (var reason in vote.A("blockers").Strings()) combined.A("blockers").Add(reason);

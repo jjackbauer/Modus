@@ -23,7 +23,7 @@ internal sealed class SessionStore : ISessionStore
             new WipRuntimeAgentExecutorPort(runtime), services.GetRequiredService<IServiceScopeFactory>(), builder, traces);
     }
 
-    private readonly Dictionary<string, SessionSnapshot> _snapshots = new(StringComparer.Ordinal);
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, SessionSnapshot> _snapshots = new(StringComparer.Ordinal);
 
     public ValueTask SaveAsync(SessionSnapshot snapshot, CancellationToken cancellationToken)
     {

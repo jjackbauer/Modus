@@ -102,6 +102,7 @@ internal sealed partial class WebProduction
             var record = Obj(new { design, digest = Digest(design), votes = new { } });
             reviews.Add(record);
             bool approved = true;
+            var batch = new List<ReviewJob>();
             foreach (var role in Reviewers)
             {
                 var focus = role switch
@@ -110,7 +111,12 @@ internal sealed partial class WebProduction
                     "tactical" => "protocol, state and implementability",
                     _ => "accessibility, responsive UI and copy"
                 };
-                var vote = await Ask(role, "Review this design for " + focus + "." + Vote, Obj(new { architecture, design }), 4200);
+                batch.Add(new(role, role, "Review this design for " + focus + "." + Vote, Obj(new { architecture, design }), 4200));
+            }
+            var responses = await ReviewsAsync(batch);
+            foreach (var role in Reviewers)
+            {
+                var vote = responses[role];
                 record["votes"]![role] = vote;
                 approved &= Approval(vote);
             }
@@ -166,9 +172,13 @@ internal sealed partial class WebProduction
         var votes = new JsonObject();
         artifacts["votes"] = votes;
         bool approved = true;
-        foreach (var role in Reviewers.Where(r => before != null || r != "strategic"))
+        var roles = Reviewers.Where(r => before != null || r != "strategic").ToArray();
+        var responses = await ReviewsAsync(roles.Select(role => new ReviewJob(role, role,
+            "Audit amendments for contradictions, integration and design regressions." + Vote,
+            input.DeepClone().AsObject(), 4600)).ToList());
+        foreach (var role in roles)
         {
-            var vote = await Ask(role, "Audit amendments for contradictions, integration and design regressions." + Vote, input, 4600);
+            var vote = responses[role];
             (role == "strategic" ? artifacts : votes)[role] = vote;
             approved &= Approval(vote);
         }

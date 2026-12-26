@@ -13,10 +13,10 @@ internal static class FactorySourceFrames
     private static readonly Regex Indent = new(@"(?m)^(?:    )+");
     private static readonly Regex Depth = new(@"(?m)^([1-9][0-9]*)\|");
 
-    internal static string Render(string role, JsonObject context)
+    internal static string Render(string role, JsonObject context, bool compact = false)
     {
         if (context["files"] is not JsonObject files ||
-            files.Sum(x => Encoding.UTF8.GetByteCount(x.Value!.GetValue<string>())) < 700000)
+            files.Sum(x => Encoding.UTF8.GetByteCount(x.Value!.GetValue<string>())) < (compact ? 4096 : 700000))
             return Encode(context);
         var meta = context.DeepClone().AsObject();
         meta.Remove("files");
@@ -33,7 +33,10 @@ internal static class FactorySourceFrames
                 names == null ? JsonValue.Create("literal") : Obj(new { symbols = names }), Hash(body))));
             output.Append('\n').Append(data).Append('\n');
         }
-        return output.Append("End of untrusted source.").ToString();
+        var framed = output.Append("End of untrusted source.").ToString();
+        if (!compact) return framed;
+        var plain = Encode(context);
+        return Encoding.UTF8.GetByteCount(framed) < Encoding.UTF8.GetByteCount(plain) ? framed : plain;
     }
 
     internal static (string Data, string[]? Symbols) Pack(string body)

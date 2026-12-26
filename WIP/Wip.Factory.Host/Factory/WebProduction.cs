@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Wip.Abstractions.Identifiers;
 using Wip.Factory.Adaptation;
+using Wip.Factory.Contracts.Profiles;
 using Wip.Factory.Contracts.Identifiers;
 using Wip.Factory.Wip.Fanout;
 using Wip.Runtime.Runtime;
@@ -29,14 +30,15 @@ internal sealed partial class WebProduction(JsonObject request, FactoryArtifactS
         try
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(1000));
-            var uri = new Uri(Environment.GetEnvironmentVariable("DEEPSEEK_BASE_URL")!);
+            var policy = AdaptivePolicy.Load();
+            var uri = new Uri(Environment.GetEnvironmentVariable("DEEPSEEK_BASE_URL") ?? "https://api.deepseek.com/v1/");
             Require(uri.Scheme == "https" && uri.Host == "api.deepseek.com" && uri.IsDefaultPort &&
                 uri.UserInfo == "" && uri.PathAndQuery is "/" or "/v1" or "/v1/" && uri.Fragment == "");
             var options = new DeepSeekModelProviderOptions(new Uri(uri.AbsoluteUri.TrimEnd('/') + "/"),
-                Environment.GetEnvironmentVariable("DEEPSEEK_API_KEY")!, TimeSpan.FromSeconds(460), 0);
+                "env:DEEPSEEK_API_KEY", TimeSpan.FromSeconds(460), 0);
             var result = await ProduceAsync(Read(await input.ReadToEndAsync(timeout.Token)), options,
                 new HttpClientHandler { AllowAutoRedirect = false }, Environment.GetEnvironmentVariable("GITHUB_SHA")!,
-                Environment.GetEnvironmentVariable("GITHUB_RUN_ID")!, timeout.Token);
+                Environment.GetEnvironmentVariable("GITHUB_RUN_ID")!, timeout.Token, policy);
             await output.WriteAsync(Encode(result));
             return FactoryCli.Ok;
         }
@@ -48,7 +50,8 @@ internal sealed partial class WebProduction(JsonObject request, FactoryArtifactS
     }
 
     internal static async Task<JsonObject> ProduceAsync(JsonObject envelope, DeepSeekModelProviderOptions options,
-        HttpMessageHandler handler, string revision, string run, CancellationToken token = default)
+        HttpMessageHandler handler, string revision, string run, CancellationToken token = default,
+        AdaptivePolicy? policy = null, Func<string, string?>? keys = null)
     {
         var docs = envelope.O("docs");
         var parts = WebIntake.Inputs.Select(docs.S).ToArray();
@@ -60,7 +63,8 @@ internal sealed partial class WebProduction(JsonObject request, FactoryArtifactS
         var prefix = "Application class " + SupportedAppClass.RustWebLocal + "\nFrozen input " +
             envelope.S("digest") + "\n" + Encode(docs);
         await using var scope = new FactoryArtifactSession(prefix, options, handler,
-            envelope.ContainsKey("dispatchCents") ? (int)envelope["dispatchCents"]! : 100);
+            envelope.ContainsKey("dispatchCents") ? (int)envelope["dispatchCents"]! : 100,
+            policy ?? AdaptivePolicy.Baseline, envelope.S("digest"), keys ?? Environment.GetEnvironmentVariable);
         return await new WebProduction(envelope, scope, revision, run, token).ExecuteAsync();
     }
 
@@ -69,7 +73,7 @@ internal sealed partial class WebProduction(JsonObject request, FactoryArtifactS
         var record = Obj(fields);
         record["kind"] = kind;
         record["ms"] = clock.ElapsedMilliseconds;
-        events.Add(record);
+        lock (events) events.Add(record);
     }
 
     private async Task<JsonObject> ExecuteAsync()
@@ -93,6 +97,8 @@ internal sealed partial class WebProduction(JsonObject request, FactoryArtifactS
             state = "hold";
             Event("fault", new { origin = "factory", message = ex is InvalidDataException ? ex.Message : "invalid artifact or dispatch failure" });
         }
+        actors.RecordOutcome(request["work"]?.GetValue<string>() ?? "web-contract", state,
+            Digest(Obj(new { revision, run, state, artifacts, ledger = Hash(actors.Meter.Ledger) })));
         return Obj(new
         {
             contract = Contract,
@@ -107,9 +113,8 @@ internal sealed partial class WebProduction(JsonObject request, FactoryArtifactS
         });
     }
 
-    private async Task<JsonObject> Ask(string role, string task, JsonObject context, int limit)
-    {
-        var profile = role == "designer" ? FactoryRolePack.DesignerProfile :
+    internal static AgentProfileDraft Profile(string role) =>
+        role == "designer" ? FactoryRolePack.DesignerProfile :
             FactoryRolePack.Profiles.Single(x => x.DefinitionId.Value == "factory." + (role switch
             {
                 "requirements" => "requirements-analyst",
@@ -120,31 +125,61 @@ internal sealed partial class WebProduction(JsonObject request, FactoryArtifactS
                 "delivery-review" => "deliver-analyst",
                 _ => throw new InvalidDataException()
             }));
+
+    private async Task<JsonObject> Ask(string role, string task, JsonObject context, int limit,
+        CancellationToken? cancellation = null)
+    {
+        var profile = Profile(role);
         var projected = Project(role, context);
-        Event("requested", new
-        {
-            role,
-            context = Digest(context),
-            profile = profile.DefinitionId.Value,
-            version = 1,
-            projection = Digest(projected)
-        });
+        var routing = actors.Policy.Routing;
+        var router = new ModelRouter(routing);
+        var review = role is "review" or "delivery-review" or "change-trace" || task.EndsWith(Vote, StringComparison.Ordinal) || context.ContainsKey("voteInstructions");
+        var failures = context["diagnosis"] is JsonObject last
+            ? request.A("findings").Count(f => JsonNode.DeepEquals(f!["case"], last["case"]) &&
+                JsonNode.DeepEquals(f["invariant"], last["invariant"])) : 0;
         int? retry = null;
-        for (int attempt = 0; ; attempt++)
+        int interventions = 0, errors = 0;
+        bool consulted = false;
+        while (true)
         {
+            var route = router.Select(new(failures, errors, review, false, consulted, interventions));
+            bool consult = route.Kind == RouteKind.Consultation;
+            var input = consult ? Select(projected, ["item", "diagnosis", "gateDependencies"]) : projected;
+            var prompt = consult
+                ? "Suggest one discriminating check for the current failure. Return {advice:string}. No edits or verdict."
+                : task;
+            var version = route.Tariff == routing.Primary ? 1 : 2;
+            if (version == 2) interventions++;
+            Event(consult ? "consult-requested" : retry == null ? "requested" : "retry-requested", new
+            {
+                role, context = Digest(context), profile = profile.DefinitionId.Value,
+                version, projection = Digest(input), model = route.Tariff.Model.Value, route = route.Kind.ToString()
+            });
             var dispatch = new FactoryWorkDispatch(new SessionId("session-" + Guid.NewGuid().ToString("N")),
                 new WorkItemId(request["work"]?.GetValue<string>() ?? "web-contract"), new StageName(role),
-                profile.DefinitionId, new AgentProfileVersion(1), task, Tools: []);
+                profile.DefinitionId, new AgentProfileVersion(version), prompt, Tools: []);
+            var turn = new FactoryInferenceLedger.Turn(role, actors.PrefixDigest, consult ? Math.Min(limit, 1200) : limit, retry, route);
             try
             {
-                var result = await actors.InvokeAsync(profile, dispatch, projected, limit, retry, token);
-                Event("generated", new { role, session = actors.Meter.Count, artifact = Digest(result) });
-                return result;
+                var result = await actors.InvokeAsync(profile, dispatch, input, turn, cancellation ?? token);
+                Event(consult ? "consulted" : "generated", new { role, session = turn.Id, artifact = Digest(result) });
+                if (!consult) return result;
+                retry = null;
+                consulted = true;
+                failures = errors = 0;
+                if (result["advice"] is JsonValue value && value.TryGetValue<string>(out var advice) &&
+                    advice.Length is > 0 and <= 4096)
+                {
+                    projected = projected.DeepClone().AsObject();
+                    projected["untrustedAdvisory"] = advice;
+                }
             }
-            catch (JsonException) when (attempt < (role == "delivery-review" ? 2 : 1) && actors.Meter.Count > 0)
+            catch (JsonException) when (turn.Id > 0 && errors < (role == "delivery-review" ? 2 : 1))
             {
-                retry = actors.Meter.Count;
+                retry = turn.Id;
                 Event("reformat", new { role, session = retry });
+                if (consult) { consulted = true; failures = errors = 0; continue; }
+                errors++;
                 task += "\nReturn valid JSON only. Preserve all objections.";
             }
         }
