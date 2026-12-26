@@ -26,6 +26,7 @@ internal sealed class FactoryInferenceLedger : DelegatingHandler
         internal int Id;
         internal int Reused;
         internal bool Truncated;
+        internal bool DesignVote;
         internal string? InvalidArtifact;
         internal int ContextBytes;
         internal string[] Lessons = [];
@@ -40,6 +41,7 @@ internal sealed class FactoryInferenceLedger : DelegatingHandler
     private string head = new('0', 64);
     private long spent;
     private readonly Stopwatch elapsed = Stopwatch.StartNew();
+    internal int MaxCalls => policy.Comparison ? 24 : 14;
     internal int Count { get { lock (sync) return issued; } }
     internal string Ledger => rows.ToString();
 
@@ -55,7 +57,7 @@ internal sealed class FactoryInferenceLedger : DelegatingHandler
             version = policy == AdaptivePolicy.Baseline ? 1 : 2,
             model = primary.Model.Value,
             budgetNano = budget,
-            maxCalls = 14,
+            maxCalls = MaxCalls,
             rates = new[] { primary.Cached, primary.Fresh, primary.Output },
             window = Math.Min(policy.ContextBudget, ModelCatalog.Resolve(primary.Model).Window)
         });
@@ -99,7 +101,7 @@ internal sealed class FactoryInferenceLedger : DelegatingHandler
         int id;
         lock (sync)
         {
-            if (upper + limit > window || issued >= 14 || elapsed.Elapsed.TotalSeconds >= 1000 || spent + reserve > budget)
+            if (upper + limit > window || issued >= MaxCalls || elapsed.Elapsed.TotalSeconds >= 1000 || spent + reserve > budget)
             {
                 turn.Failure = upper + limit > window ? "context bound exceeded" : "budget exhausted";
                 throw new InvalidDataException(turn.Failure);

@@ -6,13 +6,17 @@ namespace Wip.Factory.Host.Factory;
 
 internal sealed partial class WebProduction
 {
-    private const int ReviewLimit = 16_384;
+    private const int ReviewLimit = 24_576;
     private const string DesignTask = """
         Produce a complete replacement design, including every journey and recovery, even when the prior design is absent.
         Treat each input section as evidence. Follow this output schema regardless of the input format.
         Return one JSON object with three nonempty arrays named system, accessibility and screens.
         Specify visual tokens, geometry and accessible layout. Every screen must include id, route, viewport, layout,
         states and controls. Use the exact field names. Include loading, empty, pending, error, denial and success states.
+        Use precisely this JSON shape with real values, replacing every placeholder.
+        {"system":["visual rule"],"accessibility":["accessibility rule"],"screens":[{"id":"screen id","route":"exact route template","viewport":"dimensions","layout":"geometry","states":["state and recovery"],"controls":["control and behavior"]}]}
+        Use compact plain strings in these arrays. No nested maps, markup or quoted prose in strings.
+        Group related states under their route and aim for 4000 tokens without omitting required behavior.
         Never return an acknowledgement, diff, wrapper, reference to an earlier version or empty object.
         """;
 
@@ -24,6 +28,16 @@ internal sealed partial class WebProduction
             foreach (var key in new[] { "id", "route", "viewport", "layout", "states", "controls" })
                 if (screen is not JsonObject row || row[key] == null || Encode(row[key]) is "[]" or "\"\"" or "{}")
                     throw new JsonException("incomplete screen " + key);
+    }
+
+    internal static void CheckDesignVote(JsonObject vote)
+    {
+        if (vote["approve"] is not JsonValue flag || !flag.TryGetValue<bool>(out var approval) ||
+            vote["blockers"] is not JsonArray blockers || approval != (blockers.Count == 0) ||
+            vote["evidence"] is not JsonArray { Count: > 0 } evidence ||
+            evidence.Any(e => e is not JsonObject { Count: > 0 } &&
+                !(e is JsonValue item && item.TryGetValue<string>(out var text) && !string.IsNullOrWhiteSpace(text))))
+            throw new JsonException("invalid vote, evidence or blockers");
     }
 
     private const string Vote = " Return {approve:boolean,blockers:[concrete contradictions],evidence:[specific observations]}. Only approve with supporting evidence and no blockers.";
@@ -127,7 +141,7 @@ internal sealed partial class WebProduction
                     "tactical" => "protocol, state and implementability",
                     _ => "accessibility, responsive UI and copy"
                 };
-                batch.Add(new(role, role, "Review this design for " + focus + "." + Vote, Obj(new { architecture, design }), ReviewLimit));
+                batch.Add(new(role, role, "Review this design for " + focus + ". Use concise plain strings for evidence and blockers. List all concrete contradictions once each. Avoid quoted prose." + Vote, Obj(new { architecture, design }), ReviewLimit));
             }
             var responses = await ReviewsAsync(batch);
             foreach (var role in Reviewers)

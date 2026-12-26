@@ -137,6 +137,9 @@ internal sealed partial class WebProduction(JsonObject request, FactoryArtifactS
         var failures = context["diagnosis"] is JsonObject last
             ? request.A("findings").Count(f => JsonNode.DeepEquals(f!["case"], last["case"]) &&
                 JsonNode.DeepEquals(f["invariant"], last["invariant"])) : 0;
+        bool designVote = task.EndsWith(Vote, StringComparison.Ordinal) && context.ContainsKey("design");
+        int retryLimit = actors.Policy.Comparison ? (role == "designer" ? 5 : 2)
+            : (role is "designer" or "delivery-review" ? 2 : 1);
         int? retry = null;
         int interventions = 0, errors = 0;
         bool consulted = false;
@@ -158,7 +161,7 @@ internal sealed partial class WebProduction(JsonObject request, FactoryArtifactS
             var dispatch = new FactoryWorkDispatch(new SessionId("session-" + Guid.NewGuid().ToString("N")),
                 new WorkItemId(request["work"]?.GetValue<string>() ?? "web-contract"), new StageName(role),
                 profile.DefinitionId, new AgentProfileVersion(version), prompt, Tools: []);
-            var turn = new FactoryInferenceLedger.Turn(role, actors.PrefixDigest, consult ? Math.Min(limit, 1200) : limit, retry, route);
+            var turn = new FactoryInferenceLedger.Turn(role, actors.PrefixDigest, consult ? Math.Min(limit, 1200) : limit, retry, route) { DesignVote = designVote };
             try
             {
                 var result = await actors.InvokeAsync(profile, dispatch, input, turn, cancellation ?? token);
@@ -175,7 +178,7 @@ internal sealed partial class WebProduction(JsonObject request, FactoryArtifactS
                 }
             }
             catch (Exception ex) when (turn.Id > 0 && (turn.Truncated || ex is JsonException)
-                && !(cancellation ?? token).IsCancellationRequested && errors < (role is "designer" or "delivery-review" ? 2 : 1))
+                && !(cancellation ?? token).IsCancellationRequested && errors < retryLimit)
             {
                 retry = turn.Id;
                 var reason = turn.Truncated ? "output-limit" : turn.InvalidArtifact ?? "invalid JSON";

@@ -110,6 +110,15 @@ internal sealed class FactoryArtifactSession : IAsyncDisposable
                     throw;
                 }
             }
+            if (turn.Route.Kind != RouteKind.Consultation && turn.DesignVote)
+            {
+                try { WebProduction.CheckDesignVote(candidate); }
+                catch (System.Text.Json.JsonException ex)
+                {
+                    turn.InvalidArtifact = ex.Message;
+                    throw;
+                }
+            }
             result = candidate;
             return result;
         }

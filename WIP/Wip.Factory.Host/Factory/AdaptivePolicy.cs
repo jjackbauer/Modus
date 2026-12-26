@@ -18,6 +18,8 @@ internal sealed record AdaptivePolicy(RoutingPolicy Routing, ContextMode Context
     ScheduleMode Schedule = ScheduleMode.Fixed, int Workers = 1, MemoryScope Memory = MemoryScope.Off,
     string? Store = null, int ContextBudget = 1_048_576, string? EvidencePin = null, string? ReviewPin = null, bool TrialFormatLesson = false)
 {
+    // Only the sealed comparison entrypoint can enable recovery capacity.
+    [JsonIgnore] internal bool Comparison { get; init; }
     internal static AdaptivePolicy Baseline => new(RoutingPolicy.Default);
     internal static AdaptivePolicy Load()
     {

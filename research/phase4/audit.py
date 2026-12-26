@@ -51,7 +51,7 @@ def check_rounds(events, reviews):
             require(decision['kind'] == 'design-rejected' and decision['attempt'] == index + 1, 'rejection event')
 
 
-def audit_arm(name, value, contract, run, revision, ceiling):
+def audit_arm(name, value, contract, run, revision, ceiling, max_calls=24):
     require(value['accepted'] is False and value['run'] == run and value['factory'] == revision
             and value['contract'] == contract, 'identity')
     head = '0' * 64
@@ -64,11 +64,11 @@ def audit_arm(name, value, contract, run, revision, ceiling):
         head = row['digest']
         if index == 0:
             require(item['budgetNano'] == ceiling and item['rates'] == [3, 150, 600]
-                    and item['maxCalls'] == 14 and item['model'] == 'deepseek-flash', 'tariff')
+                    and item['maxCalls'] == max_calls and item['model'] == 'deepseek-flash', 'tariff')
             continue
         i = item['id']
         if item['event'] == 'reserve':
-            require(i == len(reserves) + 1 and i <= 14 and item['model'] == 'deepseek-flash'
+            require(i == len(reserves) + 1 and i <= max_calls and item['model'] == 'deepseek-flash'
                     and item['maxInput'] > 0 and item['maxOutput'] > 0
                     and item['reservedNano'] == 2 * (150 * item['maxInput'] + 600 * item['maxOutput']), 'reservation')
             retry = item.get('retryOf')
@@ -155,7 +155,8 @@ def audit_arm(name, value, contract, run, revision, ceiling):
                 screens=len(last.get('design', {}).get('screens', [])))
 
 
-def audit(request, response, run, revision):
+def audit(request, response, run, revision, max_calls=24):
+    require(max_calls in (14, 24) and (max_calls == 14 or request['dispatchCents'] <= 45), 'experiment limits')
     require(response['input'] == digest(request) and response['run'] == run and response['revision'] == revision
             and request['event'] == 'design' and 0 < request['dispatchCents'] <= 60, 'pilot')
     observed = response['results']
@@ -165,7 +166,7 @@ def audit(request, response, run, revision):
         arm = observed[name]
         require(arm['artifacts']['architecture'] == request['planning']['artifacts']['architecture']
                 and arm['artifacts']['inventory'] == request['planning']['artifacts']['inventory'], 'input drift')
-        rows.append(audit_arm(name, arm, request['digest'], run, revision, request['dispatchCents'] * 10000000))
+        rows.append(audit_arm(name, arm, request['digest'], run, revision, request['dispatchCents'] * 10000000, max_calls))
     return rows
 
 
@@ -173,6 +174,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     for field in ('request', 'response', 'run', 'revision'):
         parser.add_argument(field)
+    parser.add_argument('--legacy', action='store_true', help='Archived 14-call protocol only')
     args = parser.parse_args()
     print(json.dumps(audit(json.loads(Path(args.request).read_bytes()), json.loads(Path(args.response).read_bytes()),
-                           args.run, args.revision), indent=2))
+                           args.run, args.revision, 14 if args.legacy else 24), indent=2))

@@ -11,7 +11,7 @@ internal static class AdaptiveExperiment
 {
     internal static IEnumerable<(string Arm, AdaptivePolicy Policy)> Arms(string store)
     {
-        var baseline = AdaptivePolicy.Baseline;
+        var baseline = AdaptivePolicy.Baseline with { Comparison = true };
         var routing = baseline.Routing with
         {
             Mode = RoutingMode.Consult, Expert = baseline.Routing.Primary, ExpertReview = true, ThinkingExpert = true

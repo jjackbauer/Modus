@@ -75,7 +75,7 @@ public partial class WebProductionTests(ITestOutputHelper log)
             var request = Input();
             request["event"] = "design";
             request["planning"] = plan;
-            request["dispatchCents"] = 60;
+            request["dispatchCents"] = 45;
             var arms = AdaptiveExperiment.Arms(root.FullName).ToArray();
             Assert.Equal(6, arms.Length);
             foreach (var (arm, policy) in arms)
@@ -85,6 +85,7 @@ public partial class WebProductionTests(ITestOutputHelper log)
                     script, "revision", arm, policy: policy);
                 Assert.True(result.S("state") == "design-approved", Encode(result["events"]));
                 Assert.Equal(4, script.Requests.Count);
+                Assert.Equal(24, (int)Read(result.S("ledger").Split('\n')[0])["data"]!["maxCalls"]!);
                 Assert.Equal(arm is "memory" or "combined", Encode(script.Requests[0]).Contains("escape every literal"));
                 Assert.Equal(arm is "router" or "combined", script.Requests[1]["thinking"].S("type") == "enabled");
                 Assert.Equal(arm is "context" or "combined", policy.Context == ContextMode.Cached);
@@ -92,6 +93,28 @@ public partial class WebProductionTests(ITestOutputHelper log)
             }
         }
         finally { root.Delete(true); }
+    }
+
+    [Fact]
+    public async Task Adaptive_GivenRepeatedFormatErrors_CompletesAllPanelsWithinComparisonCapacity()
+    {
+        const string no = """{"approve":false,"blockers":["missing state"],"evidence":["check route"]}""";
+        var plan = await WebProduction.ProduceAsync(Input(), Options, new Script(PlanResponses()), "base", "one");
+        Assert.Equal(14, (int)Read(plan.S("ledger").Split('\n')[0])["data"]!["maxCalls"]!);
+        plan.O("artifacts")["reviews"] = new JsonArray();
+        var request = Input();
+        request["event"] = "design";
+        request["planning"] = plan;
+        request["dispatchCents"] = 45;
+        var design = PlanResponses()[2];
+        var script = new Script("{", "{}", "{", design, "{}", no, Yes, Yes,
+            design, no, Yes, Yes, design, no, Yes, Yes);
+        var policy = AdaptiveExperiment.Arms(Path.GetTempPath()).Single(a => a.Arm == "baseline").Policy;
+        var output = await WebProduction.ProduceAsync(request, Options, script, "revision", "run", policy: policy);
+        Assert.True(output.S("state") == "design-hold", Encode(output["events"]));
+        Assert.Equal(16, script.Requests.Count);
+        Assert.Equal(3, output.O("artifacts").A("reviews").Count);
+        Assert.Equal(4, output.A("events").Count(e => e.S("kind") == "reformat"));
     }
 
     [Fact]

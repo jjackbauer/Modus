@@ -64,8 +64,8 @@ public partial class WebProductionTests
         Assert.True(result.S("state") == "design-approved", Encode(result["events"]));
         Assert.Equal(8, vendor.Calls.Count);
         Assert.Contains("missing system", Encode(vendor.Calls[3].Body));
-        Assert.Equal(16384, (int)vendor.Calls[4].Body["max_tokens"]!);
-        Assert.Equal(32768, (int)vendor.Calls[5].Body["max_tokens"]!);
+        Assert.Equal(24576, (int)vendor.Calls[4].Body["max_tokens"]!);
+        Assert.Equal(49152, (int)vendor.Calls[5].Body["max_tokens"]!);
         var rows = result.S("ledger").Split('\n', StringSplitOptions.RemoveEmptyEntries)
             .Select(s => Read(s).O("data")).ToArray();
         Assert.Equal("failed", rows[6].S("status"));
