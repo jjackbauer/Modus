@@ -81,12 +81,15 @@ def replay(request, response, run, revision, opening):
     records = a['reviews']
     require(1 <= len(records) <= 8, 'round count')
     events = iter(e for e in events_for_replay if e['kind'] in
-                  ('decisions-checked', 'resumed-veto', 'panel-opened', 'generated', 'design-approved', 'design-rejected', 'veto-routed',
+                  ('decisions-checked', 'panel-scored', 'resumed-veto', 'panel-opened', 'generated', 'design-approved', 'design-rejected', 'veto-routed',
                    'artifact-reconciled', 'requested', 'retry-requested'))
     changes = iter(a['repairs'])
     seen = set()
     spec = request.get('decisionRegister')
     best, stagnant = None, 0
+    version = a.get('convergenceVersion', 1)
+    require(version in (1, 2) and (version == 1 or spec is not None), 'invalid convergence version')
+    previous_ids, encountered, prior_yes = None, set(), set()
     if spec is not None:
         require(spec == a['decisionRegister'] and spec['version'] == 1 and spec['contract'] == request['digest']
                 and spec['decisions'] and len(a['decisionHistory']) == len(records) + int('rejectedPanel' in request),
@@ -124,15 +127,18 @@ def replay(request, response, run, revision, opening):
         if spec is not None:
             require(stagnant < 2, 'progress exhausted')
             evidence = evaluate(spec, current, snapshot)
-            verified = {c['id'] for d in evidence['decisions'] for c in d['checks'] if c['passed']}
-            advanced = best is not None and verified > best
-            if best is None or advanced:
-                best, stagnant = verified, 0
-            else:
-                stagnant += 1
-            entry = dict(session=f'{run}/{i}', evidence=evidence, advanced=advanced, stagnant=stagnant, stopped=stagnant >= 2)
+            entry = dict(session=f'{run}/{i}', evidence=evidence)
+            stored = a['decisionHistory'][i - (0 if 'rejectedPanel' in request else 1)]
+            if version == 1:
+                verified = {c['id'] for d in evidence['decisions'] for c in d['checks'] if c['passed']}
+                advanced = best is not None and verified > best
+                if best is None or advanced:
+                    best, stagnant = verified, 0
+                else:
+                    stagnant += 1
+                entry.update(advanced=advanced, stagnant=stagnant, stopped=stagnant >= 2)
             event = take('decisions-checked')
-            require(entry == a['decisionHistory'][i - (0 if 'rejectedPanel' in request else 1)]
+            require(all(stored[k] == value for k, value in entry.items()) and (version == 2 or entry == stored)
                     and event['round'] == i and event['snapshot'] == snapshot and event['receipt'] == digest(entry)
                     and (i == 0 or rec['decisionEvidence'] == digest(evidence)), 'decision receipt')
             extra['decisions'] = dict(register=spec, evidence=evidence)
@@ -171,6 +177,28 @@ def replay(request, response, run, revision, opening):
                 findings.append(dict(reviewer=reviewer, origin=issue['origin'], issue=issue['issue']))
         if i == 0:
             require(findings, 'cannot inherit approval')
+        if version == 2:
+            eligible = not any(d['reopened'] for d in evidence['decisions'])
+            yes = {role for role, vote in votes.items() if vote['approve']}
+            ids = {(f['reviewer'], f['origin'], ' '.join(f['issue'].split())) for f in findings}
+            score = len(yes), len(ids)
+            unanimous = eligible and len(yes) == len(PANEL)
+            advanced = eligible and best is not None and score != best and score[0] >= best[0] and score[1] <= best[1]
+            if best is None or advanced or unanimous:
+                best, stagnant = score, 0
+            else:
+                stagnant += 1
+            added = ids - previous_ids if previous_ids is not None else set()
+            panel = dict(votes=digest(votes), eligible=eligible, approvals=score[0], open=score[1],
+                         bestApprovals=best[0], bestOpen=best[1], removed=len((previous_ids or set()) - ids),
+                         added=len(added), reappeared=len(added & encountered), lostApprovals=len(prior_yes - yes),
+                         unanimous=unanimous)
+            entry.update(panel=panel, advanced=advanced, stagnant=stagnant, stopped=stagnant >= 2)
+            scored = take('panel-scored')
+            require(entry == stored and scored['receipt'] == digest(entry) and scored['round'] == i
+                    and scored['snapshot'] == snapshot, 'convergence receipt')
+            previous_ids, prior_yes = ids, yes
+            encountered |= ids
         if spec is not None:
             findings.extend(violations(evidence))
         if i != 0:

@@ -1,5 +1,7 @@
 using System.Text.Json.Nodes;
 using Wip.Factory.Host.Factory;
+using Wip.Factory.Core.Decisions;
+using Wip.Factory.Contracts.Identifiers;
 using Xunit;
 using static Wip.Factory.Host.Factory.FactoryEnvelope;
 
@@ -46,7 +48,9 @@ public partial class WebProductionTests
         var history = data.A("decisionHistory");
         Assert.Equal(2, history.Count);
         Assert.Equal("flow", history[0]!["evidence"]!["decisions"]![1]!["invalidatedBy"]![0]!.GetValue<string>());
-        Assert.True((bool)history[1]!["advanced"]!);
+        Assert.False((bool)history[0]!["panel"]!["eligible"]!);
+        Assert.False((bool)history[1]!["advanced"]!);
+        Assert.True((bool)history[1]!["panel"]!["unanimous"]!);
         Assert.All(history[1]!["evidence"].A("decisions"), d => Assert.False((bool)d!["reopened"]!));
         Assert.Equal(Digest(history[1]!["evidence"]), data.A("reviews")[1].S("decisionEvidence"));
         if (Environment.GetEnvironmentVariable("WIP_EXPERIMENT_EXPORT") is { } folder)
@@ -113,6 +117,76 @@ public partial class WebProductionTests
         Assert.Equal(13, script.Requests.Count);
         Assert.Equal("decision-progress-stalled", result.A("events").Last().S("kind"));
         Assert.False(result.O("artifacts").ContainsKey("approvedDecisions"));
+    }
+
+    [Fact]
+    public void Observe_GivenTradeoffsAndRepeatedObjections_RequiresStrictImprovementOverBestPanel()
+    {
+        AgentDefinitionId a = new("a"), b = new("b"), c = new("c");
+        var progress = new PanelConvergence([a, b, c]);
+        static PanelVote V(AgentDefinitionId role, params string[] ids) =>
+            new(role, ids.Length == 0, ids.Select(s => new PanelFindingId(s)).ToArray());
+        Assert.Throws<InvalidDataException>(() => progress.Observe(new("a"), [V(a), V(b)], true));
+        var start = progress.Observe(new("a"), [V(a, "x", "x"), V(b, "y"), V(c, "z")], true);
+        Assert.Equal(3, start.Current.Open);
+        Assert.False(start.Advanced);
+        Assert.Throws<InvalidDataException>(() => progress.Observe(new("a"), [V(a), V(b), V(c)], true));
+        var gain = progress.Observe(new("b"), [V(a), V(b, "y"), V(c, "z")], true);
+        Assert.True(gain.Advanced);
+        Assert.Equal(1, gain.Removed);
+        var trade = progress.Observe(new("c"), [V(a), V(b), V(c, "x", "y", "z")], true);
+        Assert.False(trade.Advanced);
+        Assert.Equal(1, trade.Reappeared);
+        var better = progress.Observe(new("d"), [V(a), V(b), V(c, "z")], true);
+        Assert.True(better.Advanced);
+        Assert.Equal(0, better.Stagnant);
+        Assert.False(progress.Observe(new("e"), [V(a), V(b), V(c)], false).Advanced);
+        var swap = progress.Observe(new("f"), [V(a, "other"), V(b), V(c)], true);
+        Assert.True(swap.Stopped);
+        Assert.Equal(1, swap.LostApprovals);
+        Assert.Throws<InvalidDataException>(() => progress.Observe(new("g"), [V(a), V(b), V(c)], true));
+    }
+
+    [Fact]
+    public async Task Replay_GivenFullInvariantCoverage_TracksNineteenThirteenEighteenAndRecovery()
+    {
+        var input = Registered();
+        string contract = input.S("digest");
+        var source = input["planning"].O("artifacts").DeepClone().AsObject();
+        source.Remove("reviews");
+        var sessions = new JsonArray();
+        static JsonObject Vote(int count)
+        {
+            if (count == 0) return Read(Yes);
+            var vote = Read(Veto);
+            vote["blockers"] = Arr(Enumerable.Range(0, count).Select(i => Obj(new { origin = "design", issue = "issue " + i })));
+            return vote;
+        }
+        void Add(int strategic, int tactical, int review)
+        {
+            string session = "panel-" + sessions.Count;
+            source["architecture"]!["protocol"] = new JsonArray("repaired transition " + session);
+            var votes = Obj(new { strategic = Vote(strategic), tactical = Vote(tactical), review = Vote(review) });
+            sessions.Add(Obj(new { session, source, votes,
+                snapshot = Digest(Obj(new { contract, inventory = source["inventory"], architecture = source["architecture"], design = source["design"] })) }));
+        }
+        Add(2, 6, 11);
+        Add(8, 5, 0);
+        Add(4, 0, 14);
+        Add(8, 5, 0);
+        Add(0, 0, 0);
+        var batch = Obj(new { contract, register = input["decisionRegister"], pin = Pin(input).DecisionPin,
+            work = Read(input["docs"].S("contracts/work.json"))["work"], sessions });
+        var output = new StringWriter();
+        Task<int> Run() => WebProduction.ReplayDecisions(new StringReader(Encode(batch)), output, TextWriter.Null);
+        Assert.Equal(0, await Run());
+        var result = Read(output.ToString());
+        Assert.True((bool)result["stopped"]!);
+        Assert.Equal([0, 0, 1, 2], result.A("history").Select(o => (int)o!["stagnant"]!).ToArray());
+        Assert.True((bool)result.A("history")[1]!["advanced"]!);
+        Assert.Equal(13, (int)result.A("history")[2]!["panel"]!["bestOpen"]!);
+        batch.A("sessions")[1]!.O("votes").Remove("review");
+        Assert.Equal(2, await Run());
     }
 
     [Theory]

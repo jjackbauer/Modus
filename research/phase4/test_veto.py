@@ -51,6 +51,10 @@ class AuditTests(unittest.TestCase):
         self.assertTrue(result['approved'])
         self.assertEqual([1, 0], [p['blockers'] for p in result['panels']])
         data = response['results']['resolution']['artifacts']
+        data['decisionHistory'][1]['panel']['approvals'] = 2
+        with self.assertRaisesRegex(ValueError, 'convergence receipt'):
+            verify()
+        data['decisionHistory'][1]['panel']['approvals'] = 3
         data['decisionHistory'][0]['evidence']['decisions'][0]['checks'][0]['passed'] = True
         with self.assertRaisesRegex(ValueError, 'decision receipt'):
             verify()

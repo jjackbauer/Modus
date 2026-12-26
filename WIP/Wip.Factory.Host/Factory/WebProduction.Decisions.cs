@@ -10,7 +10,39 @@ internal sealed partial class WebProduction
 {
     private static readonly AgentDefinitionId DecisionVerifier = new("factory.decision-verifier");
     private DecisionRegister? register;
-    private readonly DecisionProgress progress = new();
+    private readonly PanelConvergence progress = NewPanel();
+
+    private static PanelConvergence NewPanel() =>
+        new(Reviewers.Select(r => Profile(r).DefinitionId).ToArray());
+
+    private static void ScorePanel(PanelConvergence tracker, JsonObject observation, JsonObject votes)
+    {
+        var evidence = observation.O("evidence");
+        Require(votes.Count == Reviewers.Length);
+        var panel = Reviewers.Select(role =>
+        {
+            var vote = votes.O(role);
+            CheckOriginVote(vote);
+            var ids = vote.A("blockers").Select(b => new PanelFindingId(Digest(Obj(new
+            {
+                reviewer = role, origin = b.S("origin"),
+                issue = string.Join(" ", b.S("issue").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+            })))).ToArray();
+            return new PanelVote(Profile(role).DefinitionId, (bool)vote["approve"]!, ids);
+        }).ToArray();
+        bool eligible = evidence.A("decisions").All(d => !(bool)d!["reopened"]!);
+        var step = tracker.Observe(new(evidence.S("snapshot")), panel, eligible);
+        observation["advanced"] = step.Advanced;
+        observation["stagnant"] = step.Stagnant;
+        observation["stopped"] = step.Stopped;
+        observation["panel"] = Obj(new
+        {
+            votes = Digest(votes), eligible, approvals = step.Current.Approvals, open = step.Current.Open,
+            bestApprovals = step.Best.Approvals, bestOpen = step.Best.Open, removed = step.Removed,
+            added = step.Added, reappeared = step.Reappeared, lostApprovals = step.LostApprovals,
+            unanimous = step.Unanimous
+        });
+    }
 
     private static DecisionRegister Compile(JsonObject spec, string pin, string contract, JsonArray work)
     {
@@ -79,12 +111,13 @@ internal sealed partial class WebProduction
         var spec = request.O("decisionRegister");
         if (!artifacts.ContainsKey("decisionHistory"))
         {
+            artifacts["convergenceVersion"] = 2;
             artifacts["decisionRegister"] = spec.DeepClone();
             artifacts["decisionHistory"] = new JsonArray();
         }
-        var observation = Observe(register, progress, $"{run}/{round}", actors.Policy.DecisionPin!, snapshot, current);
+        var evidence = Evidence(actors.Policy.DecisionPin!, snapshot, register.Evaluate(current, Digest));
+        var observation = Obj(new { session = $"{run}/{round}", evidence });
         artifacts.A("decisionHistory").Add(observation);
-        var evidence = observation.O("evidence");
         Event("decisions-checked", new { round, snapshot, receipt = Digest(observation) });
         return Obj(new { register = spec, evidence });
     }
@@ -139,7 +172,11 @@ internal sealed partial class WebProduction
             var batch = Read(await input.ReadToEndAsync());
             string contract = batch.S("contract"), pin = batch.S("pin");
             var rules = Compile(batch.O("register"), pin, contract, batch.A("work"));
+            // Legacy, evidence-only datasets have no votes. Never apply their coverage statistic to production.
             var tracker = new DecisionProgress();
+            var convergence = NewPanel();
+            bool reviewed = batch.A("sessions").Any(s => s!.AsObject().ContainsKey("votes"));
+            var sessions = new HashSet<string>();
             var history = new JsonArray();
             foreach (var item in batch.A("sessions"))
             {
@@ -147,11 +184,23 @@ internal sealed partial class WebProduction
                 var snapshot = Digest(Obj(new { contract, inventory = source.O("inventory"),
                     architecture = source.O("architecture"), design = source.O("design") }));
                 Require(source.Count == 3 && snapshot == item.S("snapshot"), "stale decision source");
-                history.Add(Observe(rules, tracker, item.S("session"), pin, snapshot, source));
-                if (tracker.Stopped) break;
+                string session = item.S("session");
+                Require(!string.IsNullOrWhiteSpace(session) && sessions.Add(session));
+                if (reviewed)
+                {
+                    var observation = Obj(new { session, evidence = Evidence(pin, snapshot, rules.Evaluate(source, Digest)) });
+                    ScorePanel(convergence, observation, item.O("votes"));
+                    history.Add(observation);
+                    if (convergence.Stopped || convergence.Unanimous) break;
+                }
+                else
+                {
+                    history.Add(Observe(rules, tracker, session, pin, snapshot, source));
+                    if (tracker.Stopped) break;
+                }
             }
             Require(history.Count > 0);
-            await output.WriteAsync(Encode(Obj(new { pin, history, stopped = tracker.Stopped, approved = false })));
+            await output.WriteAsync(Encode(Obj(new { pin, history, stopped = reviewed ? convergence.Stopped : tracker.Stopped, approved = false })));
             return FactoryCli.Ok;
         }
         catch (Exception)

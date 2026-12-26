@@ -4,6 +4,12 @@
 
 Mechanisms: structured versioned C# decisions, executable invariants over source artifacts, explicit reopening triggers, owner-directed repair, evidence per snapshot, two consecutive sessions without measurable progress.
 
+## Panel convergence
+
+> Implemente a nova métrica de convergência em C#, separando invariantes de progresso, e continue as execuções reais do Fidelis até a aprovação dos três revisores ou duas sessões consecutivas sem progresso, dentro do orçamento restante.
+
+Mechanisms include a hard invariant gate, comparison of simultaneous votes and open objections, auditable panel evidence, and a stopping rule after two completed revisions without improvement.
+
 ## Controller boundary
 
 The register is an additional artifact. Existing architecture prose remains readable. For web-produce, set PropagateVetoes and DecisionPin on AdaptivePolicy, then include decisionRegister in every request that creates or consumes this plan. DecisionPin is the SHA-256 of the canonical register computed by FactoryEnvelope.Digest. For web-compare, only the sealed resolve-veto job derives that pin from the input already covered by WIP_TRIAL_INPUT_SHA256. Keep the original policy or sealed input outside model control. A hash alone cannot authenticate a rewritten history.
@@ -50,7 +56,11 @@ The factory resolves the owner from the artifact graph. Only direct violations b
 
 Run `dotnet run --project WIP/Wip.Factory.Host -c Release -- factory decision-replay < batch.json` with .NET 10. Input has contract, register, pin, work (the frozen work array), and sessions. Each session supplies a distinct session ID in the session property, source with inventory, architecture and design, and snapshot computed over the three fields plus contract. Use the canonical digest described above. Supply the history in order when continuing an offline campaign. The command reads no credentials, calls no models, and always reports approved=false. The caller must verify archive provenance separately.
 
-The first observation establishes a baseline. Only a strict superset of the best verified invariant IDs advances it. Replacing a passing check with a different one, regressing, or recovering to the previous best counts as stagnation. The second consecutive such observation stops that series. The host uses one snapshot per review round inside a dispatch. Duplicate snapshots in the live loop remain a cycle error. Existing safety, budget, contract and dispatch limits still apply. This metric measures predicate coverage only. It cannot establish fewer human objections, cheaper inference or better runtime behavior.
+With version 2, every complete panel gets a score after its votes are validated. The initial panel or a sealed prior rejection establishes the reference. A new revision must satisfy every invariant, retain at least as many simultaneous approvals and have at most as many distinct objections as the best panel. At least one of those two counts must strictly improve. A tie, a tradeoff, a regression or a return to the old best consumes one step. An improvement resets the counter. Two consecutive misses stop the dispatch. Only fresh unanimous approval with every invariant satisfied can pass. Incomplete panels, technical errors and retries cannot consume a step. Existing budget, cycle, contract and dispatch guards still apply.
+
+Objections are distinct by reviewer, artifact of origin and whitespace-normalized issue. The receipt also compares the last two panels and records disappeared, added and reappearing objections and lost approvals. A rewording can look like one disappearance and one addition. These are observations about text, not proof of semantic resolution. Exchanging one objection for another does not improve the count. No vote carries over to another snapshot.
+
+To replay the panel metric, include the three original votes in the votes property of every session. Supply the same register throughout and distinct snapshot IDs. The verifier reconstructs the historical session from its snapshot and requires all three votes. The old replay format without votes retains its separate invariant coverage statistic for historical comparisons. Live registered panels never use that statistic. The detached auditor checks both receipt versions.
 
 ## Verification
 

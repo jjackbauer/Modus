@@ -312,7 +312,13 @@ internal sealed partial class WebProduction
             }
             if (round == 0) Require(findings.Count > 0 && findings.All(f => f.S("origin") != "contract"),
                 "require unresolved owned findings");
-            if (decisions != null) RouteDecisions(decisions.O("evidence"), current, findings, vetoes);
+            if (decisions != null)
+            {
+                var observation = artifacts.A("decisionHistory").Last()!.AsObject();
+                ScorePanel(progress, observation, record.O("votes"));
+                Event("panel-scored", new { round, snapshot, receipt = Digest(observation) });
+                RouteDecisions(decisions.O("evidence"), current, findings, vetoes);
+            }
             if (findings.Count == 0)
             {
                 ValidateVotes(record.O("votes"), Reviewers);
