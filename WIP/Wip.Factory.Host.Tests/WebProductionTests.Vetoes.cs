@@ -106,6 +106,19 @@ public partial class WebProductionTests
     }
 
     [Fact]
+    public async Task Resolve_GivenSectionConsolidation_RejectsMixedEditsAndRechecksNewProtocol()
+    {
+        const string mixed = """{"edits":{"protocol/*":["b"],"protocol/0":"c"},"rationale":"ambiguous"}""";
+        const string compact = """{"edits":{"protocol/*":["settled","only once"]},"rationale":"single rule"}""";
+        var script = new Script(Yes, Veto, Yes, mixed, compact, Compatible, Yes, Yes, Yes);
+        var result = await WebProduction.ProduceAsync(Seed(), Options, script, "rev", "run", policy: Routed);
+        Assert.True(result.S("state") == "design-approved", Encode(result["events"]));
+        Assert.Equal(["settled", "only once"], result.O("artifacts").O("architecture").A("protocol").Strings());
+        Assert.Single(result.A("events"), e => e.S("kind") == "reformat");
+        Assert.All(script.Requests.Skip(5), request => Assert.Contains("settled", Encode(request)));
+    }
+
+    [Fact]
     public async Task Resolve_GivenFrozenContractVeto_StopsWithoutApproval()
     {
         var script = new Script(Yes, Yes, Veto.Replace("architecture", "contract"));

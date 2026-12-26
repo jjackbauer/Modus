@@ -76,7 +76,15 @@ internal sealed partial class WebProduction
                 (origin == "design" && parts[0] is not ("screens" or "accessibility" or "system")) ||
                 (origin == "inventory" && parts[0] is not ("routes" or "roleMatrix" or "milestones" or "requirements")))
                 throw new JsonException("edit must address an owned array row");
-            if (parts[1] == "+")
+            if (parts[1] == "*")
+            {
+                if (origin == "inventory" || parts[0] == "screens" ||
+                    edits.Count(pair => pair.Key.StartsWith(parts[0] + "/", StringComparison.Ordinal)) != 1 ||
+                    value is not JsonArray { Count: > 0 } compact || !compact.All(Text))
+                    throw new JsonException("replace only a complete text section without other edits to that section");
+                result[parts[0]] = compact.DeepClone();
+            }
+            else if (parts[1] == "+")
             {
                 if (value is not JsonArray { Count: > 0 } additions || origin == "inventory")
                     throw new JsonException("append requires an array of new rows in architecture or design");
@@ -162,7 +170,7 @@ internal sealed partial class WebProduction
         empty edits and explain compatibility. Every direct finding requires a substantive repair.
         """;
 
-    private static string RepairPrompt(string origin)
+    private static string RepairPrompt(string origin, bool consolidate)
     {
         var example = origin switch
         {
@@ -183,7 +191,18 @@ internal sealed partial class WebProduction
             "architecture" => "Walk each reported interaction from its setup, through the first request, concurrency, commit, replay and restart. Specify ordering, authority, lifecycle and recovery once per operation. Ensure reads, version sources and transitions needed by the UI actually exist.",
             _ => "Name a single focus and announcement owner per state. Specify exact visible copy, errors and recovery. Ensure action visibility and geometry agree across screen, overlay and system definitions. Define future visual comparisons against these proposed states."
         };
-        return ChangeInstructions + "\n" + focus + "\nYour sole writable artifact is " + origin +
+        var consolidation = consolidate ? """
+            The current document is long and repetitive. Consolidate conflicting text sections into a concise
+            standalone normative version. You may replace a complete array of strings using field/* as the key
+            and a nonempty array of strings as its value. No other edits to that section in the same response.
+            Never use /* for screens or inventory. Retain all supported operations and required behaviors.
+            For architecture, prioritize protocol/* and decisions/* with one authoritative definition per operation.
+            No numeric references into a reordered array. Preserve consumers by using stable operation names.
+            For design, prioritize system/* and accessibility/* with a single definitive rule per state.
+            Keep screen IDs, routes and all journeys. Reconcile screen rows with the consolidated rules.
+            Aim for fewer than 5500 output tokens. Never drop a requirement for brevity.
+            """ : "";
+        return ChangeInstructions + "\n" + focus + "\n" + consolidation + "\nYour sole writable artifact is " + origin +
             ". Output exactly two keys, rationale and edits. No other metadata. JSON example for shape only," +
             " replace the sample keys and values using actual writableRows. Use each key once.\n" + example;
     }
@@ -209,7 +228,7 @@ internal sealed partial class WebProduction
         JsonArray prior = request["priorFindings"]?.DeepClone().AsArray() ?? [];
         Require(prior.All(Text), "invalid prior findings");
         var seen = new HashSet<string>();
-        int rounds = actors.Policy.Comparison ? 8 : 3;
+        int rounds = !actors.Policy.Comparison ? 3 : (int)request["dispatchCents"]! < 50 ? 4 : 8;
         for (int round = 1; round <= rounds; round++)
         {
             inventory = current.O("inventory");
@@ -293,7 +312,8 @@ internal sealed partial class WebProduction
                     assigned, allFindings = findings, historicalFindings = prior, upstreamRepairs = Arr(changes.Where(c =>
                         (int)c!["round"]! == round).Select(c => c!["proposal"]!["rationale"])) });
                 Event("veto-routed", new { round, snapshot, origin, owner, context = Digest(input), assigned });
-                var proposal = await Ask(owner, RepairPrompt(origin), input, 16384,
+                var proposal = await Ask(owner, RepairPrompt(origin, round == 1 && origin != "inventory" &&
+                    Encode(source).Length > 40000), input, 16384,
                     validate: p => ApplyRepair(origin, source, p, assigned.Count != 0));
                 var result = ApplyRepair(origin, source, proposal, assigned.Count != 0);
                 next[origin] = result;

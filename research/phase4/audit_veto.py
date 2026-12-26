@@ -20,7 +20,12 @@ def apply_change(current, receipt, direct):
     for key, value in proposal['edits'].items():
         field, index = key.split('/')
         require(isinstance(item[field], list), 'owned field')
-        if index == '+':
+        if index == '*':
+            require(origin != 'inventory' and field != 'screens' and isinstance(value, list) and value
+                    and all(isinstance(x, str) and x.strip() for x in value)
+                    and sum(k.startswith(field + '/') for k in proposal['edits']) == 1, 'section')
+            item[field] = deepcopy(value)
+        elif index == '+':
             require(origin != 'inventory' and isinstance(value, list) and value, 'append')
             item[field].extend(deepcopy(value))
         else:
