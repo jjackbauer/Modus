@@ -131,15 +131,35 @@ internal sealed class FactoryInferenceLedger : DelegatingHandler
             turn.Pending = Obj(new { @event = "finish", id, status = "failed" });
         }
         var timer = Stopwatch.StartNew();
-        var response = await base.SendAsync(request, token);
+        HttpResponseMessage response;
+        try { response = await base.SendAsync(request, token); }
+        catch (HttpRequestException ex)
+        {
+            turn.Pending["transport"] = ex.HttpRequestError.ToString();
+            throw;
+        }
         try
         {
-            response.EnsureSuccessStatusCode();
+            turn.Pending["httpStatus"] = (int)response.StatusCode;
+            if (!response.IsSuccessStatusCode)
+            {
+                // Store only an allowlisted class. The vendor may echo private request content.
+                await response.Content.LoadIntoBufferAsync(64 * 1024, token);
+                var detail = await response.Content.ReadAsStringAsync(token);
+                string[] classes = ["insufficient balance", "invalid api key", "model not found",
+                    "response_format", "temperature", "thinking", "rate limit", "max_tokens", "context length"];
+                turn.Pending["category"] = classes.FirstOrDefault(c => detail.Contains(c, StringComparison.OrdinalIgnoreCase))
+                    ?? "provider refusal";
+                response.EnsureSuccessStatusCode();
+            }
+            turn.Pending["stage"] = "decode";
             await response.Content.LoadIntoBufferAsync(8 * 1024 * 1024, token);
             var root = Read(await response.Content.ReadAsStringAsync(token));
+            turn.Pending["stage"] = "model";
             var model = root.S("model");
             Require(model == modelId || modelId == "deepseek-flash" &&
                 model is "deepseek-v4-flash" or "deepseek-v4.1-flash" or "deepseek-v4.1-flash-1214");
+            turn.Pending["stage"] = "usage";
             var u = root.O("usage");
             int input = (int)u["prompt_tokens"]!, output = (int)u["completion_tokens"]!;
             bool flash = modelId == "deepseek-flash";

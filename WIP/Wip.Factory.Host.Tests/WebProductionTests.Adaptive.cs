@@ -55,6 +55,26 @@ public partial class WebProductionTests
     private static Task<JsonObject> Dispatch(JsonObject input, Vendor vendor, AdaptivePolicy policy) =>
         WebProduction.ProduceAsync(input, Options, vendor, "commit", "trial", policy: policy, keys: s => "mock-" + s);
 
+    private sealed class Refusal : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.PaymentRequired)
+            {
+                Content = new StringContent("Insufficient Balance sensitive echoed data")
+            });
+    }
+
+    [Fact]
+    public async Task Adaptive_GivenRefusal_RetainsReservationAndRedactsBody()
+    {
+        var output = await WebProduction.ProduceAsync(Implementation(), Options, new Refusal(), "commit", "trial");
+        var finish = Read(output.S("ledger").Split('\n')[2]).O("data");
+        Assert.Equal(402, (int)finish["httpStatus"]!);
+        Assert.Equal("insufficient balance", finish.S("category"));
+        Assert.DoesNotContain("sensitive echoed data", Encode(output));
+        Assert.Equal(1, (int)output["usage"]!["unpriced"]!);
+    }
+
     [Fact]
     public async Task Adaptive_GivenIndependentReview_UsesSeparateKeysAndTariffs()
     {
