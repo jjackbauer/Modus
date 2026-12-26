@@ -81,7 +81,7 @@ def verify_impact(parent, view, record, docs):
                 require(assessment['approve'], 'unsupported reversal')
                 action, effective = 'retain', votes[role]
             else:
-                require((len(passages) == 1 and contains(changed, passages[0])) or
+                require((len(passages) == 1 and (passages[0] in before or contains(changed, passages[0]))) or
                         (len(passages) == 2 and passages[0] not in passages[1] and passages[1] not in passages[0]
                          and all(contains([view[o] for o in OWNERS] + [docs], q) for q in passages)),
                         'impact citations')
@@ -115,7 +115,21 @@ def replay(request, response, run, revision, opening):
     if v['state'] not in ('design-hold', 'design-approved'):
         # Recover a fully decided prefix only when the next repair failed before producing any edits.
         rejected = [i for i, e in enumerate(v['events']) if e['kind'] == 'design-rejected']
-        if (request.get('rejectedPanel') and len(a.get('reviews', [])) == 1 and not rejected
+        if (request.get('conditionalApprovals') and v['state'] == 'hold'
+                and len(a.get('reviews', [])) == len(rejected) + 1
+                and len([e for e in v['events'] if e['kind'] == 'panel-opened']) == len(rejected) + 1):
+            opened = max(i for i,e in enumerate(v['events']) if e['kind'] == 'panel-opened')
+            tail = v['events'][opened+1:]
+            require(tail[-1]['kind'] == 'fault' and not any(e['kind'] in
+                    ('panel-scored', 'design-approved', 'design-rejected', 'artifact-reconciled') for e in tail),
+                    'unexpected partial panel')
+            rec = a['reviews'][-1]
+            partial = {e['role']:e['artifact'] for e in tail if e['kind'] == 'generated'}
+            require(not rec['votes'] and set(partial) < set(PANEL) and
+                    partial == {role:digest(vote) for role,vote in rec['assessments'].items()}, 'partial votes')
+            events_for_replay = v['events'][:opened+1]
+            result['incompletePanel'] = True
+        elif (request.get('rejectedPanel') and len(a.get('reviews', [])) == 1 and not rejected
                 and any(e['kind'] == 'panel-opened' for e in v['events'])):
             opened = next(i for i,e in enumerate(v['events']) if e['kind'] == 'panel-opened')
             events_for_replay = v['events'][:opened+1]
@@ -132,7 +146,7 @@ def replay(request, response, run, revision, opening):
     records = a['reviews']
     require(1 <= len(records) <= 8, 'round count')
     events = iter(e for e in events_for_replay if e['kind'] in
-                  ('decisions-checked', 'panel-scored', 'resumed-veto', 'panel-opened', 'generated', 'design-approved', 'design-rejected', 'veto-routed',
+                  ('decisions-checked', 'panel-scored', 'repair-restored', 'resumed-veto', 'panel-opened', 'generated', 'design-approved', 'design-rejected', 'veto-routed',
                    'artifact-reconciled', 'requested', 'retry-requested'))
     changes = iter(a['repairs'])
     seen = set()
@@ -144,6 +158,9 @@ def replay(request, response, run, revision, opening):
     individual = request.get('individualConvergence') is True
     conditional = request.get('conditionalApprovals') is True
     parent = None
+    pending = request.get('pendingRepairs')
+    if pending is not None:
+        require(conditional and pending and digest(pending) == request['pendingPin'], 'pending pin')
     if conditional:
         require(version == 2 and not individual and request['approvalPin'] == digest(dict(
             panel=request['rejectedPanel'], register=digest(spec), run=request['planning']['run'])), 'approval pin')
@@ -277,7 +294,7 @@ def replay(request, response, run, revision, opening):
             else:
                 context = digest(dict(current, snapshot=snapshot, priorFindings=previous))
             require(start['round'] == i and start['snapshot'] == snapshot and start['context'] == context, 'panel')
-            if result.get('incompletePanel'):
+            if result.get('incompletePanel') and i == len(records):
                 break
             votes = rec['votes']
             require(set(votes) == set(PANEL), 'missing reviewer')
@@ -327,6 +344,7 @@ def replay(request, response, run, revision, opening):
         previous = [x['issue'] for x in findings]
         active = False
         upstream = []
+        restored = []
         for origin, owner in OWNERS.items():
             assigned = [x for x in findings if x['origin'] == origin]
             active = active or bool(assigned)
@@ -347,12 +365,21 @@ def replay(request, response, run, revision, opening):
                     route['owner'] == owner and route['assigned'] == assigned and route['context'] == digest(view), 'routing')
             receipt = next(changes)
             require(receipt['round'] == i and receipt['origin'] == origin and receipt['snapshot'] == snapshot, 'receipt')
-            generated({owner: receipt['proposal']}, route['context'])
+            if i == 0 and pending is not None:
+                saved = pending[len(restored)]
+                evt = take('repair-restored')
+                require(evt['origin'] == origin and evt['receipt'] == digest(saved)
+                        and dict(saved, round=0) == receipt, 'restored producer')
+                restored.append(saved)
+            else:
+                generated({owner: receipt['proposal']}, route['context'])
             apply_change(current, receipt, assigned)
             require(take('artifact-reconciled')['receipt'] == digest(receipt), 'commit')
             upstream.append(receipt['proposal']['rationale'])
             result['changes'].append(dict(round=i, origin=origin, owner=owner, assigned=len(assigned),
                                           edits=len(receipt['proposal']['edits'])))
+        if i == 0 and pending is not None:
+            require(restored == pending, 'pending set')
     require(next(events, None) is None and next(changes, None) is None, 'extra evidence')
     require(result['approved'] == (v['state'] == 'design-approved') and
             all(current[k] == a[k] for k in current), 'final version')

@@ -57,6 +57,14 @@ class AuditTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'impact citations'):
             verify()
 
+    def test_recovered_panel_replays_producers_and_checks_current_votes(self):
+        folder = Path(os.environ['WIP_EXPERIMENT_EXPORT'])
+        request = json.loads((folder / 'recovered-request.json').read_bytes())
+        response = json.loads((folder / 'recovered-response.json').read_bytes())
+        result = replay(request, response, 'run', 'revision', Decimal('0.75'))
+        self.assertTrue(result['approved'])
+        self.assertEqual(3, result['calls'])
+
     def test_decision_gate_and_tampering(self):
         folder = Path(os.environ['WIP_EXPERIMENT_EXPORT'])
         request = json.loads((folder / 'decision-request.json').read_bytes())

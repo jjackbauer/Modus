@@ -89,7 +89,9 @@ When both revisions are eligible, a previously approving reviewer sees their own
 | renew | Approve after reassessing an affected premise | New affirmative ballot |
 | reopen | Veto with a counterexample and an owned finding | New negative ballot |
 
-Renewal and reopening require a verbatim passage from a changed current row or two distinct passages from current material describing a conflict. The host cannot establish semantic contradiction from literal matches alone. A prior veto always receives a full review. Any loss of invariant eligibility prevents retention. A new register requires new review evidence.
+Renewal and reopening require the exact key of a changed row, a verbatim passage from a changed current row or two distinct passages from current material describing a conflict. The host cannot establish semantic contradiction from literal matches alone. A prior veto always receives a full review. Any loss of invariant eligibility prevents retention. A new register requires new review evidence.
+
+After an interrupted panel, the controller can send its audited ordered producer receipts in `pendingRepairs` with their digest as `pendingPin`. The host replays those edits against the last complete rejection, checks owners and before/after digests, and collects a completely new panel on the recovered version. Partial votes never enter the score.
 
 Each review stores raw model outputs in `assessments` and effective ballots in `votes`. The decision history binds both digests, role, action and contextual input. Replay the raw ledger and the seed with `audit_veto.py` to verify continuity. Use the effective ballots with `decision-replay` to independently verify scores and stopping. Design approval is separate from product qualification.
 

@@ -282,6 +282,10 @@ internal sealed partial class WebProduction
             if ((int)request["dispatchCents"]! < 25) rounds = 1;
         }
         PriorPanel? parent = null;
+        var pending = request["pendingRepairs"]?.AsArray();
+        if (pending != null)
+            Require(Conditional && pending.Count > 0 && request.S("pendingPin") == Digest(pending),
+                "unbound pending repairs");
         if (Conditional)
             Require(resume != null && register != null && !progress.Individual &&
                 request.S("approvalPin") == Digest(Obj(new { panel = resume, register = actors.Policy.DecisionPin,
@@ -406,6 +410,10 @@ internal sealed partial class WebProduction
             var repairs = ArtifactVetoRouter.Route(graph, reviewers, vetoes);
             if (actors.Meter.MaxCalls - actors.Meter.Count < repairs.Count + Reviewers.Length) break;
             var next = current.DeepClone().AsObject();
+            var restored = round == 0 ? pending : null;
+            if (restored != null)
+                Require(restored.Select(p => p.S("origin")).SequenceEqual(repairs.Select(r => r.Producer.Id.Value)),
+                    "incomplete producer set");
             foreach (var repair in repairs)
             {
                 string origin = repair.Producer.Id.Value;
@@ -434,9 +442,18 @@ internal sealed partial class WebProduction
                 var prompt = RepairPrompt(origin, round == 1 && origin != "inventory" && Encode(source).Length > 40000);
                 if (decisions != null)
                     prompt += " Check all registered invariants for your origin against the edited rows. Keep SameRow literals together, including defaults. Preserve the substance of each choice and report conflicts in the rationale.";
-                var proposal = await Ask(owner, prompt, input, 16384,
-                    validate: p => ApplyRepair(origin, source, p, assigned.Count != 0));
+                // Replay only producer output from the interrupted panel. All reviewers run again.
+                var saved = restored?.Single(p => p.S("origin") == origin);
+                var proposal = saved == null
+                    ? await Ask(owner, prompt, input, 16384, validate: p => ApplyRepair(origin, source, p, assigned.Count != 0))
+                    : saved.O("proposal").DeepClone().AsObject();
                 var result = ApplyRepair(origin, source, proposal, assigned.Count != 0);
+                if (saved != null)
+                {
+                    Require(saved.S("owner") == owner && saved.S("snapshot") == snapshot &&
+                        saved.S("before") == Digest(source) && saved.S("after") == Digest(result), "repair drift");
+                    Event("repair-restored", new { origin, receipt = Digest(saved) });
+                }
                 next[origin] = result;
                 var receipt = Obj(new { round, snapshot, origin, owner, before = Digest(source), after = Digest(result), proposal });
                 changes.Add(receipt);

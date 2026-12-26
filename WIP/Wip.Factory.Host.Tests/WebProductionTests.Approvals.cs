@@ -82,6 +82,42 @@ public partial class WebProductionTests
     }
 
     [Fact]
+    public async Task Resolve_GivenInterruptedPanel_ReplaysBoundEditsAndRequestsAllAssessments()
+    {
+        var input = ApprovalSeed();
+        var policy = Pin(input) with { Comparison = true };
+        var original = await WebProduction.ProduceAsync(input, Options,
+            new Script(Fix, Compatible, Keep, Yes, Keep), "revision", "run", policy: policy);
+        var pending = original.O("artifacts").A("repairs").DeepClone().AsArray();
+        foreach (var receipt in pending) receipt!["round"] = 1;
+        input["pendingRepairs"] = pending;
+        input["pendingPin"] = Digest(pending);
+        var renew = Read(Keep);
+        renew["impact"] = "renew";
+        renew["quotes"] = new JsonArray("architecture/protocol/0");
+        var script = new Script(Encode(renew), Yes, Keep);
+        var result = await WebProduction.ProduceAsync(input, Options, script, "revision", "run", policy: policy);
+        Assert.True(result.S("state") == "design-approved", Encode(result["events"]));
+        Assert.Equal(3, script.Requests.Count);
+        Assert.Equal(original.O("artifacts").S("approvedSnapshot"), result.O("artifacts").S("approvedSnapshot"));
+        if (Environment.GetEnvironmentVariable("WIP_EXPERIMENT_EXPORT") is { } folder)
+        {
+            Directory.CreateDirectory(folder);
+            result["wallMs"] = result["usage"]!["wallMs"]!.DeepClone();
+            var response = Obj(new { input = Digest(input), run = "run", revision = "revision",
+                results = new { resolution = result } });
+            File.WriteAllText(Path.Combine(folder, "recovered-request.json"), Encode(input));
+            File.WriteAllText(Path.Combine(folder, "recovered-response.json"), Encode(response));
+        }
+        pending[0]!["after"] = "wrong";
+        input["pendingPin"] = Digest(pending);
+        var refused = new Script();
+        var denial = await WebProduction.ProduceAsync(input, Options, refused, "revision", "run", policy: policy);
+        Assert.Equal("hold", denial.S("state"));
+        Assert.Empty(refused.Requests);
+    }
+
+    [Fact]
     public void Assess_GivenDriftOrUnsubstantiatedVeto_RefusesCarry()
     {
         var prior = new ConditionalApproval(new("role"), new("before"), new("register"), new("vote"));
