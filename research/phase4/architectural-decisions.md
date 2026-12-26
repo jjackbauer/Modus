@@ -68,13 +68,30 @@ The factory resolves the owner from the artifact graph. Only direct violations b
 
 Run `dotnet run --project WIP/Wip.Factory.Host -c Release -- factory decision-replay < batch.json` with .NET 10. Input has contract, register, pin, work (the frozen work array), and sessions. Each session supplies a distinct session ID in the session property, source with inventory, architecture and design, and snapshot computed over the three fields plus contract. Use the canonical digest described above. Supply the history in order when continuing an offline campaign. The command reads no credentials, calls no models, and always reports approved=false. The caller must verify archive provenance separately.
 
-With version 2, every complete panel gets a score after its votes are validated. The initial panel or a sealed prior rejection establishes the reference. A new revision must satisfy every invariant, retain at least as many simultaneous approvals and have at most as many distinct objections as the best panel. At least one of those two counts must strictly improve. A tie, a tradeoff, a regression or a return to the old best consumes one step. An improvement resets the counter. Two consecutive misses stop the dispatch. Only fresh unanimous approval with every invariant satisfied can pass. Incomplete panels, technical errors and retries cannot consume a step. Existing budget, cycle, contract and dispatch guards still apply.
+With version 2, every complete panel gets a score after its votes are validated. The initial panel or a sealed prior rejection establishes the reference. A new revision must satisfy every invariant, retain at least as many simultaneous approvals and have at most as many distinct objections as the best panel. At least one of those two counts must strictly improve. A tie, a tradeoff, a regression or a return to the old best consumes one step. An improvement resets the counter. Two consecutive misses stop the dispatch. All roles must affirm the current revision and every invariant must pass. Incomplete panels, technical errors and retries cannot consume a step. Existing budget, cycle, contract and dispatch guards still apply.
 
-Objections are distinct by reviewer, artifact of origin and whitespace-normalized issue. The receipt also compares the last two panels and records disappeared, added and reappearing objections and lost approvals. A rewording can look like one disappearance and one addition. These are observations about text, not proof of semantic resolution. Exchanging one objection for another does not improve the count. No vote carries over to another snapshot.
+Objections are distinct by reviewer, artifact of origin and whitespace-normalized issue. The receipt also compares the last two panels and records disappeared, added and reappearing objections and lost approvals. A rewording can look like one disappearance and one addition. These are observations about text, not proof of semantic resolution. Exchanging one objection for another does not improve the count. By default every revision requires three entirely new votes.
 
 To replay the panel metric, include the three original votes in the votes property of every session. Supply the same register throughout and distinct snapshot IDs. The verifier reconstructs the historical session from its snapshot and requires all three votes. The old replay format without votes retains its separate invariant coverage statistic for historical comparisons. Live registered panels never use that statistic. The detached auditor checks both receipt versions.
 
 For a sealed continuation after an interruption, the controller may supply convergencePrefix with the complete previous rejected session sources, snapshots and votes, plus prefixPin over that array. Verify provenance using the original ledgers before sealing the request. The host recomputes eligibility and the streak from those panels, refuses terminal or repeated snapshots, and never gives the previous ballots to the new reviewers. When resuming a rejectedPanel for repair, omit that panel from the prefix because round zero scores it once. An unresolved conflict of the frozen inputs still blocks the current dispatch.
+
+## Conditional approval
+
+Set `conditionalApprovals` to true on a sealed registered `resolve-veto` comparison with an independently verified `rejectedPanel`. Set `approvalPin` to the canonical digest of an object with three properties. Use the complete rejected panel for `panel`, the decision register digest for `register`, and the original planning run ID for `run`. The controller must verify the source run and ledger before sealing. The digest binds the input and cannot authenticate the original run by itself. Leave `individualConvergence` off to stop after two consecutive misses against the best panel.
+
+When both revisions are eligible, a previously approving reviewer sees their own effective vote, the complete current snapshot and the previous values of all changed rows. All roles still make a real assessment each round. A missing or malformed assessment cannot pass. The reviewer judges whether the change matters to their reasoning. The host verifies the cited text and the consistency of the decision.
+
+| Action | Current assessment | Effective ballot |
+| --- | --- | --- |
+| fresh | No eligible prior approval | Current full review |
+| retain | Approve with previous premises intact and empty quotes | Exact previous affirmative ballot |
+| renew | Approve after reassessing an affected premise | New affirmative ballot |
+| reopen | Veto with a counterexample and an owned finding | New negative ballot |
+
+Renewal and reopening require a verbatim passage from a changed current row or two distinct passages from current material describing a conflict. The host cannot establish semantic contradiction from literal matches alone. A prior veto always receives a full review. Any loss of invariant eligibility prevents retention. A new register requires new review evidence.
+
+Each review stores raw model outputs in `assessments` and effective ballots in `votes`. The decision history binds both digests, role, action and contextual input. Replay the raw ledger and the seed with `audit_veto.py` to verify continuity. Use the effective ballots with `decision-replay` to independently verify scores and stopping. Design approval is separate from product qualification.
 
 ## Verification
 
