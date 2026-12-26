@@ -246,7 +246,21 @@ internal sealed partial class WebProduction
             Require(source.S("files") == Digest(candidate) && decision.S("context") == Digest(review) &&
                 prior.IndexOf(source) < prior.IndexOf(decision) && prior.IndexOf(prior.Single(x => x.S("kind") == "generated")) < prior.IndexOf(source));
         }
-        var verdict = await Ask("delivery-review", (review.ContainsKey("scope") ? "Assess this scoped increment. Distinguish unrelated pending milestone work from regressions and unmet obligations of this change. " : "") + "Inspect actual changes, unchanged callers, lifecycle, storage, integration, clean startup and false passes against milestone obligations. Never infer execution. Return {approve:boolean,blockers:[{path,defect,requirement}],unverified:[],evidence:[{path,line,trace,negative}]}. Give each changed file a concrete trace and counterexample on a changed line. List missing runtime evidence under unverified. No release authority.", review, ReviewLimit);
+        void ValidateDelivery(JsonObject candidateVote)
+        {
+            CheckDesignVote(candidateVote);
+            if (candidateVote["unverified"] is not JsonArray)
+                throw new System.Text.Json.JsonException("include unverified as an array of pending runtime checks");
+            if (!(bool)candidateVote["approve"]!) return;
+            foreach (var (path, info) in coordinates)
+                if (!candidateVote.A("evidence").OfType<JsonObject>().Any(row =>
+                        Text(row["path"]) && row.S("path") == path && Text(row["trace"]) && Text(row["negative"]) &&
+                        Covers(new JsonArray(row.DeepClone()), path, info)))
+                    throw new System.Text.Json.JsonException("missing changed-line trace and negative for " + path +
+                        ". Cite an integer line inside changedLines. Keep all objections.");
+        }
+        var verdict = await Ask("delivery-review", (review.ContainsKey("scope") ? "Assess this scoped increment. Distinguish unrelated pending milestone work from regressions and unmet obligations of this change. " : "") + "Inspect actual changes, unchanged callers, lifecycle, storage, integration, clean startup and false passes against milestone obligations. Never infer execution. Return {approve:boolean,blockers:[{path,defect,requirement}],unverified:[],evidence:[{path,line,trace,negative}]}. Give each changed file a concrete trace and counterexample on a changed line. List missing runtime evidence under unverified. No release authority.", review, ReviewLimit,
+            validate: review.ContainsKey("scope") ? ValidateDelivery : null);
         artifacts["review"] = verdict;
         bool pass = Approval(verdict);
         Require(verdict["unverified"] is JsonArray);
