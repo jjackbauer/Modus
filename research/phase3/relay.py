@@ -23,7 +23,8 @@ from pathlib import Path
 
 from nacl.public import Box, PrivateKey, PublicKey
 
-BRANCH = "research/phase-iii-fidelis-generalization"
+COMPARISON = os.environ.get("WIP_PHASE_IV") == "design-comparison"
+BRANCH = "feature/fidelis-wip-runtime" if COMPARISON else "research/phase-iii-fidelis-generalization"
 REPO = "jjackbauer/Modus"
 DISPATCH = Path(__file__).with_name("dispatch.json")
 LIMIT = 960_000
@@ -203,9 +204,13 @@ def infer(payload):
     # No dynamic module, file, command or tool is selected by a message.
     host = Path(__file__).resolve().parents[2] / "WIP/Wip.Factory.Host/bin/Release/net10.0/Wip.Factory.Host.dll"
     # Only the fixed host receives plaintext, never argv, files, or job logs.
-    child = subprocess.run(["dotnet", str(host), "factory", "web-produce"],
-                           input=encode(payload), stdout=subprocess.PIPE,
-                           stderr=subprocess.DEVNULL, timeout=1050, check=True)
+    env = os.environ.copy()
+    if COMPARISON:
+        env["WIP_TRIAL_INPUT_SHA256"] = payload["input"]
+        payload = payload["request"]
+    child = subprocess.run(["dotnet", str(host), "factory", "web-compare" if COMPARISON else "web-produce"],
+                           env=env, input=encode(payload), stdout=subprocess.PIPE,
+                           stderr=subprocess.DEVNULL, timeout=6150 if COMPARISON else 1050, check=True)
     return parse(child.stdout)
 
 

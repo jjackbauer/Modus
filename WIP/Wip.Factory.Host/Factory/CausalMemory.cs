@@ -40,6 +40,9 @@ internal sealed class CausalMemory(AdaptivePolicy policy, string product)
     internal Dictionary<string, string> Resolve(string role)
     {
         var selected = new Dictionary<string, string>();
+        // Experimental intervention for a previously observed designer serialization failure.
+        // This never promotes a rule into the persistent, evidence-backed set.
+        if (policy.TrialFormatLesson && role == "designer") selected["format"] = Rules["format"];
         if (policy.Memory == MemoryScope.Off || policy.EvidencePin == null) return selected;
         var data = Read(File.ReadAllText(Path.Combine(policy.Store!, "pairs.json")));
         Require(Digest(data) == policy.EvidencePin && (int)data["version"]! == 1, "memory pin mismatch");

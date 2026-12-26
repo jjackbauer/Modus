@@ -18,7 +18,7 @@ public sealed record ModelTariff(ModelId Model, int Cached, int Fresh, int Outpu
 }
 
 public sealed record RoutingPolicy(int Version, RoutingMode Mode, ModelTariff Primary,
-    ModelTariff? Expert = null, int EscalateAfter = 2, bool ExpertReview = false, int InterventionLimit = 2)
+    ModelTariff? Expert = null, int EscalateAfter = 2, bool ExpertReview = false, int InterventionLimit = 2, bool ThinkingExpert = false)
 {
     public static RoutingPolicy Default => new(1, RoutingMode.Economy, new(new("deepseek-flash"), 3, 150, 600));
 
@@ -27,7 +27,8 @@ public sealed record RoutingPolicy(int Version, RoutingMode Mode, ModelTariff Pr
         Primary.Validate();
         Expert?.Validate();
         if (Version != 1 || !Enum.IsDefined(Mode) || EscalateAfter < 1 || InterventionLimit is < 1 or > 14 ||
-            Expert?.Model == Primary.Model ||
+            (ThinkingExpert ? Primary.Model.Value != "deepseek-flash" || Expert != Primary :
+                Expert?.Model == Primary.Model) ||
             ((Mode != RoutingMode.Economy || ExpertReview) && Expert == null))
             throw new InvalidDataException("invalid route policy");
     }

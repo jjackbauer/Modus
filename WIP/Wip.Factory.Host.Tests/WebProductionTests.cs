@@ -21,8 +21,12 @@ public partial class WebProductionTests
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
             var payload = Read(await request.Content!.ReadAsStringAsync(token));
-            Requests.Add(payload);
-            var content = responses[Requests.Count - 1];
+            string content;
+            lock (Requests)
+            {
+                content = responses[Requests.Count];
+                Requests.Add(payload);
+            }
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent(Encode(Obj(new

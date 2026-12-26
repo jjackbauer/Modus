@@ -16,7 +16,7 @@ internal enum MemoryScope { Off, Agent, Product, Domain, Factory }
 
 internal sealed record AdaptivePolicy(RoutingPolicy Routing, ContextMode Context = ContextMode.Baseline,
     ScheduleMode Schedule = ScheduleMode.Fixed, int Workers = 1, MemoryScope Memory = MemoryScope.Off,
-    string? Store = null, int ContextBudget = 1_048_576, string? EvidencePin = null, string? ReviewPin = null)
+    string? Store = null, int ContextBudget = 1_048_576, string? EvidencePin = null, string? ReviewPin = null, bool TrialFormatLesson = false)
 {
     internal static AdaptivePolicy Baseline => new(RoutingPolicy.Default);
     internal static AdaptivePolicy Load()
@@ -48,7 +48,8 @@ internal sealed record AdaptivePolicy(RoutingPolicy Routing, ContextMode Context
         Require(ReviewPin == null || Store != null && Schedule != ScheduleMode.Fixed);
         Require(Workers is >= 1 and <= 8 && ContextBudget is > 0 and <= 1_048_576);
         Require(Store == null || Path.IsPathFullyQualified(Store));
-        Require(Memory == MemoryScope.Off || Store != null && Context != ContextMode.Baseline);
+        Require(Memory == MemoryScope.Off || Store != null);
+        Require(!TrialFormatLesson || Memory == MemoryScope.Agent && EvidencePin == null);
     }
 }
 

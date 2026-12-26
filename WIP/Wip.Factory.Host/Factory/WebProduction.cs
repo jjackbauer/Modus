@@ -148,7 +148,7 @@ internal sealed partial class WebProduction(JsonObject request, FactoryArtifactS
             var prompt = consult
                 ? "Suggest one discriminating check for the current failure. Return {advice:string}. No edits or verdict."
                 : task;
-            var version = route.Tariff == routing.Primary ? 1 : 2;
+            var version = route.Kind == RouteKind.Primary ? 1 : 2;
             if (version == 2) interventions++;
             Event(consult ? "consult-requested" : retry == null ? "requested" : "retry-requested", new
             {

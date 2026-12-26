@@ -64,6 +64,36 @@ public partial class WebProductionTests(ITestOutputHelper log)
         }
     }
 
+    [Fact]
+    public async Task Adaptive_GivenSixArmPilot_IsolatesEachMechanism()
+    {
+        var root = Directory.CreateTempSubdirectory();
+        try
+        {
+            var plan = await WebProduction.ProduceAsync(Input(), Options, new Script(PlanResponses()), "base", "one");
+            plan.O("artifacts")["reviews"] = new JsonArray();
+            var request = Input();
+            request["event"] = "design";
+            request["planning"] = plan;
+            request["dispatchCents"] = 60;
+            var arms = AdaptiveExperiment.Arms(root.FullName).ToArray();
+            Assert.Equal(6, arms.Length);
+            foreach (var (arm, policy) in arms)
+            {
+                var script = new Script(PlanResponses()[2..]);
+                var result = await WebProduction.ProduceAsync(request.DeepClone().AsObject(), Options,
+                    script, "revision", arm, policy: policy);
+                Assert.True(result.S("state") == "design-approved", Encode(result["events"]));
+                Assert.Equal(4, script.Requests.Count);
+                Assert.Equal(arm is "memory" or "combined", Encode(script.Requests[0]).Contains("escape every literal"));
+                Assert.Equal(arm is "router" or "combined", script.Requests[1]["thinking"].S("type") == "enabled");
+                Assert.Equal(arm is "context" or "combined", policy.Context == ContextMode.Cached);
+                Assert.Equal(arm is "scheduler" or "combined", result.A("events").Any(x => x.S("kind") == "schedule"));
+            }
+        }
+        finally { root.Delete(true); }
+    }
+
     private static JsonObject Pairs(int count, bool regression = false)
     {
         var pairs = new JsonArray();

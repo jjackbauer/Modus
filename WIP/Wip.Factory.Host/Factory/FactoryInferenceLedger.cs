@@ -83,7 +83,12 @@ internal sealed class FactoryInferenceLedger : DelegatingHandler
         Require(payload.S("model") == modelId && turn.Id == 0 && payload["tools"] is null);
         if (modelId != "deepseek-flash") Require(request.RequestUri == binding.Endpoint);
         payload["max_tokens"] = limit;
-        if (modelId == "deepseek-flash") payload["response_format"] = Obj(new { type = "json_object" });
+        if (modelId == "deepseek-flash")
+        {
+            payload["response_format"] = Obj(new { type = "json_object" });
+            if (policy.Routing.ThinkingExpert && turn.Route.Kind != RouteKind.Primary)
+                payload["thinking"] = Obj(new { type = "enabled" });
+        }
         string body = Encode(payload);
         request.Content = new StringContent(body, Encoding.UTF8, "application/json");
         int upper = Encoding.UTF8.GetByteCount(body) + 1024;
