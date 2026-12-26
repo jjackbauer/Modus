@@ -116,6 +116,9 @@ internal sealed partial class WebProduction
 
     private const string OriginInstructions = """
         Independently assess the complete current inventory, architecture and design against the frozen contract.
+        This decision precedes implementation. Distinguish what must be specified now from what must be
+        measured later. Flag missing or contradictory specifications and any fabricated result or sign-off.
+        Runtime traces, named execution results, screenshots and test reports belong to later execution gates.
         Inspect end-to-end journeys and negative cases. Recheck the affected cases in regressionCases alongside
         all other requirements. Evaluate only the current snapshot. Cross-check across sections before declaring
         anything missing. These are proposed specifications, not claims of runtime success. A design verdict is
@@ -142,6 +145,14 @@ internal sealed partial class WebProduction
         Keep supported reads, writes, transitions and error responses explicit. Trace all related interaction
         states, labels, accessible names and geometry. Distinguish internal descriptions from literal UI text.
         Recheck actual rows before acting on historicalFindings. They are history and can be obsolete.
+        Consolidate the affected definitions. Use a single source per rule, with short references elsewhere.
+        Replace obsolete clauses instead of adding exceptions or descriptions of previous revisions.
+        Separate design requirements from later verification. Remove every invented approval, placeholder
+        evidence reference and unsupported release claim, including from related rows. State exactly what
+        the future verifier must observe, never assert that a future review or capture already occurred.
+        Historical review records are not part of the specification. Keep the artifact concise.
+        The inventory owns what to observe, architecture owns how the protocol works, and design owns how
+        the user experiences it. Refer to upstream definitions rather than copying mutable protocol details.
         Return a JSON object with rationale (nonempty string) and edits (object). Keys are exact owned row keys
         from writableRows. Each value completely replaces the row, matching its original JSON type.
         For a NEW row use the key field/+ with an array of new rows, never append to inventory.
@@ -166,7 +177,13 @@ internal sealed partial class WebProduction
                 """,
             _ => throw new InvalidDataException("unknown artifact")
         };
-        return ChangeInstructions + "\nYour sole writable artifact is " + origin +
+        var focus = origin switch
+        {
+            "inventory" => "Specify prerequisites and observable outcomes. Avoid dictating DTO fields or internal persistence. Preserve all original test obligations and identify future evidence as pending.",
+            "architecture" => "Walk each reported interaction from its setup, through the first request, concurrency, commit, replay and restart. Specify ordering, authority, lifecycle and recovery once per operation. Ensure reads, version sources and transitions needed by the UI actually exist.",
+            _ => "Name a single focus and announcement owner per state. Specify exact visible copy, errors and recovery. Ensure action visibility and geometry agree across screen, overlay and system definitions. Define future visual comparisons against these proposed states."
+        };
+        return ChangeInstructions + "\n" + focus + "\nYour sole writable artifact is " + origin +
             ". Output exactly two keys, rationale and edits. No other metadata. JSON example for shape only," +
             " replace the sample keys and values using actual writableRows. Use each key once.\n" + example;
     }
