@@ -5,6 +5,7 @@ from decimal import Decimal
 import json
 from pathlib import Path
 
+from audit_decisions import evaluate, violations
 from audit import check_ledger, design_coverage, digest, require
 
 OWNERS = {'inventory': 'requirements', 'architecture': 'strategic', 'design': 'designer'}
@@ -80,10 +81,18 @@ def replay(request, response, run, revision, opening):
     records = a['reviews']
     require(1 <= len(records) <= 8, 'round count')
     events = iter(e for e in events_for_replay if e['kind'] in
-                  ('resumed-veto', 'panel-opened', 'generated', 'design-approved', 'design-rejected', 'veto-routed',
+                  ('decisions-checked', 'resumed-veto', 'panel-opened', 'generated', 'design-approved', 'design-rejected', 'veto-routed',
                    'artifact-reconciled', 'requested', 'retry-requested'))
     changes = iter(a['repairs'])
     seen = set()
+    spec = request.get('decisionRegister')
+    best, stagnant = None, 0
+    if spec is not None:
+        require(spec == a['decisionRegister'] and spec['version'] == 1 and spec['contract'] == request['digest']
+                and spec['decisions'] and len(a['decisionHistory']) == len(records) + int('rejectedPanel' in request),
+                'decision register')
+    else:
+        require(not any(k in a for k in ('decisionRegister', 'decisionHistory', 'approvedDecisions')), 'unsealed register')
 
     def take(kind):
         event = next(events)
@@ -111,6 +120,22 @@ def replay(request, response, run, revision, opening):
         iterations.insert(0, (0, request['rejectedPanel']))
     for i, rec in iterations:
         snapshot = digest(dict(current, contract=request['digest']))
+        extra = {}
+        if spec is not None:
+            require(stagnant < 2, 'progress exhausted')
+            evidence = evaluate(spec, current, snapshot)
+            verified = {c['id'] for d in evidence['decisions'] for c in d['checks'] if c['passed']}
+            advanced = best is not None and verified > best
+            if best is None or advanced:
+                best, stagnant = verified, 0
+            else:
+                stagnant += 1
+            entry = dict(session=f'{run}/{i}', evidence=evidence, advanced=advanced, stagnant=stagnant, stopped=stagnant >= 2)
+            event = take('decisions-checked')
+            require(entry == a['decisionHistory'][i - (0 if 'rejectedPanel' in request else 1)]
+                    and event['round'] == i and event['snapshot'] == snapshot and event['receipt'] == digest(entry)
+                    and (i == 0 or rec['decisionEvidence'] == digest(evidence)), 'decision receipt')
+            extra['decisions'] = dict(register=spec, evidence=evidence)
         if i == 0:
             start = take('resumed-veto')
             require(start['snapshot'] == rec['snapshot'] == snapshot and start['panel'] == digest(rec)
@@ -127,7 +152,7 @@ def replay(request, response, run, revision, opening):
                 cases = {case for w in json.loads(request['docs']['contracts/work.json'])['work'] for case in w['cases']}
                 affected = sorted(case for case in cases if any(case in text for text in previous))
                 require(start['regressionCases'] == affected, 'regression cases')
-                context = digest(dict(current, snapshot=snapshot, regressionCases=affected))
+                context = digest(dict(current, snapshot=snapshot, regressionCases=affected, **extra))
             else:
                 context = digest(dict(current, snapshot=snapshot, priorFindings=previous))
             require(start['round'] == i and start['snapshot'] == snapshot and start['context'] == context, 'panel')
@@ -146,7 +171,9 @@ def replay(request, response, run, revision, opening):
                 findings.append(dict(reviewer=reviewer, origin=issue['origin'], issue=issue['issue']))
         if i == 0:
             require(findings, 'cannot inherit approval')
-        else:
+        if spec is not None:
+            findings.extend(violations(evidence))
+        if i != 0:
             result['panels'].append(dict(snapshot=snapshot, votes={k: v['approve'] for k, v in votes.items()},
                                          blockers=len(findings), byOrigin={k: sum(x['origin'] == k for x in findings)
                                          for k in (*OWNERS, 'contract')}))
@@ -154,6 +181,8 @@ def replay(request, response, run, revision, opening):
                 e = take('design-approved')
                 require(i == len(records) and e['round'] == i and e['snapshot'] == a['approvedSnapshot'] == snapshot
                         and e['digest'] == a['approved'] == rec['digest'] and not held, 'approval')
+                if spec is not None:
+                    require(a['approvedDecisions'] == digest(dict(history=a['decisionHistory'], votes=votes)), 'decision approval')
                 result['approved'] = True
                 break
             reject = take('design-rejected')
@@ -177,7 +206,7 @@ def replay(request, response, run, revision, opening):
                 parent = {'architecture':'inventory','design':'architecture'}.get(origin)
                 other = {k: obj for k, obj in other.items() if k == parent}
             view = dict(origin=origin, snapshot=snapshot, writableRows=rows, otherArtifacts=other,
-                        assigned=assigned, allFindings=findings, upstreamRepairs=upstream)
+                        assigned=assigned, allFindings=findings, upstreamRepairs=upstream, **extra)
             if i == 0 or 'regressionCases' in start:
                 view['historicalFindings'] = [] if i == 0 else history
             route = take('veto-routed')

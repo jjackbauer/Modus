@@ -41,6 +41,20 @@ class AuditTests(unittest.TestCase):
     def verify(self):
         return replay(self.request, self.response, 'run', 'revision', Decimal('0.75'))
 
+    def test_decision_gate_and_tampering(self):
+        folder = Path(os.environ['WIP_EXPERIMENT_EXPORT'])
+        request = json.loads((folder / 'decision-request.json').read_bytes())
+        response = json.loads((folder / 'decision-response.json').read_bytes())
+        def verify():
+            return replay(request, response, 'run', 'r', Decimal('0.75'))
+        result = verify()
+        self.assertTrue(result['approved'])
+        self.assertEqual([1, 0], [p['blockers'] for p in result['panels']])
+        data = response['results']['resolution']['artifacts']
+        data['decisionHistory'][0]['evidence']['decisions'][0]['checks'][0]['passed'] = True
+        with self.assertRaisesRegex(ValueError, 'decision receipt'):
+            verify()
+
     def test_approved_fixture(self):
         self.assertTrue(self.verify()['approved'])
 

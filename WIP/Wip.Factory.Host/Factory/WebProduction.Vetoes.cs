@@ -224,9 +224,11 @@ internal sealed partial class WebProduction
         var architecture = artifacts.O("architecture");
         CheckSource("inventory", inventory);
         CheckSource("architecture", architecture);
+        var designInput = Obj(new { inventory, architecture });
+        AttachRegister(designInput);
         var design = request.S("event") == "resolve-veto"
             ? Plan.O("design").DeepClone().AsObject()
-            : await Ask("designer", DesignTask, Obj(new { inventory, architecture }), 16384);
+            : await Ask("designer", DesignTask, designInput, 16384);
         CheckSource("design", design);
         var current = Obj(new { inventory, architecture, design });
         if (request.S("event") == "resolve-veto")
@@ -255,6 +257,8 @@ internal sealed partial class WebProduction
             Require(seen.Add(snapshot), "repair cycle");
             foreach (var field in Origins) artifacts[field] = current[field]!.DeepClone();
             var record = Obj(new { snapshot, design, digest = Digest(design), votes = new { } });
+            var decisions = InspectDecisions(current, snapshot, round);
+            if (decisions != null) record["decisionEvidence"] = Digest(decisions["evidence"]);
             IReadOnlyDictionary<string, JsonObject> responses;
             if (round == 0)
             {
@@ -272,6 +276,7 @@ internal sealed partial class WebProduction
                     .Where(id => prior.Any(f => f!.GetValue<string>().Contains(id, StringComparison.Ordinal)))
                     .Order(StringComparer.Ordinal).ToArray();
                 var context = Obj(new { inventory, architecture, design, snapshot, regressionCases });
+                if (decisions != null) context["decisions"] = decisions.DeepClone();
                 Event("panel-opened", new { round, snapshot, context = Digest(context), regressionCases });
                 var batch = Reviewers.Select(role =>
                 {
@@ -281,7 +286,8 @@ internal sealed partial class WebProduction
                         "tactical" => "protocol, state, failure recovery and implementability",
                         _ => "accessibility, responsive UI and localized copy"
                     };
-                    return new ReviewJob(role, role, "Review focus: " + focus + ". " + OriginInstructions,
+                    return new ReviewJob(role, role, "Review focus: " + focus + ". " + OriginInstructions +
+                        (decisions == null ? "" : " Respect verified choices. Cite a decision ID and concrete counterexample for a conflict. Check all uncovered behavior independently."),
                         context.DeepClone().AsObject(), panelOnly ? 6144 : ReviewLimit);
                 }).ToList();
                 responses = await ReviewsAsync(batch, (role, vote) =>
@@ -306,11 +312,14 @@ internal sealed partial class WebProduction
             }
             if (round == 0) Require(findings.Count > 0 && findings.All(f => f.S("origin") != "contract"),
                 "require unresolved owned findings");
+            if (decisions != null) RouteDecisions(decisions.O("evidence"), current, findings, vetoes);
             if (findings.Count == 0)
             {
                 ValidateVotes(record.O("votes"), Reviewers);
                 artifacts["approved"] = Digest(design);
                 artifacts["approvedSnapshot"] = snapshot;
+                if (decisions != null)
+                    artifacts["approvedDecisions"] = DecisionApproval(artifacts, record);
                 state = "design-approved";
                 Event(state, new { round, snapshot, digest = Digest(design) });
                 return;
@@ -322,10 +331,17 @@ internal sealed partial class WebProduction
                 Event("contract-conflict", new { snapshot });
                 break;
             }
+            if (progress.Stopped)
+            {
+                Event("decision-progress-stalled", new { snapshot, consecutive = progress.Stagnant });
+                break;
+            }
             if (round == rounds) break;
             var graph = Origins.Select((name, i) => new ActorJob(new(name), Profile(Producer(name)).DefinitionId,
                 Origins.Take(i).Select(dep => new WorkItemId(dep)).ToArray(), new(Digest(current[name])), 1, 1, [])).ToArray();
-            var repairs = ArtifactVetoRouter.Route(graph, Reviewers.Select(r => Profile(r).DefinitionId).ToHashSet(), vetoes);
+            var reviewers = Reviewers.Select(r => Profile(r).DefinitionId).ToHashSet();
+            if (decisions != null) reviewers.Add(DecisionVerifier);
+            var repairs = ArtifactVetoRouter.Route(graph, reviewers, vetoes);
             if (actors.Meter.MaxCalls - actors.Meter.Count < repairs.Count + Reviewers.Length) break;
             var next = current.DeepClone().AsObject();
             foreach (var repair in repairs)
@@ -351,6 +367,7 @@ internal sealed partial class WebProduction
                 var input = Obj(new { origin, snapshot, writableRows, otherArtifacts = dependencies,
                     assigned, allFindings = findings, historicalFindings = round == 0 ? new JsonArray() : prior, upstreamRepairs = Arr(changes.Where(c =>
                         (int)c!["round"]! == round).Select(c => c!["proposal"]!["rationale"])) });
+                if (decisions != null) input["decisions"] = decisions.DeepClone();
                 Event("veto-routed", new { round, snapshot, origin, owner, context = Digest(input), assigned });
                 var proposal = await Ask(owner, RepairPrompt(origin, round == 1 && origin != "inventory" &&
                     Encode(source).Length > 40000), input, 16384,

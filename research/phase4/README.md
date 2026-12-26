@@ -1,5 +1,7 @@
 # Phase IV | Adaptive production
 
+See the [architectural decision register](architectural-decisions.md) for controller policy, reopening rules and offline replay.
+
 ## Intent
 
 > Faça um plano para os items 1,2,3 e 4

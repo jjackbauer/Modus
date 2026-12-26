@@ -67,6 +67,7 @@ internal sealed partial class WebProduction
             var snapshot = Snapshot(Plan.O("inventory"), Plan.O("architecture"), design);
             Require(record.S("snapshot") == snapshot && Plan.S("approvedSnapshot") == snapshot);
         }
+        VerifyDecisions(record.AsObject(), design);
         ValidateVotes(record.O("votes"), Reviewers);
         return design;
     }
@@ -117,8 +118,10 @@ internal sealed partial class WebProduction
 
     private async Task GenerateArchitecture(JsonObject inventory)
     {
+        var context = inventory.DeepClone().AsObject();
+        AttachRegister(context);
         var architecture = await Ask("strategic",
-            "Design incremental Rust/WASM components, HTTP routes, exact contracts and integration ownership. Return nonempty string arrays under domain, components, decisions, protocol, storage, dependencies, validation.", inventory, 16384);
+            "Design incremental Rust/WASM components, HTTP routes, exact contracts and integration ownership. Return nonempty string arrays under domain, components, decisions, protocol, storage, dependencies, validation.", context, 16384);
         foreach (string key in new[] { "domain", "components", "decisions", "protocol", "storage", "dependencies", "validation" })
             Require(architecture.A(key).Count > 0);
         artifacts["architecture"] = architecture;
@@ -186,6 +189,7 @@ internal sealed partial class WebProduction
     {
         var design = ApprovedDesign();
         var input = Obj(new { architecture = Plan["architecture"], approvedDesign = design });
+        AttachRegister(input);
         JsonObject changes;
         string? before = null;
         if (request.ContainsKey("statusExtension"))

@@ -81,6 +81,7 @@ internal sealed partial class WebProduction(JsonObject request, FactoryArtifactS
         Event("admitted", new { fixture = request["proof"]!["fixture"], executor = "WipRuntimeOrchestrator" });
         try
         {
+            LoadRegister();
             switch (request.S("event"))
             {
                 case "plan": await PlanAsync(); break;

@@ -161,6 +161,7 @@ internal sealed partial class WebProduction
             matrix = Plan["inventory"]!["roleMatrix"],
             files
         });
+        AttachRegister(context);
         if (request["gateDependencies"] is JsonObject gate)
         {
             context["gateDependencies"] = Dependencies(item, gate);

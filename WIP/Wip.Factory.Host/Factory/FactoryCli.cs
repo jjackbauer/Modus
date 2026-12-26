@@ -26,6 +26,7 @@ public static class FactoryCli
 
         return verb switch
         {
+            "decision-replay" when rest.Length == 0 => await WebProduction.ReplayDecisions(Console.In, output, error),
             "web-compare" when rest.Length == 0 => await AdaptiveExperiment.RunAsync(Console.In, output, error),
             "web-produce" when rest.Length == 0 => await WebProduction.RunAsync(Console.In, output, error),
             "web-plan" => await WebIntake.InspectAsync(rest, output, error).ConfigureAwait(false),

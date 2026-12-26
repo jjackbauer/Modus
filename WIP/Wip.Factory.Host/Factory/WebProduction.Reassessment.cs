@@ -143,6 +143,7 @@ internal sealed partial class WebProduction
             verificationExhibits = exhibits,
             voteInstructions = instructions
         });
+        AttachRegister(full);
         Event("reconsideration", new
         {
             subject = scope["source"],

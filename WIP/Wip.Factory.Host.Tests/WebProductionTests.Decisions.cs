@@ -1,0 +1,179 @@
+using System.Text.Json.Nodes;
+using Wip.Factory.Host.Factory;
+using Xunit;
+using static Wip.Factory.Host.Factory.FactoryEnvelope;
+
+namespace Wip.Factory.Host.Tests;
+
+public partial class WebProductionTests
+{
+    private static JsonObject Registered()
+    {
+        var input = Seed();
+        var spec = Read("""
+            {"version":1,"decisions":[
+              {"id":"flow","revision":1,"choice":"Define a transition","rationale":"Recover after interruption",
+               "cases":["C"],"dependsOn":[],"invariants":[
+                 {"id":"transition","origin":"architecture","field":"protocol","kind":"SameRow","args":["repaired","transition"]},
+                 {"id":"storage","origin":"architecture","field":"storage","kind":"PinnedSection","args":[]}]},
+              {"id":"landing","revision":3,"choice":"Stable home","rationale":"Links survive retries",
+               "cases":["B"],"dependsOn":["flow"],"invariants":[
+                 {"id":"unique","origin":"design","field":"screens","kind":"Unique","args":["id"]},
+                 {"id":"route","origin":"design","field":"screens","kind":"RowEquals","args":["id","home","route","/"]}]}]}
+            """);
+        spec["contract"] = input.S("digest");
+        spec["decisions"]![0]!["invariants"]![1]!["args"] = new JsonArray(Digest(new JsonArray("a")));
+        input["decisionRegister"] = spec;
+        return input;
+    }
+
+    private static AdaptivePolicy Pin(JsonObject input) => Routed with { DecisionPin = Digest(input["decisionRegister"]) };
+
+    [Fact]
+    public async Task Resolve_GivenUnanimousButContradictoryVotes_RoutesInvariantAndRequiresFreshApproval()
+    {
+        var input = Registered();
+        input["dispatchCents"] = 75;
+        var policy = Pin(input) with { Comparison = true };
+        var script = new Script(Yes, Yes, Yes, Fix, Compatible, Yes, Yes, Yes);
+        var result = await WebProduction.ProduceAsync(input, Options, script, "r", "run", policy: policy);
+        Assert.True(result.S("state") == "design-approved", Encode(result["events"]));
+        var data = result.O("artifacts");
+        Assert.Equal(8, script.Requests.Count);
+        Assert.All(script.Requests, r => Assert.Contains("Recover after interruption", Encode(r)));
+        Assert.Contains("flow/transition", Encode(script.Requests[3]));
+        Assert.Equal(["strategic", "designer"], data.A("repairs").Select(r => r.S("owner")).ToArray());
+        var history = data.A("decisionHistory");
+        Assert.Equal(2, history.Count);
+        Assert.Equal("flow", history[0]!["evidence"]!["decisions"]![1]!["invalidatedBy"]![0]!.GetValue<string>());
+        Assert.True((bool)history[1]!["advanced"]!);
+        Assert.All(history[1]!["evidence"].A("decisions"), d => Assert.False((bool)d!["reopened"]!));
+        Assert.Equal(Digest(history[1]!["evidence"]), data.A("reviews")[1].S("decisionEvidence"));
+        if (Environment.GetEnvironmentVariable("WIP_EXPERIMENT_EXPORT") is { } folder)
+        {
+            Directory.CreateDirectory(folder);
+            result["wallMs"] = result["usage"]!["wallMs"]!.DeepClone();
+            var response = Obj(new { input = Digest(input), run = "run", revision = "r", results = new { resolution = result } });
+            File.WriteAllText(Path.Combine(folder, "decision-request.json"), Encode(input));
+            File.WriteAllText(Path.Combine(folder, "decision-response.json"), Encode(response));
+        }
+        var impl = Implementation();
+        impl["planning"] = result;
+        impl["decisionRegister"] = input["decisionRegister"]!.DeepClone();
+        var valid = new Script(Edit, Approved, Approved, Approved);
+        await WebProduction.ProduceAsync(impl, Options, valid, "r", "next", policy: policy);
+        Assert.NotEmpty(valid.Requests);
+        Assert.Contains("Recover after interruption", Encode(valid.Requests[0]));
+        foreach (string path in new[] { "receipt", "history", "choice", "votes", "snapshot", "approval", "omission" })
+        {
+            var copy = impl.DeepClone().AsObject();
+            var plan = copy["planning"].O("artifacts");
+            switch (path)
+            {
+                case "history": plan.A("decisionHistory")[0]!["stagnant"] = 2; break;
+                case "receipt": plan.A("decisionHistory").Last()!["evidence"]!["pin"] = "changed"; break;
+                case "choice": plan["decisionRegister"]!["decisions"]![0]!["revision"] = 2; break;
+                case "votes": plan.A("reviews").Last()!["votes"]!["review"]!["evidence"]![0] = "changed"; break;
+                case "snapshot": plan["architecture"]!["protocol"]![0] = "changed"; break;
+                case "approval": plan.Remove("approvedDecisions"); break;
+                case "omission": copy.Remove("decisionRegister"); break;
+            }
+            var blocked = new Script();
+            Assert.Equal("hold", (await WebProduction.ProduceAsync(copy, Options, blocked, "r", "next", policy: policy)).S("state"));
+            Assert.Empty(blocked.Requests);
+        }
+    }
+
+    [Fact]
+    public async Task Resolve_GivenRepeatedUnrelatedEdits_HaltsWithoutClosingTheDecision()
+    {
+        var input = Registered();
+        input["dispatchCents"] = 75;
+        var script = new Script(Yes, Yes, Yes, Fix.Replace("repaired transition", "unrelated"), Compatible,
+            Yes, Yes, Yes, Fix.Replace("repaired transition", "other"), Compatible, Yes, Yes, Yes);
+        var result = await WebProduction.ProduceAsync(input, Options, script, "r", "run",
+            policy: Pin(input) with { Comparison = true });
+        Assert.Equal("design-hold", result.S("state"));
+        Assert.Equal(13, script.Requests.Count);
+        Assert.Equal("decision-progress-stalled", result.A("events").Last().S("kind"));
+        Assert.False(result.O("artifacts").ContainsKey("approvedDecisions"));
+    }
+
+    [Theory]
+    [InlineData("pin")]
+    [InlineData("contract")]
+    [InlineData("duplicate")]
+    [InlineData("dependency")]
+    [InlineData("case")]
+    [InlineData("operator")]
+    [InlineData("scope")]
+    [InlineData("unsealed")]
+    public async Task Resolve_GivenInvalidRegister_RefusesBeforeDispatch(string problem)
+    {
+        var input = Registered();
+        var spec = input.O("decisionRegister");
+        var first = spec.A("decisions")[0]!;
+        switch (problem)
+        {
+            case "contract": spec["contract"] = "other"; break;
+            case "duplicate": first["invariants"]![0]!["id"] = "route"; break;
+            case "dependency": first["dependsOn"] = new JsonArray("landing"); break;
+            case "case": first["cases"] = new JsonArray("unknown"); break;
+            case "operator": first["invariants"]![0]!["kind"] = "Eval"; break;
+            case "scope": first["invariants"]![0]!["origin"] = "contract"; break;
+        }
+        var policy = problem == "unsealed" ? Routed : Pin(input);
+        if (problem == "pin") first["choice"] = "new";
+        var script = new Script();
+        var result = await WebProduction.ProduceAsync(input, Options, script, "r", "run", policy: policy);
+        Assert.Equal("hold", result.S("state"));
+        Assert.Empty(script.Requests);
+    }
+
+    [Fact]
+    public async Task Replay_GivenRegressionThenRecovery_StopsAfterTwoWithoutNewProgress()
+    {
+        var input = Registered();
+        var source = input["planning"].O("artifacts").DeepClone().AsObject();
+        source.Remove("reviews");
+        input["decisionRegister"]!["decisions"]![0]!.A("invariants").Add(Read("""
+            {"id":"consistent","origin":"design","field":"screens","kind":"RowText","args":["id","home","states","ready","missing"]}
+            """));
+        var sessions = new JsonArray();
+        string contract = input.S("digest");
+        void Add(string session) => sessions.Add(Obj(new { session, source,
+            snapshot = Digest(Obj(new { contract, inventory = source["inventory"], architecture = source["architecture"], design = source["design"] })) }));
+        source["architecture"]!["protocol"] = new JsonArray("repaired", "transition");
+        source["design"]!["screens"]![0]!["states"] = "ready but missing";
+        Add("baseline");
+        source["design"]!["screens"]![0]!["states"] = "ready";
+        source["architecture"]!["protocol"] = new JsonArray("repaired transition");
+        Add("advance");
+        source["architecture"]!["storage"] = new JsonArray("changed");
+        source["design"]!["screens"]!.AsArray().Add(source["design"]!["screens"]![0]!.DeepClone());
+        Add("regress");
+        source["architecture"]!["storage"] = new JsonArray("a");
+        source["design"]!["screens"]!.AsArray().RemoveAt(1);
+        Add("recover");
+        Add("unused");
+        var batch = Obj(new { contract, register = input["decisionRegister"], pin = Pin(input).DecisionPin,
+            work = Read(input["docs"].S("contracts/work.json"))["work"], sessions });
+        var output = new StringWriter();
+        Task<int> Run() => WebProduction.ReplayDecisions(new StringReader(Encode(batch)), output, TextWriter.Null);
+        Assert.Equal(0, await Run());
+        var report = Read(output.ToString());
+        var history = report.A("history");
+        Assert.False((bool)report["approved"]!);
+        Assert.True((bool)report["stopped"]!);
+        Assert.Equal([0, 0, 1, 2], history.Select(r => (int)r!["stagnant"]!).ToArray());
+        Assert.Contains("missing-cooccurrence", Encode(history[0]));
+        Assert.Contains("conflicting-clause", Encode(history[0]));
+        Assert.Contains("section-changed", Encode(history[2]));
+        Assert.Contains("ambiguous-row", Encode(history[2]));
+        Assert.Contains("missing-or-duplicate-key", Encode(history[2]));
+        batch.A("sessions")[1]!["session"] = "baseline";
+        Assert.Equal(2, await Run());
+        batch.A("sessions")[0]!["snapshot"] = "bad";
+        Assert.Equal(2, await Run());
+    }
+}

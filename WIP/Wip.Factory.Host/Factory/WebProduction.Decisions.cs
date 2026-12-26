@@ -1,0 +1,163 @@
+using System.Text.Json.Nodes;
+using Wip.Factory.Contracts.Identifiers;
+using Wip.Factory.Core.Decisions;
+using Wip.Factory.Core.Fanout;
+using static Wip.Factory.Host.Factory.FactoryEnvelope;
+
+namespace Wip.Factory.Host.Factory;
+
+internal sealed partial class WebProduction
+{
+    private static readonly AgentDefinitionId DecisionVerifier = new("factory.decision-verifier");
+    private DecisionRegister? register;
+    private readonly DecisionProgress progress = new();
+
+    private static DecisionRegister Compile(JsonObject spec, string pin, string contract, JsonArray work)
+    {
+        Require(Digest(spec) == pin && spec.Count == 3 && (int)spec["version"]! == 1 &&
+            spec.S("contract") == contract, "decision register or contract drift");
+        var producers = Origins.ToDictionary(o => new WorkItemId(o), o => Profile(Producer(o)).DefinitionId);
+        var cases = work.SelectMany(w => w.A("cases").Strings()).Select(id => new CaseId(id)).ToHashSet();
+        DecisionInvariant Rule(JsonNode? rule)
+        {
+            Require(rule!.AsObject().Count == 5, "invalid rule schema");
+            var kind = Enum.Parse<InvariantKind>(rule.S("kind"));
+            string origin = rule.S("origin"), field = rule.S("field");
+            Require(kind.ToString() == rule.S("kind") && (origin switch
+            {
+                "architecture" => ArchitectureFields.Contains(field),
+                "design" => field is "screens" or "system" or "accessibility",
+                "inventory" => field is "requirements" or "routes" or "roleMatrix" or "milestones",
+                _ => false
+            }), "invalid decision predicate");
+            return new(new(rule.S("id")), new(origin), field, kind, rule.A("args").Strings());
+        }
+        return new DecisionRegister(spec.A("decisions").Select(d =>
+        {
+            Require(d!.AsObject().Count == 7, "invalid decision schema");
+            return new ArchitecturalDecision(new(d.S("id")), (int)d["revision"]!, d.S("choice"), d.S("rationale"),
+                d.A("cases").Strings().Select(id => new CaseId(id)).ToArray(),
+                d.A("dependsOn").Strings().Select(id => new DecisionId(id)).ToArray(),
+                d.A("invariants").Select(Rule).ToArray());
+        }), producers, cases);
+    }
+
+    private void LoadRegister()
+    {
+        var pin = actors.Policy.DecisionPin;
+        if (pin == null)
+        {
+            Require(!request.ContainsKey("decisionRegister") &&
+                request["planning"]?["artifacts"]?["decisionRegister"] == null, "decision policy required");
+            return;
+        }
+        Require(actors.Policy.PropagateVetoes && actors.Policy.ReviewPin == null, "fresh decision review required");
+        register = Compile(request.O("decisionRegister"), pin, Contract, Work);
+    }
+
+    private static JsonObject Evidence(string pin, string snapshot, IReadOnlyList<DecisionEvidence> items) =>
+        Obj(new { pin, snapshot, decisions = items.Select(d => new
+        {
+            id = d.Id.Value, revision = d.Revision, reopened = d.Reopened,
+            invalidatedBy = d.InvalidatedBy.Select(x => x.Value),
+            checks = d.Checks.Select(c => new { id = c.Id.Value, origin = c.Origin.Value,
+                owner = c.Owner.Value, section = c.SectionDigest, passed = c.Passed, reason = c.Reason })
+        }) });
+
+    private static JsonObject Observe(DecisionRegister rules, DecisionProgress tracker, string session,
+        string pin, string snapshot, JsonObject source)
+    {
+        var items = rules.Evaluate(source, Digest);
+        bool advanced = tracker.Observe(session, items);
+        var evidence = Evidence(pin, snapshot, items);
+        return Obj(new { session, evidence, advanced, stagnant = tracker.Stagnant, stopped = tracker.Stopped });
+    }
+
+    private JsonObject? InspectDecisions(JsonObject current, string snapshot, int round)
+    {
+        if (register == null) return null;
+        var spec = request.O("decisionRegister");
+        if (!artifacts.ContainsKey("decisionHistory"))
+        {
+            artifacts["decisionRegister"] = spec.DeepClone();
+            artifacts["decisionHistory"] = new JsonArray();
+        }
+        var observation = Observe(register, progress, $"{run}/{round}", actors.Policy.DecisionPin!, snapshot, current);
+        artifacts.A("decisionHistory").Add(observation);
+        var evidence = observation.O("evidence");
+        Event("decisions-checked", new { round, snapshot, receipt = Digest(observation) });
+        return Obj(new { register = spec, evidence });
+    }
+
+    private static void RouteDecisions(JsonObject evidence, JsonObject current, JsonArray findings, List<ArtifactVeto> vetoes)
+    {
+        foreach (var decision in evidence.A("decisions"))
+        foreach (var check in decision.A("checks").Where(c => !(bool)c!["passed"]!))
+        {
+            string origin = check.S("origin");
+            var finding = Obj(new { reviewer = DecisionVerifier.Value, origin,
+                issue = decision.S("id") + "/" + check.S("id") + ": " + check.S("reason") });
+            findings.Add(finding);
+            vetoes.Add(new(new(origin), new(Digest(current[origin])), DecisionVerifier, new(Digest(finding))));
+        }
+    }
+
+    private void AttachRegister(JsonObject context)
+    {
+        if (register != null) context["decisionRegister"] = request["decisionRegister"]!.DeepClone();
+    }
+
+    private static string DecisionApproval(JsonObject plan, JsonObject record) =>
+        Digest(Obj(new { history = plan["decisionHistory"], votes = record["votes"] }));
+
+    private void VerifyDecisions(JsonObject record, JsonObject design)
+    {
+        if (register == null)
+        {
+            Require(!record.ContainsKey("decisionEvidence") && !Plan.ContainsKey("approvedDecisions") &&
+                !Plan.ContainsKey("decisionHistory"), "missing decision register");
+            return;
+        }
+        var pin = actors.Policy.DecisionPin!;
+        Require(Digest(Plan["decisionRegister"]) == pin && JsonNode.DeepEquals(design, Plan["design"]) &&
+            Plan.S("approvedSnapshot") == Snapshot(Plan.O("inventory"), Plan.O("architecture"), design) &&
+            record.S("snapshot") == Plan.S("approvedSnapshot"));
+        var source = Obj(new { inventory = Plan["inventory"], architecture = Plan["architecture"], design });
+        var checks = register.Evaluate(source, Digest);
+        var evidence = Evidence(pin, record.S("snapshot"), checks);
+        Require(checks.All(d => !d.Reopened) && JsonNode.DeepEquals(Plan.A("decisionHistory").Last()!["evidence"], evidence)
+            && record.S("decisionEvidence") == Digest(evidence) &&
+            Plan.S("approvedDecisions") == DecisionApproval(Plan, record),
+            "decision approval drift");
+    }
+
+    // Offline inspection never instantiates an actor or infers an approval from historical votes.
+    internal static async Task<int> ReplayDecisions(TextReader input, TextWriter output, TextWriter error)
+    {
+        try
+        {
+            var batch = Read(await input.ReadToEndAsync());
+            string contract = batch.S("contract"), pin = batch.S("pin");
+            var rules = Compile(batch.O("register"), pin, contract, batch.A("work"));
+            var tracker = new DecisionProgress();
+            var history = new JsonArray();
+            foreach (var item in batch.A("sessions"))
+            {
+                var source = item.O("source");
+                var snapshot = Digest(Obj(new { contract, inventory = source.O("inventory"),
+                    architecture = source.O("architecture"), design = source.O("design") }));
+                Require(source.Count == 3 && snapshot == item.S("snapshot"), "stale decision source");
+                history.Add(Observe(rules, tracker, item.S("session"), pin, snapshot, source));
+                if (tracker.Stopped) break;
+            }
+            Require(history.Count > 0);
+            await output.WriteAsync(Encode(Obj(new { pin, history, stopped = tracker.Stopped, approved = false })));
+            return FactoryCli.Ok;
+        }
+        catch (Exception)
+        {
+            await error.WriteLineAsync("decision-replay-refused");
+            return FactoryCli.Refused;
+        }
+    }
+}

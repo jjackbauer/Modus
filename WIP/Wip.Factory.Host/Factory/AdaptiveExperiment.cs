@@ -52,6 +52,7 @@ internal static class AdaptiveExperiment
             {
                 IEnumerable<(string, AdaptivePolicy)> jobs = resolve
                     ? [("resolution", AdaptivePolicy.Baseline with { Comparison = true, PropagateVetoes = true,
+                        DecisionPin = request["decisionRegister"] is { } spec ? Digest(spec) : null,
                         Context = ContextMode.Cached, Schedule = ScheduleMode.Adaptive, Workers = 3 })]
                     : Arms(root.FullName);
                 foreach (var (arm, policy) in jobs)
