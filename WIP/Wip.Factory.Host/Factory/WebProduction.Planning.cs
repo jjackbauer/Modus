@@ -141,7 +141,7 @@ internal sealed partial class WebProduction
                     "tactical" => "protocol, state and implementability",
                     _ => "accessibility, responsive UI and copy"
                 };
-                batch.Add(new(role, role, "Review this design for " + focus + ". Use concise plain strings for evidence and blockers. List all concrete contradictions once each. Avoid quoted prose." + Vote, Obj(new { architecture, design }), ReviewLimit));
+                batch.Add(new(role, role, "Review this design for " + focus + ". Stay within this review focus. Group issues by root cause and cite one concrete trace per cause. Keep the JSON concise, preserving every distinct blocker." + Vote, Obj(new { architecture, design }), ReviewLimit));
             }
             var responses = await ReviewsAsync(batch);
             foreach (var role in Reviewers)

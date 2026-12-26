@@ -118,6 +118,29 @@ public partial class WebProductionTests(ITestOutputHelper log)
     }
 
     [Fact]
+    public async Task Adaptive_GivenTransientReservations_WaitsForUsageWithoutOverspending()
+    {
+        var request = Input();
+        request["dispatchCents"] = 5;
+        var script = new Script(PlanResponses()) { DelayResponses = true };
+        var policy = AdaptiveExperiment.Arms(Path.GetTempPath()).Single(a => a.Arm == "scheduler").Policy;
+        Assert.Equal(2000, policy.DispatchSeconds);
+        Assert.Equal(1000, AdaptivePolicy.Baseline.DispatchSeconds);
+        var result = await WebProduction.ProduceAsync(request, Options, script, "revision", "run", policy: policy);
+        Assert.True(result.S("state") == "design-approved", Encode(result["events"]));
+        var entries = result.S("ledger").Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(line => Read(line).O("data")).ToArray();
+        Assert.Equal(6, script.Requests.Count);
+        Assert.Equal(50_000_000, (int)entries[0]["budgetNano"]!);
+        for (int i = 1; i < entries.Length; i += 2)
+        {
+            Assert.Equal("reserve", entries[i].S("event"));
+            Assert.Equal("finish", entries[i+1].S("event"));
+            Assert.Equal((int)entries[i]["id"]!, (int)entries[i+1]["id"]!);
+        }
+    }
+
+    [Fact]
     public async Task Adaptive_GivenInvalidComparison_EntrypointRecognizesVerbAndRefusesInput()
     {
         Assert.Equal(FactoryCli.Refused, await Program.Main(["factory", "web-compare"]));

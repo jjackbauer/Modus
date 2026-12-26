@@ -20,6 +20,7 @@ internal sealed record AdaptivePolicy(RoutingPolicy Routing, ContextMode Context
 {
     // Only the sealed comparison entrypoint can enable recovery capacity.
     [JsonIgnore] internal bool Comparison { get; init; }
+    internal int DispatchSeconds => Comparison ? 2000 : 1000;
     internal static AdaptivePolicy Baseline => new(RoutingPolicy.Default);
     internal static AdaptivePolicy Load()
     {

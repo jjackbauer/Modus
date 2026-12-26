@@ -45,11 +45,15 @@ internal static class AdaptiveExperiment
                 "env:DEEPSEEK_API_KEY", TimeSpan.FromSeconds(460), 0);
             var root = Directory.CreateTempSubdirectory("wip-trial-");
             var results = new JsonObject();
+            // Keep time to serialize the partial receipts before the transport timeout.
+            using var series = new CancellationTokenSource(TimeSpan.FromSeconds(6000));
             try
             {
                 foreach (var (arm, policy) in Arms(root.FullName))
                 {
-                    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(1000));
+                    if (series.IsCancellationRequested) break;
+                    using var timeout = CancellationTokenSource.CreateLinkedTokenSource(series.Token);
+                    timeout.CancelAfter(TimeSpan.FromSeconds(policy.DispatchSeconds));
                     var watch = Stopwatch.StartNew();
                     var result = await WebProduction.ProduceAsync(request.DeepClone().AsObject(), options,
                         new HttpClientHandler { AllowAutoRedirect = false }, revision, run, timeout.Token, policy);

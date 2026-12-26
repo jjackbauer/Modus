@@ -17,6 +17,7 @@ public partial class WebProductionTests
     // Stub HTTP only. Profiles, permissions, dispatcher, runtime, provider serializer and usage ledger are real.
     private sealed class Script(params string[] responses) : HttpMessageHandler
     {
+        public bool DelayResponses { get; init; }
         public List<JsonObject> Requests { get; } = [];
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
@@ -27,6 +28,7 @@ public partial class WebProductionTests
                 Requests.Add(payload);
                 content = responses[Requests.Count - 1];
             }
+            if (DelayResponses) await Task.Delay(40, token);
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent(Encode(Obj(new

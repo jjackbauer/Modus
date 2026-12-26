@@ -15,6 +15,7 @@ internal sealed class FactoryInferenceLedger : DelegatingHandler
     private readonly AsyncLocal<Turn?> active = new();
     private readonly AdaptivePolicy policy;
     private int issued;
+    private TaskCompletionSource settled = new(TaskCreationOptions.RunContinuationsAsynchronously);
     internal sealed class Turn(string role, string prefix, int limit, int? retry, ModelRoute route)
     {
         internal readonly string Role = role;
@@ -24,6 +25,7 @@ internal sealed class FactoryInferenceLedger : DelegatingHandler
         internal readonly ModelRoute Route = route;
         internal string Failure = "model dispatch failed";
         internal int Id;
+        internal long Refund;
         internal int Reused;
         internal bool Truncated;
         internal bool DesignVote;
@@ -99,40 +101,58 @@ internal sealed class FactoryInferenceLedger : DelegatingHandler
         long reserve = 2 * rate.Cost(0, upper, limit);
         var window = Math.Min(policy.ContextBudget, binding.Window);
         int id;
-        lock (sync)
+        while (true)
         {
-            if (upper + limit > window || issued >= MaxCalls || elapsed.Elapsed.TotalSeconds >= 1000 || spent + reserve > budget)
+            token.ThrowIfCancellationRequested();
+            Task change;
+            lock (sync)
             {
-                turn.Failure = upper + limit > window ? "context bound exceeded" : "budget exhausted";
-                throw new InvalidDataException(turn.Failure);
+                if (upper + limit > window || issued >= MaxCalls || elapsed.Elapsed.TotalSeconds >= policy.DispatchSeconds)
+                {
+                    turn.Failure = upper + limit > window ? "context bound exceeded" : "budget exhausted";
+                    throw new InvalidDataException(turn.Failure);
+                }
+                if (spent + reserve <= budget)
+                {
+                    turn.Failure = "provider or usage failure";
+                    id = turn.Id = ++issued;
+                    var reservation = Obj(new
+                    {
+                        @event = "reserve",
+                        id,
+                        role = turn.Role,
+                        retryOf = turn.Retry,
+                        prefix = turn.Prefix,
+                        request = Hash(body),
+                        model = modelId,
+                        started = DateTimeOffset.UtcNow.ToString("O"),
+                        reservedNano = reserve,
+                        maxInput = upper,
+                        maxOutput = limit
+                    });
+                    if (policy != AdaptivePolicy.Baseline)
+                    {
+                        reservation["route"] = turn.Route.Kind.ToString();
+                        reservation["contextBytes"] = turn.ContextBytes;
+                        reservation["reusedFrames"] = turn.Reused;
+                        reservation["lessons"] = Arr(turn.Lessons.Select(s => JsonValue.Create(s)));
+                        Lessons.UnionWith(turn.Lessons);
+                    }
+                    Append(reservation);
+                    spent += reserve;
+                    turn.Pending = Obj(new { @event = "finish", id, status = "failed" });
+                    break;
+                }
+                // A sibling's temporary reservation may be released when its usage is committed.
+                // Wait without consuming a call or reserving funds. Recheck under the same lock.
+                if (!policy.Comparison || issued == completed.Count)
+                {
+                    turn.Failure = "budget exhausted";
+                    throw new InvalidDataException(turn.Failure);
+                }
+                change = settled.Task;
             }
-            turn.Failure = "provider or usage failure";
-            id = turn.Id = ++issued;
-            var reservation = Obj(new
-            {
-                @event = "reserve",
-                id,
-                role = turn.Role,
-                retryOf = turn.Retry,
-                prefix = turn.Prefix,
-                request = Hash(body),
-                model = modelId,
-                started = DateTimeOffset.UtcNow.ToString("O"),
-                reservedNano = reserve,
-                maxInput = upper,
-                maxOutput = limit
-            });
-            if (policy != AdaptivePolicy.Baseline)
-            {
-                reservation["route"] = turn.Route.Kind.ToString();
-                reservation["contextBytes"] = turn.ContextBytes;
-                reservation["reusedFrames"] = turn.Reused;
-                reservation["lessons"] = Arr(turn.Lessons.Select(s => JsonValue.Create(s)));
-                Lessons.UnionWith(turn.Lessons);
-            }
-            Append(reservation);
-            spent += reserve;
-            turn.Pending = Obj(new { @event = "finish", id, status = "failed" });
+            await change.WaitAsync(token);
         }
         var timer = Stopwatch.StartNew();
         HttpResponseMessage response;
@@ -173,7 +193,7 @@ internal sealed class FactoryInferenceLedger : DelegatingHandler
             Require(hit >= 0 && miss >= 0 && (long)hit + miss == input && input > 0 && input <= upper
                 && output >= 0 && output <= limit);
             long low = rate.Cost(hit, miss, output);
-            lock (sync) spent -= reserve - 2 * low;
+            turn.Refund = reserve - 2 * low;
             turn.Pending = Obj(new
             {
                 @event = "finish",
@@ -218,6 +238,9 @@ internal sealed class FactoryInferenceLedger : DelegatingHandler
             pending["role"] = turn.Role;
             pending["retry"] = turn.Retry is not null;
             completed.Add(pending);
+            spent -= turn.Refund;
+            settled.TrySetResult();
+            settled = new(TaskCreationOptions.RunContinuationsAsynchronously);
             turn.Pending = null;
         }
     }
